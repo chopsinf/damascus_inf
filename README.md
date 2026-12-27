@@ -4,7 +4,7 @@ Part of Project Infinity.
 
 Destiny 1 on PC: play with friends over the internet, with bots in the empty seats. This is an early test, so expect rough edges.
 
-**There are no game files here, and we do not hand them out.** You need your own copy of Destiny for the Xbox One with its last update (build 56578).
+**You will need your own copy of Destiny for the Xbox One with its last update (build 56578).**
 
 ## Installation:
 
