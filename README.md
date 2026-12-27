@@ -1,0 +1,34 @@
+# crucible-pc
+
+Destiny 1 Crucible on PC: play with friends over the internet, with bots in the empty seats. This is an early test, so expect rough edges.
+
+**There are no game files here, and we do not hand them out.** You need your own copy: Xbox One, build 56578, unpacked.
+
+## Start
+
+1. Download `crucible-pc.zip` from [Releases](../../releases) and unpack it into a folder of its own.
+2. Put the two folders of your game, `mount` and `xvd`, beside `Crucible.exe`.
+3. Start `Crucible.exe`. The first start gets everything ready, after that it is quick.
+
+Everything else happens in the game. You need Windows 10 or 11 (64 bit) and a graphics card with a current Vulkan driver.
+
+The program is not signed, so Windows may warn you at the first start: choose "More info", then "Run anyway". If you host, the Windows firewall may ask about Python: that is the connection to your friends.
+
+## Play with friends
+
+Open the menu and go to the roster: **Play with friends** is at the top. In orbit, Y is the short way.
+
+- **Host:** HOST A GAME, then COPY INVITATION, and send it to your friend. Bots and their skill are on the same page.
+- **Join:** copy the invitation your friend sent you, then press JOIN WITH THE COPIED INVITATION.
+
+Then choose the same playlist in the Crucible.
+
+## Problems
+
+F8 in the game, or REPORT A PROBLEM in the settings, makes a small zip on your own PC. Nothing is sent by itself. Look at its picture before you share it: names can be read in it.
+
+## Source and credits
+
+GPL-2.0-or-later. The source is in the zip, in `app`. Large parts stand on the work of Project Tiger; the credits are in `app/server/data/CREDITS.md`.
+
+A fan project for preservation. Not affiliated with Bungie, which owns Destiny.
