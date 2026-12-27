@@ -23,6 +23,8 @@ Open the menu and go to the roster: **Play with friends** is at the top. In orbi
 
 Then choose the same playlist in the Crucible.
 
+The two PCs talk to each other directly, so whoever has your invitation can see your internet address, and you see theirs. Only give it to people you want to play with.
+
 ## Problems
 
 F8 in the game, or REPORT A PROBLEM in the settings, makes a small zip on your own PC. Nothing is sent by itself. Look at its picture before you share it: names can be read in it.
