@@ -2,7 +2,7 @@
 
 Part of Project Infinity.
 
-Destiny 1 on PC: play with friends over the internet, with bots in the empty seats. This is an early test, so expect rough edges.
+Destiny 1 on PC: play with friends over the internet, with bots in the empty seats. In Alpha, expect rough edges.
 
 **You will need your own copy of Destiny for the Xbox One with its last update (build 56578).**
 
