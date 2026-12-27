@@ -1,13 +1,15 @@
-# crucible-pc
+# damascus_inf
+
+Part of Project Infinity.
 
 Destiny 1 Crucible on PC: play with friends over the internet, with bots in the empty seats. This is an early test, so expect rough edges.
 
-**There are no game files here, and we do not hand them out.** You need your own copy: Xbox One, build 56578, unpacked.
+**There are no game files here, and we do not hand them out.** You need your own copy of Destiny for the Xbox One with its last update (build 56578).
 
 ## Start
 
 1. Download `crucible-pc.zip` from [Releases](../../releases) and unpack it into a folder of its own.
-2. Put the two folders of your game, `mount` and `xvd`, beside `Crucible.exe`.
+2. Put your two folders of the game, `Destiny (Game)` and `Destiny (Update)`, beside `Crucible.exe`, just as you got them. Do not move, rename or merge anything inside: the program puts them together by itself, without extra space on the same drive.
 3. Start `Crucible.exe`. The first start gets everything ready, after that it is quick.
 
 Everything else happens in the game. You need Windows 10 or 11 (64 bit) and a graphics card with a current Vulkan driver.
