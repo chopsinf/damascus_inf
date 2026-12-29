@@ -71,6 +71,7 @@ fn run(l: &str) -> String {
             return format!("aim {a:x} turn {:.4} tilt {:.4} body {n} at {o:x}", *((a + 0x38) as *const f32), *((a + 0x3c) as *const f32)) }
         "tap" => { let mut i = 1; while i < a.len() { let Some(k) = input::name(a[i]) else { return format!("unknown button {}", a[i]) }; let n = a.get(i + 1).and_then(|x| x.parse::<u64>().ok()); i += if n.is_some() { 2 } else { 1 }; tap(k, n.unwrap_or(4)); } return "ok".into() }   // like press, but does not wait
         "track" | "shoot" => { let v: Vec<f32> = a[1..].iter().filter_map(|x| x.parse().ok()).collect(); return eyes::order(a[0], &v) }
+        "falloff" => return unsafe { falloff::told(a.get(1).and_then(|x| x.parse().ok())) },      // the hand cannons' numbers; 1 always this build's, 2 always April 2016's, 0 as the server says
         "slot" => return format!("{:?}", unsafe { april::slot() }),      // the weapon in hand: 0 primary, 1 special, 2 heavy
         "acts" => return acts::told(&a),      // the keys' way to the game's actions
         "press1" => for x in &a[1..] { if let Ok(k) = x.parse::<u32>() { controls::pressed(0x100, k as usize, 0); } },      // press1 CODE..: a key that was let go again before the game looked

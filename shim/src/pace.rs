@@ -47,7 +47,7 @@ unsafe fn catch_up(base: usize) {
 /// `steps 0/1` on the live link, D1_STEPS=0.
 pub static STEPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true); pub static MORE: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5]; const MOST: i64 = 4;
 unsafe extern "system" fn steps() -> u32 {
-    let mut n = 1; if STEPS.load(Relaxed) && (rate() > 30 || tick::on()) { let step = 1_000_000 / rate() as i64; let more = (-BEHIND.load(Relaxed) / step - 1).clamp(0, MOST - 1);      /* up to two steps are hurried after unseen, as before */ if more > 0 && (rate() > 30 || gamelog::latest().starts_with("activity:in_world")) { let t = *((GetModuleHandleW(std::ptr::null()) as usize + 0x19d9e50) as *const usize); if t != 0 { *((t + 0x10) as *mut i64) += more * step; BEHIND.fetch_add(more * step, Relaxed); n += more; } } }
+    falloff::step(); let mut n = 1; if STEPS.load(Relaxed) && (rate() > 30 || tick::on()) { let step = 1_000_000 / rate() as i64; let more = (-BEHIND.load(Relaxed) / step - 1).clamp(0, MOST - 1);      /* up to two steps are hurried after unseen, as before */ if more > 0 && (rate() > 30 || gamelog::latest().starts_with("activity:in_world")) { let t = *((GetModuleHandleW(std::ptr::null()) as usize + 0x19d9e50) as *const usize); if t != 0 { *((t + 0x10) as *mut i64) += more * step; BEHIND.fetch_add(more * step, Relaxed); n += more; } } }
     MORE[n as usize].fetch_add(1, Relaxed); n as u32
 }
 unsafe fn several(base: usize) {

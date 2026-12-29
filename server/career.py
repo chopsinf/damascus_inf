@@ -12,7 +12,9 @@ NEW = dict(wins=0, losses=0, mercy=0, bold=0, boons="000", played=0, coins=PURSE
 XP, XP_KILL, MOTE = 2200, 70, 25000      # experience for a match and for a kill (measured in retail, Project Tiger, docs/state/progression.md; its armour's share is not needed, everything here is full); past level 40 every 25,000 are a Mote of Light (the game's own track 118). Ten Motes to begin with are ours
 STANDING = (129, 130, 131, 132, 133, 135, 136, 137, 191, 192, 193)      # the other people's reputation: Cryptarch, Eris, Iron Banner, Queen, Vanguard, Dead Orbit, Future War Cult, New Monarchy, Judgment, Queen's Wrath, Gunsmith. All are in the profile from the start: if their number changes in the same push, the game announces no gain
 BOX, EMBLEM = "0x52dd38d0", 5637      # the chest of the Lighthouse. Mercury's own map holds it (0x8155c062, at 134 172 11), always shut and without a flag, and opens it by itself; the console then tells incident 1247, whose name nobody knows, beside gather_material (1851). 5637 is Bastet's Dream, the emblem of the April Update (Destinypedia)
-ADEPTS = (5122, 5125, 5128, 5131)      # what lay in it in the second year, April 2016 among it: the four Adept guns of The Taken King
+EMBLEMS, LUCK = (4429, 6160), .02      # Scarab Heart and Vigilant Disciple: each on its own, for every win on a card that is flawless already (the user, 29 Dec 2026; that they come from there: destinygamewiki)
+SOLAR = 6161      # Solar Labor, the emblem of the Lighthouse in the third year
+ADEPTS = (5122, 5125, 5128, 5131, 6350, 6352, 6355, 6357)      # what lay in it in the second year, April 2016 among it: the four Adept guns of The Taken King; the last four are those of the third year (the user, 29 Dec 2026)
 PARIAH = (*range(5404, 5409), *range(5478, 5483), *range(5512, 5517))      # and the armour of the April Update; that one piece of it lies in the chest is ours, "Trials gear" is all the sources say
 INSIDE = dict(coins=3, motes=3)      # Passage Coins and Motes of Light lay in it too (Destinypedia, Lighthouse); how many is ours
 def fresh(): return dict(wins=0, losses=0, mercy=0, bold=0, boons="000", played=0, ended=0)      # an empty card; its boons are bought with coins before its first match (user, 27 Dec 2026)
@@ -40,12 +42,15 @@ def buy(player, node):
 def discard(player):
     """The card thrown away (Discard on it, message 402): an empty one takes its place."""
     with player.lock: of(player).update(fresh()); player.save()
+def flawless(k):
+    """A full card without a loss, in its week: it stays, and one may go on playing it as long as one keeps winning."""
+    return k["wins"] >= FULL and not k["losses"] and k.get("lit") == week()
 def renew(player, now=None):
     """An ended card makes room for an empty one by itself, so that boons can be bought before the next match: 90 s after a third loss, ten minutes after the ninth win. -> True if it did."""
     if not player.slots: return False
     with player.lock:
         k = of(player); full = k["wins"] >= FULL
-        if not (full or k["losses"] >= END) or (now or time.time()) - k.get("ended", 0) < (600 if full else 90): return False
+        if flawless(k) or not (full or k["losses"] >= END) or (now or time.time()) - k.get("ended", 0) < (600 if full else 90): return False
         k.update(fresh()); player.save(); return True
 def rank(fame):
     n = 0
@@ -123,22 +128,28 @@ def finish(player, m, log=print, r=random):
         k = of(player)
         if not player.slots or counted(k, m["id"]): return None
         import resets; day = resets.day(); m = dict(m, today=int(k.get("day") != day), card=0); k["day"] = day      # the first match of a day (server/resets.py says when one begins)
-        k["last"] = m["id"]; k["ids"] = ([*k.get("ids", []), m["id"]])[-12:]; player.live = None; k["matches"] += 1; k["won"] += bool(m["won"]); got = []; prize = lambda kind, source: (c := give(player, kind, r, source=source)) and got.append(c)
+        k["last"] = m["id"]; k["ids"] = ([*k.get("ids", []), m["id"]])[-12:]; player.live = None; k["matches"] += 1; k["won"] += bool(m["won"]); got = []; prize = lambda kind, source: (c := give(player, kind, r, source=source)) and (got.append(c) or c)
         if m["mode"].startswith("Trials"):
-            if k["wins"] >= FULL or k["losses"] >= END: k.update(fresh())
+            gold = flawless(k)      # a win on it leaves it as it is, a loss ends it
+            if not gold and (k["wins"] >= FULL or k["losses"] >= END): k.update(fresh())
             was = k["wins"]; k["played"] = 1
             if m["won"]: k["wins"] = min(FULL, k["wins"] + 1 + k["bold"]); k["bold"] = 0
             elif k["mercy"]: k["mercy"] = 0
             else: k["losses"] += 1
-            if k["wins"] >= FULL or k["losses"] >= END: k["ended"] = time.time(); m["card"] = 1
+            if k["wins"] >= FULL or k["losses"] >= END: k["ended"] = time.time(); m["card"] = int(was < FULL)
             for n, kind in PRIZES.items():
                 if was < n <= k["wins"]:
                     if n == FULL and not k["losses"] and week() not in (k.get("box"), k.get("opened")): k["box"] = week()      # lies in the chest on Mercury, opened(); a second such card in one week has its prize at once, as the chest pays once a week (ours)
                     else: prize(kind, "trials")
-            if k["wins"] >= FULL: k["cards"] += 1; k["flawless"] += k["losses"] == 0; k["lit"] = week() if k["losses"] == 0 else k.get("lit")
+            if was < FULL <= k["wins"]: k["cards"] += 1; k["flawless"] += k["losses"] == 0; k["lit"] = week() if k["losses"] == 0 else k.get("lit")
+            if gold and m["won"]:
+                have = player.has() | {*player.vault, *player.post()}
+                for c in EMBLEMS:
+                    if r.random() < LUCK and c not in have and fit(c, player.cls()): grant(player, c, r); got.append(c)
+        else: gold = False
         k["coins"] += EARN["won" if m["won"] else "lost"]; before = rank(k["fame"]); k["fame"] += REP + REP_WIN * bool(m["won"])
         for _ in range(rank(k["fame"]) - before): prize("crucible", "package")
-        if r.random() < float(os.environ.get("D1_CHANCE") or CHANCE["won" if m["won"] else "lost"]): prize(*(("trials", "trials") if m["mode"].startswith("Trials") else ("crucible", "match")))
+        if r.random() < float(os.environ.get("D1_CHANCE") or CHANCE["won" if m["won"] else "lost"]): gold and m["won"] and prize("year3", "trials") or prize(*(("trials", "trials") if m["mode"].startswith("Trials") else ("crucible", "match")))
         learn(player, XP + XP_KILL * m.get("kills", 0)); import jobs; jobs.count(player, m, log)
         player.save(); log(f"   CAREER: {m['mode']} {'won' if m['won'] else 'lost'}, card {k['wins']}:{k['losses']}, coins {k['coins']}, reputation {k['fame']}, given: {', '.join(objects.called(c) for c in got) or 'nothing'}"); return got
 def opened(player, log=print, r=random):
@@ -149,7 +160,8 @@ def opened(player, log=print, r=random):
         k["opened"] = w; got = []; note = lambda c: c and got.append(c)
         if k.pop("box", None) == w: note(give(player, "adept", r, lambda c: c in ADEPTS, "lighthouse") or give(player, "adept", r, source="lighthouse") or give(player, "trials", r, source="lighthouse"))
         have = player.has() | {*player.vault, *player.post()}
-        if EMBLEM not in have and fit(EMBLEM, player.cls()): grant(player, EMBLEM, r); note(EMBLEM)
+        for c in (EMBLEM, SOLAR):
+            if c not in have and fit(c, player.cls()): grant(player, c, r); note(c)
         note(give(player, "trials", r, lambda c: c in PARIAH, "lighthouse") or give(player, "trials", r, source="lighthouse"))
         for what, c in (("coins", COIN), ("motes", 889)): k[what] += INSIDE[what]; player.tell(c, 3)
         player.save(); log(f"   CAREER: the chest of the Lighthouse: {', '.join(objects.called(c) for c in got) or 'nothing new'}, {INSIDE['coins']} Passage Coins, {INSIDE['motes']} Motes of Light"); return got
