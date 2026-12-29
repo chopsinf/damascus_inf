@@ -1,0 +1,7 @@
+{
+ "about": "Which maps matchmaking draws from, by mode, for the Crucible of April 2016 (update 2.2.0). The lists were Bungie's and are not in the game. Certain: Control lost Bastion, First Light and Skyshock and got Asylum, Firebase Delphi, The Anomaly, The Burning Shrine and The Cauldron (patch notes 2.2.0); Rift was played on Cathedral of Dusk, Pantheon and Memento (same notes), Bannerfall and Frontier (Game Informer, August 2015); Trials: only Asylum, every week (the user's wish, 28 Dec 2026: Pantheon ran badly on the laptop); seen in videos and news of the time were also 131 to 135, 138, 141, 142 and 144 to 147. Ours: that the three vehicle maps are left to Combined Arms, and that the other modes use every other map of Year 2. The four maps of Rise of Iron (374 to 377) came later and are left out.",
+ "year2": [131, 132, 133, 134, 135, 136, 139, 140, 141, 142, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157],
+ "Combined Arms": [137, 138, 143],
+ "Rift": [144, 152, 153, 155, 157],
+ "Trials of Osiris": [140]
+}

@@ -1,0 +1,380 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Several copies of the game, each with its own server. Copy N (D1_ME=N, 1 if unset) lives on 127.0.0.N with its own account, character and items.
+The servers ask each other over HTTP (/local/...): who advertises a match, which account a console belongs to, how a player looks.
+Some of them belong to somebody else (tools/bridge.py). A guest may be curious or broken: the server gives them only what OPEN names, and what they answer is looked at before anything here or the game gets it.
+Inside a server every account has the numbers of copy 1 (0xD100000000000xxx); on the way out and in, copy N's get N - 1 in the middle (0xD100000N-1 ...)."""
+import queue, base64, concurrent.futures, errno, http.client, itertools, json, os, re, socket, struct, sys, threading, time
+ME = int(os.environ.get("D1_ME") or 1); HOST = f"127.0.0.{ME}"; NET = f"127.0.{os.environ.get('D1_NET', '0')}."; BIND = f"{NET}{ME}"; OFF = ME - 1; HOST_ID = 0xA400000000000000 + ME; ALWAYS = range(ME, ME + 1) if os.environ.get("D1_ALONE") else tuple(map(int, os.environ["D1_WITH"].split(","))) if os.environ.get("D1_WITH") else range(1, 13)      # D1_ALONE: does not look for others; D1_WITH=7,8: only for these
+PARTY = os.environ.get("D1_PARTY") == "1"      # who is here changes while the game runs: user/party.txt, written by tools/party.py, says it
+PEOPLE = (*range(7, 12), *range(26, 32)); HELP = (*range(2, 7), *range(20, 26))      # numbers of people; of the hosting PC's test players
+def no_game(): return os.environ.get("D1_NO_GAME") == "1"      # this computer hosts and nobody plays on it (mac/host.py): what the party searches is what its guests search, and one of them may bring the bots
+ALONE = dict(state="solo", me=ME, person=ME, host=ME, carrier=0, nogame=False, bots=0, there=frozenset(), expect=frozenset()); NOW = [0.0, None, ALONE, 0.0]      # when it was looked at, the file's stamp, what it says, when it was written
+def party_file():
+    """A test player's server reads the file of the one whose PC it runs on."""
+    d = os.environ.get("D1_USER") or "."; return os.environ.get("D1_PARTY_FILE") or os.path.join(*((os.path.dirname(os.path.abspath(d)), "user") if ME in HELP else (d,)), "party.txt")
+def party():
+    """{state, me, host: whose word counts, carrier: the guest who brings the bots when the host has no game, or 0; nogame: has the host none (its guests' bridges learn it from its roster); person: whose match it is, that guest or else the host; bots: how many are wanted, expect: which of them are here or on the way (tools/crew.py), there: the numbers of the others}. Only the file's date is looked at, five times a second at most. Older than 20 s: tools/party.py is gone, and with it the line to everybody."""
+    if time.time() - NOW[0] < .2: return NOW[2]
+    NOW[0] = time.time()
+    try:
+        s = os.stat(party_file()); k = s.st_mtime_ns, s.st_size
+        if k != NOW[1]:
+            with open(party_file(), encoding="utf-8") as h: l = [x.rstrip("\n").split("\t") for x in h]
+            o = {x[0]: x[1] for x in l if len(x) > 1 and x[0] != "player" and (x[0] != "person" or len(x) == 2)}; p = dict(teams={int(x[1]): int(x[4]) if x[4].isdigit() else 0 for x in l if x[0] == "person" and len(x) > 4}, coming=frozenset(int(n) for n in o.get("coming", "").split(",") if n.isdigit()), state=o["state"], me=int(o["me"]), host=int(o.get("host") or o["person"]), carrier=int(o.get("carrier") or 0), nogame=no_game() or o.get("nogame") == "yes", bots=int(o.get("bots") or 0), expect=frozenset(int(n) for n in o.get("expect", "").split(",") if n.isdigit()) & {*HELP}, there=frozenset(int(x[1]) for x in l if x[0] == "player" and len(x) > 4) - {ME})
+            p["person"] = p["carrier"] or p["host"]; NOW[1:] = k, p if p["state"] in ("hosting", "joined") else dict(p, person=p["me"], host=p["me"], carrier=0, nogame=no_game(), there=frozenset()), s.st_mtime
+        if time.time() - NOW[3] > 20: NOW[1:3] = None, ALONE
+    except FileNotFoundError: NOW[1:3] = None, ALONE
+    except (OSError, ValueError, KeyError, IndexError): pass      # just being replaced: what it said before still counts
+    return NOW[2]
+def copies():
+    """Who may be there to be asked."""
+    if not PARTY: return ALWAYS
+    p = party(); l = {*p["there"], p["person"], p.get("host") or p["person"], *(HELP if p["bots"] and (p["state"] not in ("joined", "joining", "again") or p.get("carrier") == p["me"]) else ())}; return sorted(l - {ME})
+def __getattr__(n):
+    if n == "COPIES": return copies()
+    raise AttributeError(n)
+ACCOUNT = 0xD100000000000001; MINE = ACCOUNT + (OFF << 32)
+MPS = {}                                # console sessions this copy wrote: name -> (properties, itself as a member or "")
+SOUGHT = [0, 0.0]                       # the activity this copy last searched a match for, and when it began to
+OPEN = {"since", "over", "live", "chat", "teams", "few", "sought", "way", "lineup", "mps1", "ads", "who", "look", "standing", "seek", "tale", "now", "seats", "xuid", "ft", "chest"}      # what a server of another PC may ask; the rest is for the game and the tools beside this one
+MOST = 1 << 18                          # more bytes than any honest answer has
+def far(ip):
+    """Does this come from another PC? The bridge calls from 127.1.N.N, everything on this PC from 127.0.N.N."""
+    return ip.startswith("127.1.")
+ADS, TALKS = {}, []; NUMBERS = itertools.count(1)      # NUMBERS: of offers, never the same twice, or taking back an old one takes back the new one
+                      # what this copy advertises: id -> {...}; its connections, newest last
+KNOWN = {1, 0x101, 0x102, 0x103, 0x201, 0x501, *range(0x300, 0x500), *range(0x10000, 0x12000)}   # the low halves of the numbers given out
+def swap(b, old, new):
+    """Numbers sit at any bit in these messages: look for whole ones and change their middle part."""
+    if old == new or len(b) < 8: return b
+    n = 0; s = bin(int.from_bytes(b"\1" + b, "big"))[3:]
+    def one(m):
+        nonlocal n
+        if int(m[2], 2) not in KNOWN: return m[0]
+        n += 1; return m[1][:-16] + f"{new:016b}" + m[2]
+    s = re.sub(f"(1101000100000000{old:016b})(0{{15}}[01]{{17}})", one, s); return int("1" + s, 2).to_bytes(len(b) + 1, "big")[1:] if n else b
+def outward(b): return swap(b, 0, OFF)
+def inward(b): return swap(b, OFF, 0)
+def xuid():
+    """This copy's Xbox user number, as shim/src/user.rs makes it."""
+    try:
+        with open(os.path.join(os.environ["D1_USER"], "console_id.bin"), "rb") as f: return 0x0009000000000000 | struct.unpack("<I", f.read(4))[0]
+    except (KeyError, OSError, struct.error): return 0
+def hang_up(c):
+    """tools/bridge.py hang_up()."""
+    try: c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh" if os.name == "nt" else "ii", 1, 0))
+    except (OSError, AttributeError): pass
+    c.close()
+def ask(n, path, wait=1.0, no=None):      # no: what a refusal counts as, for whoever must tell it from silence.      # another PC (tools/bridge.py) may be a tenth of a second away
+    try:
+        for a in ((BIND, 0), None):      # from our own number: on the way to another PC the bridge tells by it who asks, and a bot is not the one on whose PC it runs
+            c = http.client.HTTPConnection(f"{NET}{n}", 8090, timeout=wait, source_address=a)
+            try: c.connect(); break
+            except OSError as e:
+                if a is None or e.errno not in (errno.EADDRNOTAVAIL, 10049): raise
+        try: c.request("GET", f"/local/{path}"); r = c.getresponse(); s = c.sock; b = r.read(MOST + 1); s and hang_up(s); return b if r.status == 200 and len(b) <= MOST else no
+        finally: c.close()
+    except Exception: return None
+def standing():
+    """Where this copy's player stands, "x y z", as the shim writes it down near the end of an overtime (shim/src/eyes.rs); nothing if that is older than three seconds: he is down."""
+    try:
+        f = os.path.join(os.environ["D1_USER"], "standing.txt")
+        with open(f) as h: return h.read(99).strip() if time.time() - os.path.getmtime(f) < 3 else ""
+    except (KeyError, OSError): return ""
+def others(path):
+    """(copy, answer) of every other server that is up."""
+    watch(); l = copies() if PARTY else (); l = sorted(n for n in tuple(UP["copies"]) if not PARTY or n in l)
+    if len(l) < 2: a = [ask(n, path) for n in l]
+    else:
+        with concurrent.futures.ThreadPoolExecutor(len(l)) as x: a = list(x.map(lambda n: ask(n, path), l))      # all at once: each may be on another PC
+    yield from ((n, y) for n, y in zip(l, a) if y is not None)
+UP = {"copies": set(), "watched": False, "since": {}, "sought": {}, "seek": {}, "doing": {}, "way": {}, "old": set()}      # of people: when they began their last search, for which list, and what they search at this moment; old: people whose version cannot tell a match held on their PC to the bots of another one (tale())
+def watch():
+    if not UP["watched"]: UP["watched"] = True; look(); threading.Thread(target=lambda: [(rest(), look()) for _ in iter(int, 1)], daemon=True).start()
+def rest():
+    """Two seconds, or until somebody joins or leaves."""
+    was = copies()
+    for _ in range(8):
+        time.sleep(.25)
+        if PARTY and copies() != was: return
+MISSED = {}
+def look():
+    """Which other servers are up? Asking one that is not costs seconds on Windows, so this happens beside the game's questions."""
+    def one(n):
+        try: hang_up(socket.create_connection((f"{NET}{n}", 8090), 0.5)); UP["copies"].add(n); MISSED.pop(n, None)
+        except OSError:
+            MISSED[n] = MISSED.get(n, 0) + 1
+            if MISSED[n] >= 3: UP["copies"].discard(n)      # once is nothing on a busy PC
+    l = copies(); t = [threading.Thread(target=one, args=(n,), daemon=True) for n in l if n != ME]; [x.start() for x in t]; [x.join() for x in t]; UP["copies"].intersection_update(l)      # who was left behind is not asked any more
+    import lineup
+    if no_game(): return gaze()
+    f = [n for n in UP["copies"] if n in lineup.GUESTS or n in (lineup.PERSON, lineup.boss())] if not lineup.starred() else ()      # on a star only the star has to know what everybody searches
+    if f:
+        with concurrent.futures.ThreadPoolExecutor(len(f)) as x: UP["since"] = {n: a for n, a in zip(f, x.map(lambda n: ask(n, "since"), f)) if a and (a == b"never" or a.isdigit() and len(a) < 12)}; UP["sought"] = {n: a for n, a in zip(f, x.map(lambda n: ask(n, "sought?own"), f)) if a and len(a) < 12}; UP["seek"] = {n: a for n, a in zip(f, x.map(lambda n: ask(n, "seek"), f)) if a and len(a) < 12}
+        UP["old"] = {n for n in f if n not in UP["seek"]}
+LED = [0]      # on a star: the one whose match the bots go to
+def now_():
+    """All that a star wants to know about our search, in one answer."""
+    import lineup; return dict(since=f"{time.time() - SOUGHT[1]:.0f}" if SOUGHT[1] else "never", sought=f"{SOUGHT[0]:x}" if SOUGHT[0] else "none", seek=seek(), doing=doing(), way=lineup.own() or "none", **({"emblem": emblem()} if TOGETHER else {}))
+def doing():
+    """'menu', 'orbit', 'searching LIST', 'match LIST' or 'tower': where our player is. The list as hex."""
+    s = state()
+    if s.startswith(("bootflow", "character")): return "menu"
+    if s.startswith(("activity:", "setup:activity_host", "setup:prologue_intro", "setup:orbit_outro", "setup:activity_world")):      # the last three: a match that loads; for 6.4 s they passed for orbit (the user's log of 29 Dec 2026)
+        return "tower" if SOUGHT[0] == TOWER else f"match {SOUGHT[0]:x}"
+    return f"searching {w}" if (w := seek()) not in ("none", "loading") else "menu" if w == "loading" else "orbit"
+TOWER = 0xdf283afb
+def gaze():
+    """The star's own look: everybody at once, one question each; an older version gets the three it knows."""
+    import star; l = [n for n in tuple(UP["copies"]) if n in PEOPLE or n in HELP]; began = time.time()
+    def one(n):
+        try: x = json.loads(ask(n, "now") or b""); o = {k: str(x[k]) for k in ("since", "sought", "seek", "doing", "way")}; return {k: v.encode() for k, v in o.items() if re.fullmatch("[a-z0-9 ]{1,24}", v)}
+        except (ValueError, TypeError, KeyError, RecursionError): return {k: a for k, q in (("since", "since"), ("sought", "sought?own"), ("seek", "seek")) if (a := ask(n, q)) and re.fullmatch(b"[a-z0-9]{1,12}", a)}
+    if l:
+        with concurrent.futures.ThreadPoolExecutor(len(l)) as x: a = dict(zip(l, x.map(one, l)))
+    else: a = {}
+    with star.LOCK: UP.update({k: {n: v[k] for n, v in a.items() if k in v} for k in ("since", "sought", "seek", "doing", "way")}); UP["old"] = {n for n, v in a.items() if n in PEOPLE and v and "seek" not in v}; [star.TOLD.pop(n) for n, t in list(star.TOLD.items()) if t[1] < began and "doing" in a.get(n, {})]      # asked after they told us: this is newer
+    star.turn()
+UNTOLD = {}; IDS = {}      # UNTOLD: when somebody who did not tell was asked last; number -> Xbox user number of somebody on the star, as they told it
+def pals():
+    """The people of our star for the game's own friends list (shim/src/native.rs): user number, 0 offline / 1 online / 2 in the game, name. Who does not tell their number (an older version, or away since we came) gets one that only this server knows, and account_of understands both."""
+    try:
+        with open(party_file(), encoding="utf-8") as h: l = [x.rstrip("\r\n").split("\t") for x in h]
+    except OSError: return ""
+    l = [x for x in l if x[0] == "person" and len(x) >= 5 and x[1].isdigit() and int(x[1]) != ME and 0 < int(x[1]) < 255]; new = [int(x[1]) for x in l if int(x[1]) not in IDS and x[3] != "offline" and time.time() - UNTOLD.get(int(x[1]), -1e9) > 30]
+    if new:
+        UNTOLD.update(dict.fromkeys(new, time.time()))
+        with concurrent.futures.ThreadPoolExecutor(len(new)) as p:
+            for n, a in zip(new, p.map(lambda n: ask(n, "xuid", .7), new)):
+                if a and re.fullmatch(b"9[0-9a-f]{12}", a): IDS[n] = int(a, 16)
+    return "\n".join(f"{IDS.get(int(x[1]), MADE + int(x[1]))}\t{0 if x[3] == 'offline' else 2}\t{x[2]}" for x in l)
+MADE = 0x0009400000000000; NATIVE = os.environ.get("D1_NATIVE_FRIENDS") == "1"; TOGETHER = NATIVE or os.environ.get("D1_FIRETEAM") == "1"
+HEARD = {}      # number -> (when, what that person's server said about them last)
+def heard(n):
+    """What another person's server says about them (now_), not older than three seconds. For the friends list and the fireteam's panel; the star asks for itself (gaze)."""
+    if time.time() - HEARD.get(n, (0,))[0] > 3:
+        try: x = json.loads(ask(n, "now", .7) or b"")
+        except (ValueError, RecursionError): x = None
+        HEARD[n] = time.time(), x if isinstance(x, dict) else {}
+    return HEARD[n][1]
+def emblem():
+    """The emblem our player wears, as its item number; 0: not known yet."""
+    t = game(); e = t.player.emblem() if t else None; return e if isinstance(e, int) and 0 < e < 65536 else 0
+def emblem_of(n):
+    e = emblem() if n == ME else heard(n).get("emblem"); return e if isinstance(e, int) and 0 < e < 65536 else 0
+def aged(n, fam, d):
+    """Somebody whose version knows nothing of fireteams (or has them switched off), for the game's own friends list: where they are as the star's list says it, and that nobody can join them. Without it the panel said "In Orbit" about everybody."""
+    import objects, schema; key = ACCOUNT + (n - 1 << 32); card = objects.PLATE + (n - 1 << 32)
+    try:
+        if fam == 2:
+            o = []; at = 25; at_ = where(str(heard(n).get("doing", "")))
+            for _ in range(struct.unpack_from(">I", d, 21)[0]):
+                t, i, k = struct.unpack_from(">IQI", d, at); b = d[at + 16:at + 16 + k]; at += 16 + k
+                if t == 0x0444D2D9: m, absent, _ = schema.decode(0x80801810, b); struct.pack_into("<hh", m, 8, at_, at_); m[0x24:0x28] = bytes((0, 0, 3, 0)); b = schema.encode(0x80801810, m, absent)      # +0x26 = 3: closed
+                o.append((t, i, b))
+            return objects.family(2, key, o, struct.unpack_from(">I", d, 16)[0], d[20])
+        import fireteam; return fireteam.panel(key, card, [(n, fireteam.names().get(n, ""), 0)])
+    except Exception: return d      # their own word, as it came
+WHERE = {}
+def where(d=None):
+    """The number of the activity our player is in, for the card a friend's roster reads: "Clash", "Tower"; -1 in orbit and while searching."""
+    d = doing() if d is None else d; what = TOWER if d == "tower" else int(d[6:], 16) if re.fullmatch("match [0-9a-f]{1,8}", d) else 0
+    if what and not WHERE:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "activities.tsv"), encoding="utf-8") as h: [WHERE.setdefault(int(w[1], 16), int(w[0])) for w in (l.split("\t") for l in h) if w[0].isdigit()]
+    return WHERE.get(what, -1)
+def teams():
+    """{number: whose fireteam they are in}, as the star says it. Without those who have said yes and whose games are not in it yet: nobody plays with them or waits for them in a match."""
+    p = party(); c = p.get("coming") or (); return {n: 0 if n in c else l for n, l in (p.get("teams") or {}).items()}
+def mates():
+    """The numbers of our fireteam, ourselves included, as the star says it."""
+    import fireteam; t = teams(); mine = fireteam.leader() if not t else t.get(ME, 0); return {ME} | ({n for n, x in t.items() if x == mine} if mine else set())
+def account_of(x):
+    if x == xuid(): return MINE
+    n = next((n for n, i in IDS.items() if i == x), x - MADE if 0 < x - MADE < 255 else 0)
+    if n: return ACCOUNT + (n - 1 << 32)
+    n = whose(x); return ACCOUNT + (n - 1 << 32) if n else None
+WHOSE, PATIENT = {}, 4.0      # user number -> (number, when it was last said); how long somebody who does not answer is asked again, seconds
+def whose(x):
+    """Whose Xbox user number is this? 0: everybody was reached and it is nobody's, or somebody could not be reached for PATIENT seconds and it is not known from before either.
+    The game asks this once as a match begins and never again; told "nobody" about one who plays, it throws ITSELF out after 91 seconds. One look that came to nothing did that to three bots in one match, and to two in the next (the user's PC, 29 Dec 2026)."""
+    end = time.time() + PATIENT; no = set(); PARTY or watch()
+    def one(n, q):
+        a = None
+        try: a = ask(n, f"who?{x:x}", no=b"not me")
+        finally: q.put((n, a))      # whatever happens: somebody waits for it
+    while True:
+        l = [n for n in sorted(copies() if PARTY else tuple(UP["copies"])) if n != ME and n not in no]; q = queue.Queue(); [threading.Thread(target=one, args=(n, q), daemon=True).start() for n in l]
+        for _ in l:
+            n, a = q.get()
+            if a == f"{ACCOUNT + (n - 1 << 32):x}".encode(): WHOSE[x] = n, time.time(); return n      # everybody only for themselves; nobody waits for the others then
+            if a is not None: no.add(n)
+        silent = set(l) - no; n, at = WHOSE.get(x, (0, 0))
+        if n in silent and time.time() - at < 1800: return n      # they are busy, and we know them
+        if not silent or time.time() > end: return 0
+        time.sleep(.25)
+def delivery(fam, root):
+    """Another player's objects, with that player's numbers. None: nobody's, or nothing to give."""
+    n = (root - ACCOUNT >> 32) + 1
+    d = ask(n, f"look?{fam}", 2.0) if n in copies() and n != ME and root & 0xFFFFFFFF == 1 else None
+    d = d if d and whole(d, fam, root) else None
+    return aged(n, fam, d) if NATIVE and n in UNTOLD and n not in IDS and (fam == 6 or fam == 2 and d) else d
+def whole(d, fam, root):
+    """Is this a delivery of that family about that player, to the last byte (objects.family)? The game believes every length it is told."""
+    try:
+        one, f, r, _, _, n = struct.unpack_from(">IIQIBI", d); at = 25
+        if (one, f, r) != (1, fam, root) or n > 64 or len(d) > 0xFFFF: return False
+        for _ in range(n): at += 16 + struct.unpack_from(">I", d, at + 12)[0]
+        return at == len(d)
+    except struct.error: return False
+def met():
+    """The Light of the people a test player plays with, on average, as their own cards say it: any version of their server gives the card. None: nobody there. Only who is up is asked, all at once: asking the others cost three and a half seconds."""
+    import lineup, objects, schema; watch(); l = []; who = sorted({lineup.person(), *PEOPLE} & set(copies()) & set(UP["copies"]) - {ME})
+    if not who: return None
+    with concurrent.futures.ThreadPoolExecutor(len(who)) as x: cards = list(x.map(lambda n: ask(n, "look?0", .7), who))
+    for n, d in zip(who, cards):
+        if not d or not whole(d, 0, ACCOUNT + (n - 1 << 32)): continue
+        at = 25
+        for _ in range(struct.unpack_from(">I", d, 21)[0]):
+            t, _, k = struct.unpack_from(">IQI", d, at); b = d[at+16:at+16+k]; at += 16 + k
+            if t != 0x67D97FC4: continue
+            try: x = struct.unpack_from("<f", schema.decode(objects.CARD, b)[0], 0x3C)[0]; 0 < x <= 400 and l.append(x)
+            except (schema.Unknown, AssertionError, ValueError, OverflowError, struct.error): pass
+    return round(sum(l) / len(l)) if l else None
+LOOKS, LOOKING = {}, threading.Lock()
+def game():
+    """The connection of the game beside this server, or None. "The newest one" was wrong for whoever holds a match: that is his own second one or a bot's, with an account of its own read from the file. The result of a match went there: it threw the owner out as his match ended (28 Dec 2026), and was gone with the next thing saved."""
+    return next((t for t in reversed(TALKS) if t.home and not t.over and t.player.look), None)
+def look_of(p, fam, log):
+    """How this copy's player looks to others, worked out once until something about it changes."""
+    k = repr((fam, p.raw, sorted(p.gear.items()), sorted(p.nodes.items()), clan(), (sorted(mates()), where(), p.policy(), sys.modules['fireteam'].group() if 'fireteam' in sys.modules else ME) if TOGETHER else None, len(p.flags), [sorted(d.items()) for d in (sys.modules['objects'].SEEDS, sys.modules['objects'].ROLLED, sys.modules['objects'].LIGHTS)]))
+    with LOOKING:
+        if k not in LOOKS: d = p.delivery(fam); LOOKS[k] = outward(d) if d else None; log(f"another copy asks for family {fam}: {len(d) if d else 'nothing'}")
+        return LOOKS[k]
+def clan():
+    try: return os.stat(os.path.join(os.environ["D1_USER"], "player.json")).st_mtime_ns
+    except (KeyError, OSError): return 0
+def adverts():
+    import lineup; l = lineup.starred()
+    if not l: return [x for n, a in others("ads") for x in checked(n, a)]
+    l = [n for n in l if n != ME]      # on a star nobody else's offer is for us
+    if not l: return []
+    with concurrent.futures.ThreadPoolExecutor(len(l)) as x: return [y for n, a in zip(l, x.map(lambda n: ask(n, "ads"), l)) if a for y in checked(n, a)]
+def checked(n, a):
+    """What copy n says it advertises."""
+    o = []
+    try:
+        for x in json.loads(a)[:20]:      # one odd word in here ended the connection of everybody who searched
+            if bytes.fromhex(x["session"]) is not None and bytes.fromhex(x["name"]) is not None and max(len(x["session"]), len(x["name"])) < 9000: o.append(dict(what=int(x["what"]), slot=int(x["slot"]), session=x["session"], name=x["name"], way=str(x.get("way", "")), copy=n))
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError): pass
+    return o
+LOG_AT = {}; READING = threading.Lock()      # file -> where we are in it, what was left of the last line
+def log_of(kind):
+    """The log of our own server ('.server.log') or of the game beside it ('.log'), as tools/run.py and crew.py name them. '': there is none."""
+    f = sys.argv[1] if len(sys.argv) > 1 else ""; f = f[:-11] + kind if f.endswith(".server.log") else ""; return f if f and os.path.exists(f) else ""
+STATE = [""]
+def state():
+    """Where the game beside us is, by its own log: 'setup:matchmaking', 'activity:in_world' ..; '' when that is not known."""
+    if not (f := log_of(".log")): return ""
+    with READING:
+        try:
+            with open(f, "rb") as h: n = h.seek(0, 2); at, rest = LOG_AT.get(f, (max(0, n - (4 << 20)), b"")); h.seek(at); t = h.read()
+        except OSError: return STATE[0]
+        LOG_AT[f] = at + len(t), (rest + t)[-120:]; l = re.findall(rb"Entering state '([a-z_:]+)'", rest + t)
+        if l: STATE[0] = l[-1].decode()
+        return STATE[0]
+def seek():
+    """The list this copy searches at this moment, as hex; 'loading' while its game is not in orbit yet; otherwise 'none'."""
+    if no_game(): return "none"
+    import activity; s = state(); what = SOUGHT[0] if SOUGHT[0] in activity.lists() or SOUGHT[0] in activity.private() else 0
+    if s.startswith(("bootflow", "character")) or not s and ME in HELP: return "loading"
+    return f"{what:x}" if what and (s in ("setup:matchmaking", "setup:activity_session_creation") or not s and time.time() - SOUGHT[1] < 600) else "none"      # without a game's log: the game gives up after ten minutes
+def waiting():
+    """'HAVE NEED REASON' while our own game searches: how many search the same list, people and bots, how many the match waits for, and why it does not begin: 'players' people are missing, 'loading' the bots are not in it yet, 'bots' one is alone where the host has no game and nobody brings bots, '-' enough are there (shim/src/wait.rs says it). tools/party.py asks every second and a half; nobody else is asked anything while nothing is searched."""
+    mine = seek()
+    if mine in ("none", "loading"): return "none"
+    import lineup, activity; v = lineup.view()
+    if v and len(v) > 4:      # on a star, which knows it all
+        have, need = max(1, v[5]), v[1]; return f"{have} {need} {'-' if have >= need else 'bots' if len(v[4]) < 2 and not v[2] else 'players' if have < len(v[4]) or not v[2] else 'loading'}"
+    need = v[1] if v else activity.few(); bots = set(v[2]) if v else set(); said = {n: a.decode(errors="replace") for n, a in others("seek")}
+    for n in [n for n in tuple(UP["copies"]) if n in PEOPLE and n not in said]:      # a version from before this question: what it searched last, if that was not long ago
+        a = UP["since"].get(n); a and a.isdigit() and int(a) < 600 and said.__setitem__(n, (ask(n, "sought?own") or b"none").decode(errors="replace"))
+    alone = party().get("nogame") and not party().get("carrier") and not any(n in PEOPLE and n != lineup.boss() for n in tuple(UP["copies"]))
+    have = 1 + sum(a == mine and (n in PEOPLE or n in bots) for n, a in said.items()); late = [b for b in bots if b != ME and said.get(b) != mine]
+    return f"{have} {need} {'-' if have >= need else 'bots' if alone else 'players' if need - have > len(late) else 'loading'}"
+TALE = re.compile(rb"MATCH: [^\r\n]*(world \w+)|GAME: (?:[A-Z][\w ]*, teams: \d+|a new round|everybody back to the start|seat \d+(?:, team \d+| is in team \d+| is held for account \w+| killed seat \d+| died by their own hand)|(?:special|heavy) ammo \d+ (?:is there|was taken|is coming)|zone \d+(?: place \d+)? is (?:nobody|team \d+)|zone \d+ is gone|phase \d|the Spark is (?:there|lost|in the Rift|seat \d+'s, to rift \d))")
+def tale(at):
+    """The match this server holds, for the heads of bots on another PC (tools/crew.py Far): what tools/player.py reads in the server's log, and nothing else of it. First line: from where to ask on."""
+    if not (f := log_of(".server.log")): return b"0\n"
+    with open(f, "rb") as h: n = h.seek(0, 2); at = int(at) if at.isdigit() and int(at) <= n else max(0, n - (2 << 20)); h.seek(at); t = h.read(2 << 20)
+    t = t[:t.rfind(b"\n") + 1]; l = [b"MATCH: x " + m[1] if m[1] else m[0] for m in TALE.finditer(t)]; return b"\n".join([b"%d" % (at + len(t)), *l])[:MOST]
+def session(name):
+    """A console session as everybody sees it: the properties line of its creator, then the members, creator first."""
+    parts = [MPS[name]] if name in MPS else []
+    for _, a in others(f"mps1?{name}"): h, _, m = a.decode(errors="replace").partition("\n"); m = m.partition("\n")[0]; h.count("\t") >= 2 and (not m or m.count("\t") == 3) and parts.append((h, m))      # each only for itself
+    parts.sort(key=lambda x: not x[0].split("\t")[-1].strip()); return "\n".join([parts[0][0] if parts else "0\t0\t", *(m for _, m in parts if m)]).encode()
+def caller(ip):
+    """The number of whoever asks from another PC, 0 for this one. The bridge gives everybody the address of their own."""
+    return int(ip.rsplit(".", 1)[1]) if far(ip) and ip.rsplit(".", 1)[1].isdigit() else 0
+HELD = {}      # whose PC held the matches our game was in, and when it asked for the last time (activity.py find_host)
+AWAY = {}
+def turned_away(ip):
+    """May this refusal stand in the log? Once a minute for each, or somebody fills the disk with them."""
+    now = time.time(); n = caller(ip) or ip
+    if now - AWAY.get(n, -1e9) < 60: return False
+    len(AWAY) > 99 and AWAY.clear(); AWAY[n] = now; return True
+def talks(query, n):
+    """May n say this in the chat? In their own name, or in that of a bot they bring; and on a star nobody talks into a match they are not in, but the star itself: it says when it is about to be updated."""
+    import lineup
+    try: c = int(json.loads(base64.urlsafe_b64decode(query))["copy"])
+    except (ValueError, KeyError, TypeError, RecursionError): return False
+    return (c == n or c in HELP and (n in HELP or n in (party().get("carrier"), party()["host"]))) and (c == n == party()["host"] and bool(party().get("nogame")) or not (c in PEOPLE and lineup.MATES and c not in lineup.MATES and doing().startswith("match")))
+def answer(path, query, log, body=b"", ip=""):
+    """Another server asks. -> bytes, or None for no."""
+    if far(ip) and path not in OPEN: turned_away(ip) and log(f"another PC asked for {path[:40]!r}: refused"); return None
+    if far(ip) and path in ("over", "live", "chest") and time.time() - HELD.get(caller(ip), -1e9) > 3600: turned_away(ip) and log("another PC told how a match went that we were not in: refused"); return None      # anybody in the party could have given us wins and losses. An hour: a result may come late
+    no_game() and watch()
+    if path == "seek": return seek().encode()
+    if path == "tale": return tale(query)
+    if path == "waiting": return waiting().encode()
+    if path == "now": return json.dumps(now_()).encode()
+    if path == "people": import star; return json.dumps(star.people() if no_game() else {}).encode()
+    if path == "mps":                    # our own game
+        if body:
+            h, _, m = body.decode().partition("\n"); old = MPS.get(query, ("", ""))
+            if m and not h.split("\t")[-1] in ("", None) and any(x.decode(errors="replace").split("\n")[0].split("\t")[-1] == h.split("\t")[-1] for _, x in others(f"mps1?{query}")): h = "0\t0\t"   # the words are the creator's, learnt from us
+            MPS[query] = h, m; log(f"console session {query}: {'member ' + m.split(chr(9))[0] if m else 'left'}")
+        return session(query)
+    if path == "since": return f"{time.time() - SOUGHT[1]:.0f}".encode() if SOUGHT[1] else b"never"      # seconds since it began its last search
+    if path == "over": import career; return career.hear(query, log)
+    if path == "live": import career; return career.hear(query, log, True)
+    if path == "chest": import career; return career.unbox(query, log)      # the host of the Lighthouse: our player opened it
+    if path == "chat": import chat; return chat.hear(query, log) if not far(ip) or talks(query, caller(ip)) else b"no"
+    if path == "standing": return standing().encode()
+    if path == "seats": import chat; return json.dumps(chat.seats()).encode()
+    if path == "teams": import chat; return json.dumps(chat.here()).encode()
+    if path == "say": import chat, urllib.parse; s, _, t = urllib.parse.unquote(query).partition(":"); chat.send(s, t, log); return b"said"      # a bot's head (tools/words.py)
+    if path == "few": import activity; return str(activity.few()).encode()
+    if path == "sought": import lineup; return (f"{SOUGHT[0]:x}".encode() if SOUGHT[0] else b"none") if ME == lineup.boss() or query else ask(lineup.boss(), "sought?own") or b"none"      # which list the person last searched: the bots go there too (tools/regroup.py)
+    if path == "way": import lineup; return ((lineup.way() if no_game() else lineup.own()) or "none").encode()
+    if path == "lineup": 
+        import lineup
+        if no_game(): import star; return star.answer(caller(ip), query)
+        if PARTY and ME != lineup.boss() and not far(ip): v = lineup.view(bots=True); return (f"{v[0]} {v[1]} {','.join(map(str, v[2])) or '-'} {','.join(map(str, v[3]))}" if v else "none").encode()      # tools/regroup.py on the PC of a guest who brings the bots: the host's word
+        w = lineup.way(); c = lineup.cast(w); return (f"{w or 'both'} {c[0]} {','.join(map(str, c[1])) or '-'} {','.join(map(str, lineup.BOTS))}" if c else "none").encode()      # tools/regroup.py
+    if path in ("fireteam", "ft", "number") and TOGETHER:
+        import fireteam
+        if path == "fireteam": return fireteam.told(body)
+        if path == "number": return str(fireteam.number(int(query, 16))).encode() if re.fullmatch("[0-9a-f]{1,16}", query) else b"0"
+        return fireteam.MINE[0].encode() if fireteam.ON and fireteam.MINE[1] and fireteam.MINE[0] else None      # only from orbit: nobody is joined in the middle of a match
+    if path == "mps1": return "\n".join(MPS[query]).encode() if query in MPS else None
+    if path == "ads" and no_game(): import star; return json.dumps(star.ads(caller(ip))).encode()
+    if path == "ads" and far(ip) and (n := caller(ip)) in PEOPLE and party()["state"] == "joined": 
+        import lineup
+        if n != lineup.boss() and lineup.starred() and n not in lineup.starred() and n not in ((lineup.view(True) or ()) + ((),) * 5)[4]: return b"[]"      # on a star, and not of our group: a version from before would come in all the same
+    if path == "ads": return json.dumps([dict(a, id=i) for i, a in ADS.items() if time.time() - a["at"] < 3600]).encode()
+    if path == "friends" and NATIVE: return pals().encode() if not far(ip) else None
+    if path == "xuid": return f"{xuid():x}".encode() if TOGETHER and xuid() else None
+    if path == "who": return f"{MINE:x}".encode() if int(query, 16) == xuid() else None
+    if path == "look" and query in ("6", "7") and TOGETHER: import fireteam; return fireteam.delivery(int(query))
+    if path == "look":
+        t = game(); return look_of(t.player, int(query), log) if t else None

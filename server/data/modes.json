@@ -1,0 +1,316 @@
+{
+"control": {
+"teams": 2,
+"size": 6,
+"score": 20000,
+"time": 720,
+"rounds": null,
+"points": {
+"player_kill": 100,
+"zone_captured": 75,
+"zone_neutralized": 25,
+"assist": 50,
+"revive": 50
+}
+},
+"zone_control": {
+"teams": 2,
+"size": 6,
+"score": 1500,
+"time": 600,
+"rounds": null,
+"points": {
+"zone_captured": 0,
+"zone_held": 10,
+"all_zones": 300,
+"revive": 50
+}
+},
+"clash": {
+"teams": 2,
+"size": 6,
+"score": 10000,
+"time": 720,
+"rounds": null,
+"points": {
+"player_kill": 100,
+"assist": 50,
+"revive": 50
+}
+},
+"mayhem": {
+"teams": 2,
+"size": 6,
+"score": 110000,
+"time": 420,
+"rounds": null,
+"points": {
+"player_kill": 1000,
+"assist": 500,
+"revive": 500
+}
+},
+"rumble": {
+"teams": 0,
+"size": 6,
+"score": 2500,
+"time": 600,
+"rounds": null,
+"points": {
+"player_kill": 100,
+"assist": 25
+}
+},
+"skirmish": {
+"teams": 2,
+"size": 3,
+"score": 5000,
+"time": 720,
+"rounds": null,
+"points": {
+"player_kill": 100,
+"assist": 50,
+"revive": 50
+}
+},
+"doubles": {
+"teams": 2,
+"size": 2,
+"score": 3500,
+"time": 720,
+"rounds": null,
+"points": {
+"player_kill": 100,
+"assist": 50,
+"revive": 50
+}
+},
+"salvage": {
+"teams": 2,
+"size": 3,
+"score": 7500,
+"time": 720,
+"rounds": null,
+"points": {
+"player_kill": 100,
+"zone_captured": 100,
+"relic_salvaged": 200,
+"probe_canceled": 150,
+"assist": 50,
+"revive": 50
+}
+},
+"rift": {
+"teams": 2,
+"size": 6,
+"score": 20000,
+"time": 720,
+"rounds": null,
+"points": {
+"player_kill": 100,
+"spark_scored": 800,
+"assist": 50,
+"revive": 50
+}
+},
+"supremacy": {
+"teams": 2,
+"size": 6,
+"score": 150,
+"time": 600,
+"rounds": null,
+"points": {
+"crest_collected": 1
+}
+},
+"supremacy_rumble": {
+"teams": 0,
+"size": 6,
+"score": 50,
+"time": 600,
+"rounds": null,
+"points": {
+"crest_collected": 1
+}
+},
+"elimination": {
+"teams": 2,
+"size": 3,
+"score": null,
+"time": null,
+"rounds": {
+"wins_needed": 5,
+"time_limit_s": 120,
+"respawn": false
+},
+"points": {
+"player_kill": 100
+}
+},
+"trials": {
+"teams": 2,
+"size": 3,
+"score": null,
+"time": null,
+"rounds": {
+"wins_needed": 5,
+"time_limit_s": 120,
+"respawn": false
+},
+"points": {
+"player_kill": 100
+}
+},
+"combined_arms": {
+"teams": 2,
+"size": 6,
+"score": 15000,
+"time": 720,
+"rounds": null,
+"points": {
+"player_kill": 100,
+"zone_captured": 75,
+"assist": 50,
+"revive": 50,
+"zone_neutralized": 25
+}
+},
+"sparrow_racing": {
+"teams": 0,
+"size": 6,
+"score": null,
+"time": 600,
+"rounds": null,
+"points": {}
+},
+"arsenal": {
+"teams": 0,
+"size": 6,
+"score": 2000,
+"time": 600,
+"rounds": null,
+"points": {
+"player_kill": 100,
+"assist": 25,
+"revive": 50
+}
+},
+"mayhem_clash": {
+"score": 110000,
+"points": {
+"player_kill": 1000,
+"assist": 500,
+"revive": 500
+},
+"margin": 10000,
+"time": 420,
+"special": 30,
+"special_again": 30,
+"heavy": 90,
+"heavy_every": 90,
+"heavy_times": 100
+},
+"mayhem_control": {
+"score": 200000,
+"points": {
+"player_kill": 1000,
+"assist": 500,
+"revive": 500,
+"zone_captured": 750,
+"zone_neutralized": 250
+},
+"margin": 10000,
+"time": 420,
+"special": 30,
+"special_again": 30,
+"heavy": 90,
+"heavy_every": 90,
+"heavy_times": 100
+},
+"mayhem_rumble": {
+"score": 25000,
+"points": {
+"player_kill": 1000,
+"assist": 250
+},
+"margin": 2500,
+"time": 420,
+"special": 30,
+"special_again": 30,
+"heavy": 90,
+"heavy_every": 90,
+"heavy_times": 100
+},
+"mayhem_supremacy": {
+"score": 70,
+"time": 420,
+"special": 30,
+"special_again": 30,
+"heavy": 90,
+"heavy_every": 90,
+"heavy_times": 100
+},
+"inferno_clash": {
+"score": 7500,
+"time": 600,
+"special": 120,
+"special_again": 120,
+"heavy_times": 0,
+"bare": true
+},
+"inferno_control": {
+"score": 15000,
+"time": 600,
+"special": 120,
+"special_again": 120,
+"heavy_times": 0,
+"bare": true
+},
+"inferno_rumble": {
+"score": 1500,
+"time": 480,
+"special": 120,
+"special_again": 120,
+"heavy_times": 0,
+"bare": true
+},
+"inferno_skirmish": {
+"score": 3500,
+"time": 600,
+"special": 180,
+"special_again": 180,
+"heavy_times": 0,
+"bare": true
+},
+"inferno_doubles": {
+"special": 180,
+"special_again": 180,
+"heavy_times": 0,
+"bare": true
+},
+"inferno_salvage": {
+"score": 5000,
+"special": 180,
+"special_again": 180,
+"heavy_times": 0,
+"bare": true
+},
+"inferno_rift": {
+"special": 180,
+"special_again": 180,
+"heavy_times": 0,
+"bare": true
+},
+"inferno_supremacy": {
+"score": 100,
+"time": 540,
+"special": 180,
+"special_again": 180,
+"heavy_times": 0,
+"bare": true
+},
+"inferno_elimination": {
+"heavy_times": 0,
+"bare": true
+}
+}

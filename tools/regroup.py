@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Keeps waiting test players searching: regroup.py COPIES=1,2,3,4,5 [ASK=COPY whose server knows the bots modifier, the first of them] [FOLLOW=7: the person whose list they go to, when that is not the copy asked for the modifier: the stand-in's player 1 is a test player itself] [LEAD=1: a test player leads the group, so a change of the modifier means gathering anew] [SECS=7200]
+The game gives up a search after ten minutes and goes back to orbit; and a group gathered for one choice does not fit another.
+Also a module: tools/crew.py sets C, ASK, MENUS and WAITS itself and calls Group.turn()."""
+import os, sys, json, subprocess, time, socket, urllib.request, shutil; from concurrent.futures import ThreadPoolExecutor; from pathlib import Path
+R = Path(__file__).resolve().parent.parent; os.chdir(R); a = dict(x.split('=', 1) for x in sys.argv[1:] if '=' in x); C = [int(x) for x in a.get('COPIES', '').split(',') if x]; ASK = int(a.get('ASK', C[0] if C else 1)); LEAD = a.get('LEAD') == '1'
+BASH = shutil.which('bash') or ''; BASH = BASH if BASH and 'system32' not in BASH.lower() and 'windowsapps' not in BASH.lower() else r'C:\Program Files\Git\bin\bash.exe'
+BOTS = ()      # every number that is a bot's, where the caller knows more than its own
+LIVE = int(os.environ.get('D1_LIVE_BASE') or 8096); MENUS = True; WAITS = False      # MENUS: may tools/queue.sh click its way when the game does not know `search`? WAITS: nobody searches before the person has
+def say(t): print(time.strftime('%H:%M:%S'), t, flush=True)
+def live(n, *c):
+    try:
+        with socket.create_connection(('127.0.0.1', LIVE + n), 1) as s:
+            f = s.makefile('r', encoding='utf-8', errors='replace'); s.settimeout(15); r = ''
+            for x in c: s.sendall((x + '\n').encode()); r = f.readline()
+            return r
+    except OSError: return ''
+QUICK = [False]      # do these copies know `search` and `leave` (shim/src/search.rs)?
+STATES = ('setup:orbit', 'setup:matchmaking', 'setup:activity_session_creation', 'activity:in_world')
+def where(n):
+    if not (R / 'logs' / f'.now{n}').exists(): return ''      # not started: asking costs a second
+    r = live(n, 'state'); return next((x + ' since' for x in STATES if x + ' since' in r), r[:60])
+def lineup():
+    try:
+        with urllib.request.urlopen(f"http://127.0.{os.environ.get('D1_NET', '0')}.{ASK}:8090/local/lineup", timeout=2) as r: t = r.read().decode().split()
+    except OSError: return None
+    return ('', list(C)) if len(t) != 4 else (t[0], [int(x) for x in t[2].split(',') if x.isdigit()])
+LISTS = {0x5459ec33: 'elimination', 0x40cb1b93: 'clash', 0xc0c6e343: 'trials', 0x05e233c7: 'rumble', 0xd7d8887b: 'salvage', 0x8431e527: 'control', 0x8e631e45: 'rift', 0x24a4f762: 'supremacy'}; 
+TOWER = 0xdf283afb
+LIST = [os.environ.get('LIST') or 'elimination']; RAW = ['']      # RAW: what the person's server said last
+def sought():
+    """The list the person searches in, by the name queue.sh knows; '' as long as they have not searched, or another PC's older copy cannot say."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.{os.environ.get('D1_NET', '0')}.{a.get('FOLLOW', ASK)}:8090/local/sought{'?own' if 'FOLLOW' in a else ''}", timeout=2) as r: RAW[0] = r.read().decode(); return LISTS.get(int(RAW[0], 16), '')
+    except (OSError, ValueError): return ''
+def idles():
+    """Does the person not play at all? Nothing searched yet, or in the Tower. An unknown list is a private match, and there the test players are wanted (server/activity.py)."""
+    return RAW[0] in ('', 'none', f'{TOWER:x}')
+def theirs(n):
+    """The list test player n searches in itself: one still signing in when the person chose another list went on into the old one, and stayed there (26 Dec 2026)."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.{os.environ.get('D1_NET', '0')}.{n}:8090/local/sought?own", timeout=2) as r: x = int(r.read().decode(), 16); return 'elsewhere' if x == TOWER and not os.environ.get('D1_ROAM') else LISTS.get(x, '')      # only the Tower: a list not known here may be a match all the same. 'none', not searched yet, is no number
+    except (OSError, ValueError): return ''
+def leave(l):
+    """Out of the search. Once others are in it (2/6) the game asks "Exit Matchmaking?" and wants A as well: with B alone a grouped test player stayed in the old list for good (27 Dec 2026)."""
+    l = [n for n in sorted(l, reverse=True) if not live(n, 'leave').startswith('left')]      # the game's own way first, one after the other, whoever leads the group last: all at once they hand it to each other and hang. An older build says "unknown command"
+    if not l: return
+    [live(n, 'press B') for n in l]
+    for _ in range(3):
+        time.sleep(2); l = [n for n in l if 'matchmaking' in where(n)]
+        if not l: return
+        [live(n, 'press A') for n in l]
+def queue(l):
+    """Into the search for LIST[0]: by the game's own way, all at once; whoever that does not move goes through the menus."""
+    with ThreadPoolExecutor(len(l) or 1) as x: r = dict(zip(l, x.map(lambda n: live(n, f'search {LIST[0]}'), l)))
+    QUICK[0] = QUICK[0] or any(t.startswith('searching') for t in r.values()); l = [n for n in l if not r[n].startswith(('searching', 'on its way'))]
+    if l and not MENUS: say(f'did not begin to search: { {n: r[n].strip()[:80] for n in l} }')
+    if not l or not MENUS: return
+    say(f'by the menus: { {n: r[n].strip()[:60] for n in l} }'); p = [subprocess.Popen([BASH, 'tools/queue.sh'], env=dict(os.environ, D1_ME=str(n), D1_LIVE_PORT=str(LIVE + n), D1_NO_RENDER='1', FAST='1', LIST=LIST[0]), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for n in l]; [x.wait() for x in p]
+def lead(go):
+    """The first one opens the group; the others come when it is there. All at once, each opens its own and they take half a minute to merge."""
+    first, rest = go[:1], go[1:]; queue(first); stop = time.time() + 12
+    while rest and time.time() < stop and 'matchmaking' not in where(first[0]): time.sleep(.5)
+    time.sleep((1 if QUICK[0] else 2.5) if rest else 0); rest and queue(rest)
+def mend(at, still, slow):
+    """What a test player gets into and does not leave by itself. Never the person's copy: only those of COPIES are touched."""
+    t = time.time()
+    for n in C:
+        if ('in_world' in at[n] or 'matchmaking' in at[n]) and theirs(n) == 'elsewhere':      # on the way to the Tower or in it, while its team waits
+            say(f'copy {n} strayed: {live(n, "leave world" if "in_world" in at[n] else "leave").strip()[:80]}')
+        slow[n] = slow.get(n, t) if 'session_creation' in at[n] else t      # usually a second; 90 s when somebody vanished out of the group, and then "error.state_timed_out"
+        if t - slow[n] > 20: say(f'copy {n} hangs before the search: {live(n, "leave").strip()[:80]}'); slow[n] = t
+        still[n] = still.get(n, t) if 'setup:orbit' in at[n] else t      # who takes no part sits in orbit, and after 65 minutes the game sends them back to the title (twice two copies on 26 and 27 Dec 2026)
+        if t - still[n] > 900: live(n, 'press B'); still[n] = t
+HOLDERS = [lambda: [ASK]]      # whose servers may hold the match: the person's, and with bots in somebody else's party everybody's in it (tools/crew.py)
+def strand(at, seen, bots):
+    """Bots whose match every person has left go home: they played it to its end among themselves, and whoever searched anew waited for them for minutes (28 Dec 2026). seen: {holder: when the last person was in it}. A match of bots alone, for tests, never had one."""
+    t = time.time()
+    if not any('in_world' in x for x in at.values()): seen.clear(); return
+    for h in HOLDERS[0]():
+        try:
+            with urllib.request.urlopen(f"http://127.0.{os.environ.get('D1_NET', '0')}.{h}:8090/local/seats", timeout=2) as r: l = [int(x) for x in json.loads(r.read())]
+        except (OSError, ValueError, TypeError): continue      # an older version does not know the question
+        if any(n not in bots for n in l): seen[h] = t
+        elif not l: seen.pop(h, None)
+        elif h in seen and t - seen[h] > 5:
+            go = [n for n in l if n in C and 'in_world' in at[n]]; go and say(f'every person has left the match: {go} go home'); [live(n, 'leave world') for n in go]; seen.pop(h)
+class Group:
+    """What the watcher remembers between two looks."""
+    def __init__(s): s.now = None; s.new, s.since = None, 0; s.idle = {}; s.still = {}; s.slow = {}; s.seen = {}
+    def turn(s):
+        """One look, about every second and a half. False: the server that is asked does not answer."""
+        l = lineup()
+        if l is None: return False
+        if l != s.new: s.new, s.since = l, time.time()
+        if s.now is None: s.now = l
+        idle = s.idle; at = {n: where(n) for n in C}
+        other = sought(); wrong = [n for n in C if other and 'matchmaking' in at[n] and theirs(n) not in ('', other)]; moved = other and (other != LIST[0] or wrong)
+        changed = LEAD and s.new != s.now or moved and other != LIST[0]      # everybody goes; otherwise only those in the wrong place
+        if moved: say(f'the person searches {other}, not {LIST[0]}' + (f'; {wrong} search something else' if wrong else '')); LIST[0] = other
+        if moved or s.new != s.now and time.time() - s.since > 2.5:             # not while somebody still goes through the choices
+            if s.new != s.now: s.now = s.new; say(f"the modifier is now '{s.now[0]}': {s.now[1]} take part")
+            if LEAD or moved:
+                out = [n for n in C if 'matchmaking' in at[n] and (n in wrong or changed)]; leave(out); stop = time.time() + 25
+                while time.time() < stop and any('setup:orbit' not in where(n) for n in out): time.sleep(1)
+                say(f"left the old search: { {n: where(n)[:18] for n in out} }"); idle.update({n: 0 for n in out}); time.sleep(1.5 if QUICK[0] else 6); at = {n: where(n) for n in C}      # pressed one second after orbit began, the director does not open
+        for n in C: idle[n] = idle.get(n, time.time()) if 'setup:orbit' in at[n] else time.time()
+        mend(at, s.still, s.slow); strand(at, s.seen, BOTS or C)
+        go = [n for n in s.now[1] if n in C and time.time() - idle[n] > (8 if QUICK[0] else 25)] if not (WAITS and idles()) else []      # after a match the game searches on by itself one to three seconds later
+        if go: say(f'{go} search'); lead(go); time.sleep(2 if QUICK[0] else 9); [idle.__setitem__(n, time.time()) for n in go]; at = {n: where(n) for n in go}; say(str({n: x[:24] for n, x in at.items()})); idle.update({n: 0 for n in go if 'setup:orbit' in at[n]})      # nine seconds: the countdown before a search still counts as orbit
+        return True
+def main():
+    one = socket.socket()
+    try: one.bind(('127.0.0.1', 8200 + C[0]))        # two of these would press buttons over each other
+    except OSError: sys.exit('already running for these')
+    seen = time.time(); end = seen + float(a.get('SECS', 7200)); g = Group()
+    while time.time() < end:
+        time.sleep(1.5)
+        if g.turn(): seen = time.time()
+        elif time.time() - seen > 120: return say('the test players are gone')
+if __name__ == '__main__': main()

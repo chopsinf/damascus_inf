@@ -1,0 +1,2187 @@
+{
+ "subclasses": {
+  "striker": {
+   "item": 710,
+   "cls": 0
+  },
+  "defender": {
+   "item": 711,
+   "cls": 0
+  },
+  "sunbreaker": {
+   "item": 4324,
+   "cls": 0
+  },
+  "gunslinger": {
+   "item": 709,
+   "cls": 1
+  },
+  "bladedancer": {
+   "item": 708,
+   "cls": 1
+  },
+  "nightstalker": {
+   "item": 4322,
+   "cls": 1
+  },
+  "voidwalker": {
+   "item": 713,
+   "cls": 2
+  },
+  "sunsinger": {
+   "item": 712,
+   "cls": 2
+  },
+  "stormcaller": {
+   "item": 4326,
+   "cls": 2
+  }
+ },
+ "gear": {
+  "0": {
+   "1": 203,
+   "2": 197,
+   "3": 199,
+   "4": 205,
+   "5": 201
+  },
+  "1": {
+   "1": 15,
+   "2": 9,
+   "3": 11,
+   "4": 17,
+   "5": 13
+  },
+  "2": {
+   "1": 391,
+   "2": 385,
+   "3": 387,
+   "4": 393,
+   "5": 389
+  }
+ },
+ "clans": {
+  "Lantern Thieves": "LTN",
+  "Sweaty Socks": "SOCK",
+  "Last Light Hall": "LLH",
+  "No Orbs Given": "NOG",
+  "Ghost Bullet Club": "GBC",
+  "Mercy Rulers": "MRCY",
+  "Dads Of Orbit": "DADS",
+  "Couch Co Op": "COCH",
+  "Wormfood Inc": "WORM",
+  "Bubble Buddies": "BUBL",
+  "Three Of Coins": "3OC"
+ },
+ "players": [
+  {
+   "name": "Quillfeather",
+   "clan": "Sweaty Socks",
+   "sub": "gunslinger",
+   "style": "marksman",
+   "guns": [
+    6322,
+    2156
+   ],
+   "nerve": -0.05,
+   "wait": 1.2,
+   "skill": 1,
+   "who": "lives in the scope, hates being pushed"
+  },
+  {
+   "name": "oh its tuesday",
+   "clan": "Dads Of Orbit",
+   "sub": "defender",
+   "style": "support",
+   "guns": [
+    5122,
+    6314
+   ],
+   "nerve": -0.1,
+   "wait": 1.0,
+   "skill": -1,
+   "who": "plays after the kids are asleep, always goes for the revive"
+  },
+  {
+   "name": "MrPocketSand",
+   "clan": "No Orbs Given",
+   "sub": "bladedancer",
+   "style": "flanker",
+   "guns": [
+    5077,
+    6314
+   ],
+   "nerve": 0.3,
+   "wait": 0.5,
+   "skill": 0,
+   "who": "behind you before the heavy is up"
+  },
+  {
+   "name": "Vantablakk",
+   "clan": "Mercy Rulers",
+   "sub": "striker",
+   "style": "slayer",
+   "guns": [
+    6375,
+    6314
+   ],
+   "nerve": 0.2,
+   "wait": 0.7,
+   "skill": 1,
+   "who": "first through the door and usually right about it"
+  },
+  {
+   "name": "sleepy mango",
+   "clan": "Last Light Hall",
+   "sub": "sunsinger",
+   "style": "support",
+   "guns": [
+    5122,
+    6314
+   ],
+   "nerve": 0,
+   "wait": 1.1,
+   "skill": 0,
+   "who": "sticks to a friend, calm, trades every time"
+  },
+  {
+   "name": "Hexagonna",
+   "clan": "Ghost Bullet Club",
+   "sub": "voidwalker",
+   "style": "slayer",
+   "guns": [
+    5043,
+    6314
+   ],
+   "nerve": 0.1,
+   "wait": 0.8,
+   "skill": 0,
+   "who": "pushes on every pick"
+  },
+  {
+   "name": "TTV notlive",
+   "clan": "Sweaty Socks",
+   "sub": "nightstalker",
+   "style": "anchor",
+   "guns": [
+    5043,
+    5263
+   ],
+   "nerve": -0.1,
+   "wait": 1.3,
+   "skill": 1,
+   "who": "holds a lane until you get impatient"
+  },
+  {
+   "name": "Barnaby Jr",
+   "clan": "Dads Of Orbit",
+   "sub": "sunbreaker",
+   "style": "slayer",
+   "guns": [
+    6375,
+    6314
+   ],
+   "nerve": 0.15,
+   "wait": 0.8,
+   "skill": -1,
+   "who": "swings first, asks later"
+  },
+  {
+   "name": "cold brew plz",
+   "clan": "Lantern Thieves",
+   "sub": "stormcaller",
+   "style": "flanker",
+   "guns": [
+    5077,
+    6314
+   ],
+   "nerve": 0.2,
+   "wait": 0.6,
+   "skill": 0,
+   "who": "round the long way, every round"
+  },
+  {
+   "name": "Corvidae IX",
+   "clan": "Ghost Bullet Club",
+   "sub": "gunslinger",
+   "style": "anchor",
+   "guns": [
+    5043,
+    2156
+   ],
+   "nerve": -0.15,
+   "wait": 1.4,
+   "skill": 1,
+   "who": "two shots a round, both hit"
+  },
+  {
+   "name": "lootgoblin77",
+   "clan": "No Orbs Given",
+   "sub": "bladedancer",
+   "style": "support",
+   "guns": [
+    5122,
+    6314
+   ],
+   "nerve": 0.05,
+   "wait": 0.9,
+   "skill": -1,
+   "who": "looks at your boots, then dies"
+  },
+  {
+   "name": "Pale Harbour",
+   "clan": "Last Light Hall",
+   "sub": "defender",
+   "style": "anchor",
+   "guns": [
+    6322,
+    5263
+   ],
+   "nerve": -0.15,
+   "wait": 1.3,
+   "skill": 0,
+   "who": "owns one doorway"
+  },
+  {
+   "name": "zoomies",
+   "clan": "Sweaty Socks",
+   "sub": "striker",
+   "style": "flanker",
+   "guns": [
+    5077,
+    6314
+   ],
+   "nerve": 0.35,
+   "wait": 0.4,
+   "skill": 0,
+   "who": "cannot stand still"
+  },
+  {
+   "name": "Grandma Vex",
+   "clan": "Mercy Rulers",
+   "sub": "voidwalker",
+   "style": "marksman",
+   "guns": [
+    6322,
+    5263
+   ],
+   "nerve": 0,
+   "wait": 1.0,
+   "skill": 1,
+   "who": "polite, merciless"
+  },
+  {
+   "name": "DrawTwo",
+   "clan": "Lantern Thieves",
+   "sub": "sunsinger",
+   "style": "slayer",
+   "guns": [
+    6375,
+    6314
+   ],
+   "nerve": 0.05,
+   "wait": 0.9,
+   "skill": 0,
+   "who": "always wants the two against one"
+  },
+  {
+   "name": "mossy",
+   "clan": "Last Light Hall",
+   "sub": "nightstalker",
+   "style": "support",
+   "guns": [
+    5122,
+    6314
+   ],
+   "nerve": -0.05,
+   "wait": 1.1,
+   "skill": 0,
+   "who": "never leaves anybody lying"
+  },
+  {
+   "name": "Ruckus Maximus",
+   "clan": "Mercy Rulers",
+   "sub": "sunbreaker",
+   "style": "flanker",
+   "guns": [
+    5077,
+    6314
+   ],
+   "nerve": 0.3,
+   "wait": 0.5,
+   "skill": 0,
+   "who": "loud"
+  },
+  {
+   "name": "half past wipe",
+   "clan": "Dads Of Orbit",
+   "sub": "stormcaller",
+   "style": "support",
+   "guns": [
+    5043,
+    6314
+   ],
+   "nerve": -0.05,
+   "wait": 1.0,
+   "skill": -1,
+   "who": "means well"
+  },
+  {
+   "name": "Sable Kite",
+   "clan": "Ghost Bullet Club",
+   "sub": "nightstalker",
+   "style": "marksman",
+   "guns": [
+    6322,
+    2156
+   ],
+   "nerve": 0,
+   "wait": 1.1,
+   "skill": 1,
+   "who": "moves after every shot"
+  },
+  {
+   "name": "potatoscope",
+   "clan": "No Orbs Given",
+   "sub": "gunslinger",
+   "style": "marksman",
+   "guns": [
+    6375,
+    5263
+   ],
+   "nerve": 0.1,
+   "wait": 0.8,
+   "skill": -1,
+   "who": "snipes, badly, happily"
+  },
+  {
+   "name": "Ninth Lantern",
+   "clan": "Lantern Thieves",
+   "sub": "striker",
+   "style": "support",
+   "guns": [
+    5122,
+    6314
+   ],
+   "nerve": 0.1,
+   "wait": 0.9,
+   "skill": 0,
+   "who": "holds the team together"
+  },
+  {
+   "name": "BlinkTwice",
+   "clan": "Sweaty Socks",
+   "sub": "bladedancer",
+   "style": "slayer",
+   "guns": [
+    5043,
+    6314
+   ],
+   "nerve": 0.2,
+   "wait": 0.6,
+   "skill": 1,
+   "who": "in and out before you turn"
+  },
+  {
+   "name": "Otterly",
+   "clan": "Last Light Hall",
+   "sub": "stormcaller",
+   "style": "slayer",
+   "guns": [
+    6375,
+    6314
+   ],
+   "nerve": 0.1,
+   "wait": 0.8,
+   "skill": 0,
+   "who": "nice until the last round"
+  },
+  {
+   "name": "kneecap",
+   "clan": "Mercy Rulers",
+   "sub": "defender",
+   "style": "slayer",
+   "guns": [
+    5043,
+    6314
+   ],
+   "nerve": 0.05,
+   "wait": 0.9,
+   "skill": 0,
+   "who": "crouches in corners with a shotgun"
+  },
+  {
+   "name": "Tin Mapmaker",
+   "clan": "Couch Co Op",
+   "sub": "striker",
+   "style": "anchor",
+   "guns": [
+    5043,
+    5263
+   ],
+   "nerve": -0.1,
+   "wait": 1.2,
+   "skill": 1,
+   "who": "knows every sightline by its first name"
+  },
+  {
+   "name": "ohko only",
+   "clan": "Three Of Coins",
+   "sub": "striker",
+   "style": "slayer",
+   "guns": [
+    5077,
+    6314
+   ],
+   "nerve": 0.25,
+   "wait": 0.6,
+   "skill": 0,
+   "who": "goes for the big play, always"
+  },
+  {
+   "name": "Dent In Reality",
+   "clan": "Wormfood Inc",
+   "sub": "sunbreaker",
+   "style": "marksman",
+   "guns": [
+    6375,
+    2156
+   ],
+   "nerve": 0.05,
+   "wait": 1.0,
+   "skill": 1,
+   "who": "hammers for the last one standing"
+  },
+  {
+   "name": "Bram the Loud",
+   "clan": "Couch Co Op",
+   "sub": "sunbreaker",
+   "style": "slayer",
+   "guns": [
+    5043,
+    6314
+   ],
+   "nerve": 0.15,
+   "wait": 0.8,
+   "skill": 0,
+   "who": "shouts, then shoots"
+  },
+  {
+   "name": "bubble wrapped",
+   "clan": "Bubble Buddies",
+   "sub": "defender",
+   "style": "support",
+   "guns": [
+    5122,
+    6314
+   ],
+   "nerve": -0.05,
+   "wait": 1.1,
+   "skill": -1,
+   "who": "bubble first, thinking later"
+  },
+  {
+   "name": "Wall Seven",
+   "clan": "Bubble Buddies",
+   "sub": "defender",
+   "style": "anchor",
+   "guns": [
+    5043,
+    5263
+   ],
+   "nerve": -0.2,
+   "wait": 1.4,
+   "skill": 0,
+   "who": "does not move, does not blink"
+  },
+  {
+   "name": "kettlebells",
+   "clan": "Sweaty Socks",
+   "sub": "striker",
+   "style": "flanker",
+   "guns": [
+    5077,
+    6314
+   ],
+   "nerve": 0.3,
+   "wait": 0.5,
+   "skill": 0,
+   "who": "shoulder first through everything"
+  },
+  {
+   "name": "Old Man Ketch",
+   "clan": "Dads Of Orbit",
+   "sub": "sunbreaker",
+   "style": "support",
+   "guns": [
+    5122,
+    6314
+   ],
+   "nerve": 0.0,
+   "wait": 1.0,
+   "skill": -1,
+   "who": "has a bad back and good advice"
+  },
+  {
+   "name": "Pennywhistle",
+   "clan": "Three Of Coins",
+   "sub": "gunslinger",
+   "style": "flanker",
+   "guns": [
+    5077,
+    6314
+   ],
+   "nerve": 0.25,
+   "wait": 0.6,
+   "skill": 0,
+   "who": "whistles while going behind you"
+  },
+  {
+   "name": "Seven Of Moths",
+   "clan": "Wormfood Inc",
+   "sub": "gunslinger",
+   "style": "slayer",
+   "guns": [
+    6375,
+    6314
+   ],
+   "nerve": 0.1,
+   "wait": 0.8,
+   "skill": 1,
+   "who": "one tap, one tap, one tap"
+  },
+  {
+   "name": "cloak n gagger",
+   "clan": "No Orbs Given",
+   "sub": "bladedancer",
+   "style": "flanker",
+   "guns": [
+    5077,
+    6314
+   ],
+   "nerve": 0.35,
+   "wait": 0.5,
+   "skill": -1,
+   "who": "invisible, never quiet"
+  },
+  {
+   "name": "Static Marrow",
+   "clan": "Wormfood Inc",
+   "sub": "bladedancer",
+   "style": "anchor",
+   "guns": [
+    5043,
+    2156
+   ],
+   "nerve": -0.1,
+   "wait": 1.2,
+   "skill": 0,
+   "who": "waits in the dark with a sniper"
+  },
+  {
+   "name": "Tether Swift",
+   "clan": "Couch Co Op",
+   "sub": "nightstalker",
+   "style": "support",
+   "guns": [
+    5122,
+    6314
+   ],
+   "nerve": 0.0,
+   "wait": 1.0,
+   "skill": 0,
+   "who": "ties them up for the others"
+  },
+  {
+   "name": "Vesper Lune",
+   "clan": "Last Light Hall",
+   "sub": "nightstalker",
+   "style": "slayer",
+   "guns": [
+    6375,
+    6314
+   ],
+   "nerve": 0.1,
+   "wait": 0.8,
+   "skill": 1,
+   "who": "smoke, hop, done"
+  },
+  {
+   "name": "bad throw",
+   "clan": "Bubble Buddies",
+   "sub": "gunslinger",
+   "style": "support",
+   "guns": [
+    5122,
+    6314
+   ],
+   "nerve": 0.05,
+   "wait": 0.9,
+   "skill": -1,
+   "who": "sticks nothing with tripmines"
+  },
+  {
+   "name": "Cassiopelta",
+   "clan": "Three Of Coins",
+   "sub": "bladedancer",
+   "style": "marksman",
+   "guns": [
+    6322,
+    5263
+   ],
+   "nerve": -0.05,
+   "wait": 1.1,
+   "skill": 1,
+   "who": "counts your shots"
+  },
+  {
+   "name": "Lamplighter Io",
+   "clan": "Last Light Hall",
+   "sub": "sunsinger",
+   "style": "support",
+   "guns": [
+    5122,
+    6314
+   ],
+   "nerve": -0.05,
+   "wait": 1.1,
+   "skill": 0,
+   "who": "gets up again"
+  },
+  {
+   "name": "fusion soup",
+   "clan": "No Orbs Given",
+   "sub": "voidwalker",
+   "style": "slayer",
+   "guns": [
+    5043,
+    6314
+   ],
+   "nerve": 0.2,
+   "wait": 0.7,
+   "skill": -1,
+   "who": "throws every grenade at once"
+  },
+  {
+   "name": "Ormolu",
+   "clan": "Mercy Rulers",
+   "sub": "voidwalker",
+   "style": "anchor",
+   "guns": [
+    5043,
+    5263
+   ],
+   "nerve": -0.15,
+   "wait": 1.3,
+   "skill": 1,
+   "who": "takes one doorway and keeps it"
+  },
+  {
+   "name": "Volts For Goalz",
+   "clan": "Sweaty Socks",
+   "sub": "stormcaller",
+   "style": "flanker",
+   "guns": [
+    5077,
+    6314
+   ],
+   "nerve": 0.3,
+   "wait": 0.5,
+   "skill": 0,
+   "who": "slides round every corner"
+  },
+  {
+   "name": "Ms Fogbank",
+   "clan": "Couch Co Op",
+   "sub": "stormcaller",
+   "style": "marksman",
+   "guns": [
+    6322,
+    2156
+   ],
+   "nerve": 0.0,
+   "wait": 1.0,
+   "skill": 0,
+   "who": "friendly emote, then a headshot"
+  },
+  {
+   "name": "quiet riot gal",
+   "clan": "Wormfood Inc",
+   "sub": "sunsinger",
+   "style": "flanker",
+   "guns": [
+    5077,
+    6314
+   ],
+   "nerve": 0.25,
+   "wait": 0.6,
+   "skill": 1,
+   "who": "you hear the shotgun first"
+  },
+  {
+   "name": "NullPtr Knight",
+   "clan": "Three Of Coins",
+   "sub": "voidwalker",
+   "style": "marksman",
+   "guns": [
+    6375,
+    5263
+   ],
+   "nerve": 0.05,
+   "wait": 0.9,
+   "skill": 0,
+   "who": "blinks into the open, regrets it"
+  },
+  {
+   "name": "Tea At Dusk",
+   "clan": "Dads Of Orbit",
+   "sub": "sunsinger",
+   "style": "anchor",
+   "guns": [
+    5043,
+    2156
+   ],
+   "nerve": -0.1,
+   "wait": 1.2,
+   "skill": 0,
+   "who": "has all evening"
+  }
+ ],
+ "sets": {
+  "0": {
+   "Armada Type 3": {
+    "2": 1205,
+    "3": 1207,
+    "1": 1211,
+    "4": 1214
+   },
+   "Astrolord": {
+    "2": 1081,
+    "3": 1083,
+    "1": 1088,
+    "4": 1091
+   },
+   "Commando Custom": {
+    "2": 3038,
+    "3": 3040,
+    "1": 3044,
+    "4": 3046
+   },
+   "Commando Type 0": {
+    "2": 3028,
+    "3": 3030,
+    "1": 3034,
+    "4": 3036
+   },
+   "Cosmoclast": {
+    "2": 5889,
+    "3": 5890,
+    "5": 5891,
+    "1": 5892,
+    "4": 5893
+   },
+   "DURGA-GNT Type 0": {
+    "2": 1216,
+    "3": 1218,
+    "1": 1222,
+    "4": 1224
+   },
+   "Dead Light": {
+    "2": 2987,
+    "3": 2988,
+    "5": 2989,
+    "1": 2990,
+    "4": 2991
+   },
+   "Desolate": {
+    "2": 5448,
+    "3": 5450,
+    "1": 5454,
+    "4": 5456
+   },
+   "Duskrender Type 0": {
+    "2": 4048,
+    "3": 4050,
+    "1": 4052,
+    "4": 4054
+   },
+   "Endling": {
+    "2": 5899,
+    "3": 5900,
+    "5": 5901,
+    "1": 5902,
+    "4": 5903
+   },
+   "Eon Tracer": {
+    "2": 5909,
+    "3": 5910,
+    "5": 5911,
+    "1": 5912,
+    "4": 5913
+   },
+   "Exile": {
+    "2": 1115,
+    "3": 1117,
+    "5": 1119,
+    "1": 1121,
+    "4": 1124
+   },
+   "Exodus": {
+    "2": 1069,
+    "3": 1071,
+    "5": 1073,
+    "1": 1076,
+    "4": 1079
+   },
+   "Heliopause": {
+    "2": 3906,
+    "3": 3907,
+    "5": 3908,
+    "1": 3909,
+    "4": 3910
+   },
+   "Hesperos Type 0": {
+    "2": 4009,
+    "3": 4011,
+    "1": 4013,
+    "4": 4015
+   },
+   "Hesperos Type 1": {
+    "2": 4010,
+    "3": 4012,
+    "1": 4014,
+    "4": 4016
+   },
+   "High Command": {
+    "2": 5937,
+    "3": 5938,
+    "5": 5939,
+    "1": 5940,
+    "4": 5941
+   },
+   "Immanent War": {
+    "2": 2992,
+    "3": 2993,
+    "5": 2994,
+    "1": 2995,
+    "4": 2996
+   },
+   "Infinite Lines": {
+    "2": 3911,
+    "3": 3912,
+    "5": 3913,
+    "1": 3914,
+    "4": 3915
+   },
+   "Iron Breed": {
+    "2": 2997,
+    "3": 2998,
+    "1": 3000,
+    "4": 3001
+   },
+   "Iron Companion": {
+    "2": 3916,
+    "3": 3917,
+    "1": 3919,
+    "4": 3920
+   },
+   "Iron Regalia": {
+    "2": 1092,
+    "3": 1094,
+    "1": 1098,
+    "4": 1101
+   },
+   "Iron Saga": {
+    "2": 5914,
+    "3": 5915,
+    "5": 5916,
+    "1": 5917,
+    "4": 5918
+   },
+   "Jovian Guard": {
+    "2": 5486,
+    "3": 5487,
+    "5": 5488,
+    "1": 5489,
+    "4": 5490
+   },
+   "Mangonel Type 2": {
+    "2": 5948,
+    "3": 5949,
+    "1": 5951,
+    "4": 5952
+   },
+   "Monitor Type 2": {
+    "2": 1204,
+    "3": 1206,
+    "1": 1210,
+    "4": 1213
+   },
+   "Murvaux Type 0": {
+    "2": 4047,
+    "3": 4049,
+    "1": 4051,
+    "4": 4053
+   },
+   "No Tomorrow": {
+    "2": 1080,
+    "3": 1082,
+    "5": 1084,
+    "1": 1087,
+    "4": 1090
+   },
+   "Oblivion": {
+    "2": 1068,
+    "3": 1070,
+    "1": 1075,
+    "4": 1078,
+    "5": 5846
+   },
+   "Pandion Type 0": {
+    "2": 4057,
+    "3": 4059,
+    "1": 4061,
+    "4": 4063
+   },
+   "Pandion Type 1": {
+    "2": 4058,
+    "3": 4060,
+    "1": 4062,
+    "4": 4064
+   },
+   "Pariah": {
+    "2": 5478,
+    "3": 5479,
+    "5": 5480,
+    "1": 5481,
+    "4": 5482
+   },
+   "Queen's Guard": {
+    "2": 1126,
+    "3": 1127,
+    "5": 1128,
+    "1": 1129,
+    "4": 1130
+   },
+   "Raku Crucible Type": {
+    "2": 1215,
+    "3": 1217,
+    "1": 1221,
+    "4": 1223
+   },
+   "Raku Gwener Type 1": {
+    "2": 5953,
+    "3": 5954,
+    "1": 5956,
+    "4": 5957
+   },
+   "Scarab's Vigil": {
+    "2": 5942,
+    "3": 5943,
+    "5": 5944,
+    "1": 5945,
+    "4": 5946
+   },
+   "Seven": {
+    "2": 1093,
+    "3": 1095,
+    "1": 1099,
+    "4": 1102
+   },
+   "Snowglare": {
+    "2": 6559,
+    "3": 6560,
+    "1": 6561,
+    "4": 6562
+   },
+   "Spearhead Type 0": {
+    "2": 3029,
+    "3": 3031,
+    "1": 3035,
+    "4": 3037
+   },
+   "Spektar": {
+    "2": 5437,
+    "3": 5439,
+    "1": 5441,
+    "4": 5442
+   },
+   "Spektar Heliopause": {
+    "2": 5463,
+    "3": 5464,
+    "5": 5465,
+    "1": 5466,
+    "4": 5467
+   },
+   "Spektar Infinite": {
+    "2": 5468,
+    "3": 5469,
+    "5": 5470,
+    "1": 5471,
+    "4": 5472
+   },
+   "Spektar Pandion": {
+    "2": 5458,
+    "3": 5459,
+    "5": 5460,
+    "1": 5461,
+    "4": 5462
+   },
+   "Spliced Cosmoclast": {
+    "2": 5894,
+    "3": 5895,
+    "5": 5896,
+    "1": 5897,
+    "4": 5898
+   },
+   "Stellar Impact": {
+    "2": 5904,
+    "3": 5905,
+    "5": 5906,
+    "1": 5907,
+    "4": 5908
+   },
+   "Ursus Tactical": {
+    "2": 3039,
+    "3": 3041,
+    "1": 3045,
+    "4": 3047
+   },
+   "Watchers'": {
+    "2": 1116,
+    "3": 1118,
+    "5": 1120,
+    "1": 1122,
+    "4": 1125
+   }
+  },
+  "1": {
+   "AOS#Cryptid": {
+    "2": 1052,
+    "3": 1054,
+    "5": 1056,
+    "1": 1058,
+    "4": 1060
+   },
+   "Aspriet 1.0": {
+    "2": 3874,
+    "3": 3876,
+    "1": 3878,
+    "4": 3880
+   },
+   "Aspriet 1.1": {
+    "2": 3875,
+    "3": 3877,
+    "1": 3879,
+    "4": 3881
+   },
+   "Astrolord": {
+    "2": 918,
+    "3": 920,
+    "5": 922,
+    "1": 925,
+    "4": 928
+   },
+   "Bog Wild 1.0": {
+    "2": 3864,
+    "3": 3866,
+    "1": 3868,
+    "4": 3870
+   },
+   "Carnivore Match": {
+    "2": 2975,
+    "3": 2977,
+    "1": 2979,
+    "4": 2981
+   },
+   "Dead Light": {
+    "2": 2923,
+    "3": 2924,
+    "5": 2925,
+    "1": 2926,
+    "4": 2927
+   },
+   "Desolate": {
+    "2": 5394,
+    "3": 5396,
+    "1": 5400,
+    "4": 5402
+   },
+   "Dustwalker": {
+    "2": 1041,
+    "3": 1043,
+    "5": 1045,
+    "1": 1047,
+    "4": 1050
+   },
+   "Eon Tracer": {
+    "2": 5764,
+    "3": 5765,
+    "5": 5766,
+    "1": 5767,
+    "4": 5768
+   },
+   "Exile": {
+    "2": 952,
+    "3": 954,
+    "5": 956,
+    "1": 958,
+    "4": 961
+   },
+   "Exodus": {
+    "2": 906,
+    "3": 908,
+    "5": 910,
+    "1": 913,
+    "4": 916
+   },
+   "Exultation": {
+    "2": 6545,
+    "3": 6546,
+    "1": 6547,
+    "4": 6548
+   },
+   "Fear Eater": {
+    "2": 2965,
+    "3": 2967,
+    "1": 2971,
+    "4": 2973
+   },
+   "Ghost Angel": {
+    "2": 1042,
+    "3": 1044,
+    "5": 1046,
+    "1": 1048,
+    "4": 1051
+   },
+   "H_LD Starwinder": {
+    "2": 1053,
+    "3": 1055,
+    "5": 1057,
+    "1": 1059,
+    "4": 1061
+   },
+   "Heliopause": {
+    "2": 3712,
+    "3": 3713,
+    "5": 3714,
+    "1": 3715,
+    "4": 3716
+   },
+   "High Command": {
+    "2": 5792,
+    "3": 5793,
+    "5": 5794,
+    "1": 5795,
+    "4": 5796
+   },
+   "Immanent War": {
+    "2": 2928,
+    "3": 2929,
+    "5": 2930,
+    "1": 2931,
+    "4": 2932
+   },
+   "Infinite Lines": {
+    "2": 3726,
+    "3": 3727,
+    "5": 3728,
+    "1": 3729,
+    "4": 3730
+   },
+   "Iron Breed": {
+    "2": 2933,
+    "3": 2934,
+    "1": 2936,
+    "4": 2937
+   },
+   "Iron Companion": {
+    "2": 3731,
+    "3": 3732,
+    "1": 3734,
+    "4": 3735
+   },
+   "Iron Lords": {
+    "2": 930,
+    "3": 932,
+    "1": 936,
+    "4": 939
+   },
+   "Iron Regalia": {
+    "2": 929,
+    "3": 931,
+    "1": 935,
+    "4": 938
+   },
+   "Iron Saga": {
+    "2": 5769,
+    "3": 5770,
+    "5": 5771,
+    "1": 5772,
+    "4": 5773
+   },
+   "KALI-GNT Scout Rig": {
+    "2": 2443,
+    "3": 2445,
+    "1": 2447,
+    "4": 2449
+   },
+   "KD Bogatyr 2.0": {
+    "2": 5803,
+    "3": 5804,
+    "1": 5806,
+    "4": 5807
+   },
+   "Kallipolis": {
+    "2": 3739,
+    "3": 3740,
+    "1": 3742,
+    "4": 3743
+   },
+   "Lion's Vigil": {
+    "2": 5797,
+    "3": 5798,
+    "5": 5799,
+    "1": 5800,
+    "4": 5801
+   },
+   "Long Tomorrow 9G": {
+    "2": 5412,
+    "3": 5413,
+    "5": 5414,
+    "1": 5415,
+    "4": 5416
+   },
+   "Neuroghast 1.0": {
+    "2": 3824,
+    "3": 3826,
+    "1": 3828,
+    "4": 3830
+   },
+   "Neuroghast 2.1": {
+    "2": 3825,
+    "3": 3827,
+    "1": 3829,
+    "4": 3831
+   },
+   "Queen's Guard": {
+    "2": 963,
+    "3": 964,
+    "1": 966,
+    "4": 967
+   },
+   "Raku Poltergeist 2.0": {
+    "2": 5808,
+    "3": 5809,
+    "1": 5811,
+    "4": 5812
+   },
+   "Raku Vindicator": {
+    "2": 2442,
+    "3": 2444,
+    "1": 2446,
+    "4": 2448
+   },
+   "Sanction Custom": {
+    "2": 2974,
+    "3": 2976,
+    "1": 2978,
+    "4": 2980
+   },
+   "Sanction Six": {
+    "2": 2964,
+    "3": 2966,
+    "1": 2970,
+    "4": 2972
+   },
+   "Sojourn": {
+    "2": 905,
+    "3": 907,
+    "5": 909,
+    "1": 912,
+    "4": 915
+   },
+   "Spektar Aspriet": {
+    "2": 5432,
+    "3": 5433,
+    "5": 5434,
+    "1": 5435,
+    "4": 5436
+   },
+   "Spektar Heliopause": {
+    "2": 5417,
+    "3": 5418,
+    "5": 5419,
+    "1": 5420,
+    "4": 5421
+   },
+   "Spektar Infinite": {
+    "2": 5422,
+    "3": 5423,
+    "5": 5424,
+    "1": 5425,
+    "4": 5426
+   },
+   "Spektar Kallipolis": {
+    "2": 5427,
+    "3": 5428,
+    "5": 5429,
+    "1": 5430,
+    "4": 5431
+   },
+   "Vermilion Stripe 1.0": {
+    "2": 3865,
+    "3": 3867,
+    "1": 3869,
+    "4": 3871
+   },
+   "Watchers'": {
+    "2": 953,
+    "3": 955,
+    "5": 957,
+    "1": 959,
+    "4": 962
+   }
+  },
+  "2": {
+   "Apex Harmonic": {
+    "2": 3092,
+    "3": 3094,
+    "1": 3098,
+    "4": 3100
+   },
+   "Astrolord": {
+    "2": 1244,
+    "3": 1246,
+    "1": 1251,
+    "4": 1254
+   },
+   "Azoth Bend I": {
+    "2": 4192,
+    "3": 4194,
+    "1": 4198,
+    "4": 4200
+   },
+   "Azoth Bend II": {
+    "2": 4193,
+    "3": 4195,
+    "1": 4199,
+    "4": 4201
+   },
+   "Barkhan Dune I": {
+    "2": 5520,
+    "3": 5521,
+    "1": 5523,
+    "4": 5524
+   },
+   "Bindcaster I": {
+    "2": 4231,
+    "3": 4233,
+    "1": 4235,
+    "4": 4237
+   },
+   "Eclipse Maw VI": {
+    "2": 1368,
+    "3": 1370,
+    "1": 1374,
+    "4": 1377
+   },
+   "Elector's": {
+    "2": 3066,
+    "3": 3067,
+    "1": 3069,
+    "4": 3070
+   },
+   "Eon Tracer": {
+    "2": 6054,
+    "3": 6055,
+    "5": 6056,
+    "1": 6057,
+    "4": 6058
+   },
+   "Exile": {
+    "2": 1278,
+    "3": 1280,
+    "5": 1282,
+    "1": 1284,
+    "4": 1287
+   },
+   "Exodus": {
+    "2": 1232,
+    "3": 1234,
+    "1": 1239,
+    "4": 1242
+   },
+   "Extropy Morph": {
+    "2": 3102,
+    "3": 3104,
+    "1": 3108,
+    "4": 3110
+   },
+   "Hadron Gale IV": {
+    "2": 6049,
+    "3": 6050,
+    "1": 6052,
+    "4": 6053
+   },
+   "Haliaetus I": {
+    "2": 4240,
+    "3": 4242,
+    "1": 4244,
+    "4": 4246
+   },
+   "Haliaetus II": {
+    "2": 4241,
+    "3": 4243,
+    "1": 4245,
+    "4": 4247
+   },
+   "Heliopause": {
+    "2": 4089,
+    "3": 4090,
+    "5": 4091,
+    "1": 4092,
+    "4": 4093
+   },
+   "Hezen Lords": {
+    "2": 1324,
+    "3": 1327,
+    "1": 1331,
+    "4": 1333
+   },
+   "ISTANU-GNT Razor": {
+    "2": 1379,
+    "3": 1381,
+    "1": 1385,
+    "4": 1387
+   },
+   "Immanent War": {
+    "2": 3056,
+    "3": 3057,
+    "5": 3058,
+    "1": 3059,
+    "4": 3060
+   },
+   "Infinite Lines": {
+    "2": 4094,
+    "3": 4095,
+    "5": 4096,
+    "1": 4097,
+    "4": 4098
+   },
+   "Iron Breed": {
+    "2": 3061,
+    "3": 3062,
+    "1": 3064,
+    "4": 3065
+   },
+   "Iron Companion": {
+    "2": 4099,
+    "3": 4100,
+    "1": 4102,
+    "4": 4103
+   },
+   "Iron Regalia": {
+    "2": 1255,
+    "3": 1257,
+    "1": 1261,
+    "4": 1264
+   },
+   "Kallipolis": {
+    "2": 4107,
+    "3": 4108,
+    "5": 4109,
+    "1": 4110,
+    "4": 4111
+   },
+   "Nerigal Savant III": {
+    "2": 1367,
+    "3": 1369,
+    "1": 1373,
+    "4": 1376
+   },
+   "No Tomorrow": {
+    "2": 1243,
+    "3": 1245,
+    "5": 1247,
+    "1": 1250,
+    "4": 1253
+   },
+   "Pariah": {
+    "2": 5512,
+    "3": 5513,
+    "5": 5514,
+    "1": 5515,
+    "4": 5516
+   },
+   "Queen's Guard": {
+    "2": 1289,
+    "3": 1290,
+    "5": 1291,
+    "1": 1292,
+    "4": 1293
+   },
+   "Raku Izumi IV": {
+    "2": 6098,
+    "3": 6099,
+    "1": 6101,
+    "4": 6102
+   },
+   "Red Miasma": {
+    "2": 6034,
+    "3": 6036,
+    "5": 6038,
+    "1": 6040,
+    "4": 6042
+   },
+   "Rimed": {
+    "2": 6578,
+    "3": 6579,
+    "1": 6580,
+    "4": 6581
+   },
+   "Samsara I": {
+    "2": 4230,
+    "3": 4232,
+    "1": 4234,
+    "4": 4236
+   },
+   "Seven": {
+    "2": 1256,
+    "3": 1258,
+    "1": 1262,
+    "4": 1265
+   },
+   "Spektar": {
+    "2": 5491,
+    "3": 5493,
+    "5": 5494,
+    "1": 5495,
+    "4": 5496
+   },
+   "Spektar Haliaetus": {
+    "2": 5525,
+    "3": 5526,
+    "5": 5527,
+    "1": 5528,
+    "4": 5529
+   },
+   "Spektar Heliopause": {
+    "2": 5530,
+    "3": 5531,
+    "5": 5532,
+    "1": 5533,
+    "4": 5534
+   },
+   "Spektar Infinite": {
+    "2": 5535,
+    "3": 5536,
+    "5": 5537,
+    "1": 5538,
+    "4": 5539
+   },
+   "Spektar Kallipolis": {
+    "2": 5540,
+    "3": 5541,
+    "5": 5542,
+    "1": 5543,
+    "4": 5544
+   },
+   "Spliced Red Miasma": {
+    "2": 6035,
+    "3": 6037,
+    "5": 6039,
+    "1": 6041,
+    "4": 6043
+   },
+   "Talion Grace": {
+    "2": 3103,
+    "3": 3105,
+    "1": 3109,
+    "4": 3111
+   },
+   "Temporis Floe IV": {
+    "2": 6093,
+    "3": 6094,
+    "1": 6096,
+    "4": 6097
+   },
+   "Unity Clade": {
+    "2": 3093,
+    "3": 3095,
+    "1": 3099,
+    "4": 3101
+   },
+   "Vanth Orcus 0A0X": {
+    "2": 1378,
+    "3": 1380,
+    "1": 1384,
+    "4": 1386
+   },
+   "Watchers'": {
+    "2": 1279,
+    "3": 1281,
+    "5": 1283,
+    "1": 1285,
+    "4": 1288
+   }
+  }
+ },
+ "shaders": [
+  1800,
+  1801,
+  1802,
+  1803,
+  1804,
+  1805,
+  1806,
+  1807,
+  1808,
+  1809,
+  1810,
+  1811,
+  1812,
+  1813,
+  1814,
+  1815,
+  1816,
+  1817,
+  1818,
+  1819,
+  1820,
+  1821,
+  1822,
+  1823,
+  1824,
+  1825,
+  1826,
+  1827,
+  1828,
+  1829,
+  1830,
+  1831,
+  1832,
+  1833,
+  1834,
+  1835,
+  1836,
+  1837,
+  1838,
+  1839,
+  1840,
+  1841,
+  1842,
+  1843,
+  1844,
+  1845,
+  1846,
+  1847,
+  1848,
+  1849,
+  1850,
+  1851,
+  1852,
+  2698,
+  2699,
+  2700,
+  2701,
+  2702,
+  3194,
+  3195,
+  3196,
+  3197,
+  3198,
+  3199,
+  3200,
+  3201,
+  3202,
+  3203,
+  3204,
+  3205,
+  3651,
+  4811,
+  4814,
+  4815,
+  4816,
+  4817,
+  4818,
+  4819,
+  4820,
+  4821,
+  4822,
+  4823,
+  4824,
+  4825,
+  4826,
+  4827,
+  4828,
+  4829,
+  4830,
+  4831,
+  4832,
+  4833,
+  4834,
+  4835,
+  4836,
+  4837,
+  4838,
+  4839,
+  4840,
+  4841,
+  4842,
+  4843,
+  4844,
+  4845,
+  5342,
+  5343,
+  5344,
+  5345,
+  5346,
+  5347,
+  5348,
+  5349,
+  5664,
+  5665,
+  6405,
+  6406,
+  6407,
+  6408,
+  6409,
+  6410,
+  6411,
+  6537,
+  6538,
+  6539,
+  6743,
+  6744,
+  6745,
+  6746,
+  6747,
+  6748,
+  6749,
+  6750,
+  6751,
+  6752,
+  7348,
+  7349,
+  7350,
+  7351,
+  7352,
+  7353,
+  7354
+ ],
+ "emblems": [
+  823,
+  824,
+  825,
+  826,
+  827,
+  828,
+  829,
+  830,
+  831,
+  832,
+  833,
+  834,
+  835,
+  836,
+  837,
+  838,
+  839,
+  840,
+  841,
+  842,
+  843,
+  844,
+  845,
+  846,
+  847,
+  848,
+  849,
+  850,
+  851,
+  852,
+  853,
+  854,
+  855,
+  856,
+  857,
+  858,
+  859,
+  860,
+  861,
+  1478,
+  1479,
+  1480,
+  1481,
+  1482,
+  1483,
+  1484,
+  1485,
+  1486,
+  1487,
+  1488,
+  1489,
+  1490,
+  1491,
+  1492,
+  1493,
+  1494,
+  1495,
+  1496,
+  1497,
+  1498,
+  1499,
+  1500,
+  1501,
+  1502,
+  1503,
+  1504,
+  1505,
+  1506,
+  1507,
+  1508,
+  1509,
+  1510,
+  1511,
+  1512,
+  1513,
+  1514,
+  1515,
+  1516,
+  1517,
+  1518,
+  1519,
+  1520,
+  1521,
+  1522,
+  1523,
+  1524,
+  1525,
+  1526,
+  1527,
+  1528,
+  1529,
+  1530,
+  1531,
+  1532,
+  1533,
+  1534,
+  1535,
+  1536,
+  1537,
+  1538,
+  1539,
+  1540,
+  1541,
+  1542,
+  1543,
+  1544,
+  1545,
+  1546,
+  1547,
+  1548,
+  1549,
+  1550,
+  1551,
+  1552,
+  1553,
+  1554,
+  1555,
+  1556,
+  1557,
+  1558,
+  1559,
+  1560,
+  1561,
+  1562,
+  1563,
+  1564,
+  1565,
+  1566,
+  1567,
+  1568,
+  1569,
+  1570,
+  1571,
+  1572,
+  1573,
+  1574,
+  1575,
+  1576,
+  1577,
+  1578,
+  1579,
+  1580,
+  1581,
+  1582,
+  1583,
+  1584,
+  1585,
+  1586,
+  1587,
+  1588,
+  1589,
+  1590,
+  2620,
+  2621,
+  2622,
+  2623,
+  2624,
+  2625,
+  2626,
+  2627,
+  3522,
+  3523,
+  3524,
+  3633,
+  3634,
+  3635,
+  3636,
+  3637,
+  3638,
+  3639,
+  3640,
+  3641,
+  3642,
+  3643,
+  3644,
+  3645,
+  4404,
+  4405,
+  4406,
+  4407,
+  4408,
+  4409,
+  4410,
+  4411,
+  4412,
+  4413,
+  4414,
+  4415,
+  4416,
+  4417,
+  4418,
+  4419,
+  4420,
+  4421,
+  4422,
+  4423,
+  4424,
+  4425,
+  4426,
+  4427,
+  4428,
+  4429,
+  4430,
+  4431,
+  4432,
+  4433,
+  4434,
+  4435,
+  4436,
+  4437,
+  4438,
+  4439,
+  4440,
+  4441,
+  4812,
+  5337,
+  5338,
+  5339,
+  5340,
+  5341,
+  5634,
+  5635,
+  5636,
+  5637,
+  5659,
+  5660,
+  6158,
+  6159,
+  6160,
+  6161,
+  6162,
+  6163,
+  6164,
+  6165,
+  6166,
+  6167,
+  6168,
+  6169,
+  6170,
+  6171,
+  6488,
+  6489,
+  6628,
+  6629,
+  6630,
+  6631,
+  6632,
+  7194,
+  7195,
+  7196,
+  7197,
+  7198,
+  7199,
+  7200,
+  7201,
+  7202,
+  7203,
+  7204,
+  7205,
+  7206,
+  7207,
+  7208,
+  7209,
+  7210,
+  7211,
+  7212,
+  7213,
+  7214,
+  7215,
+  7216,
+  7217,
+  7218,
+  7219,
+  7220,
+  7221,
+  7222,
+  7223,
+  7224,
+  7225,
+  7226
+ ],
+ "ships": [
+  1853,
+  1855,
+  1856,
+  1858,
+  1859,
+  1860,
+  1862,
+  1863,
+  1864,
+  1865,
+  1866,
+  1867,
+  1868,
+  1869,
+  1870,
+  1871,
+  1872,
+  1879,
+  1880,
+  1883,
+  1884,
+  1885,
+  1886,
+  1887,
+  1888,
+  1889,
+  1890,
+  1891,
+  2703,
+  2704,
+  2705,
+  2706,
+  2707,
+  2708,
+  2709,
+  2710,
+  2711,
+  2712,
+  2713,
+  2714,
+  2715,
+  2716,
+  2717,
+  2718,
+  2719,
+  2720,
+  2721,
+  2722,
+  2723,
+  2724,
+  2725,
+  2726,
+  2727,
+  2728,
+  2729,
+  2730,
+  2731,
+  2732,
+  2733,
+  2734,
+  2735,
+  2736,
+  2737,
+  3206,
+  3207,
+  3208,
+  3209,
+  3210,
+  3211,
+  3212,
+  3213,
+  3441,
+  3442,
+  3443,
+  3444,
+  3445,
+  3446,
+  3453,
+  3454,
+  3455,
+  3456,
+  3457,
+  3458,
+  3465,
+  3466,
+  3467,
+  3468,
+  3469,
+  3470,
+  3477,
+  3478,
+  3481,
+  3482,
+  3483,
+  3484,
+  3485,
+  3486,
+  3487,
+  3488,
+  3489,
+  3490,
+  3491,
+  3492,
+  3493,
+  3494,
+  3495,
+  3496,
+  3497,
+  3498,
+  3517,
+  3518,
+  4846,
+  4847,
+  4848,
+  4849,
+  4850,
+  4851,
+  4852,
+  4853,
+  4854,
+  5638,
+  5639,
+  5640,
+  5641,
+  5642,
+  6412,
+  6413,
+  6414,
+  7355,
+  7356
+ ]
+}

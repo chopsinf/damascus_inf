@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! The constants of a draw, gathered by the second drawing thread (scribe.rs) instead of the first. It is what `Vk::flat` does, with tables and room of its own; the first thread only says which programs a draw has.
+//! The console's chip reads all this long after its lists were read, so the game leaves it alone until it is told that the work is done; what the lists themselves change is waited for (pm4.rs `Ring`, `Vk::caught_up`).
+//! Only there with D1_GATHER=1 (or 2) at the start, until it has been looked at in the game. Then `gather 0/1/2` on the live link: by the first thread, by the second, compared (`proof`). Indices are copied here too.
+use super::*; use std::sync::{Arc, Mutex};
+pub fn built() -> bool { static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *T.get_or_init(|| env("D1_GATHER").is_some_and(|x| x != "0")) }
+/// The end of each portion's fast memory is ours: first the blocks, then the small tables they point at.
+/// (A stored fight picture of 6,938 draws: 15,122 blocks of some 400 bytes, a quarter of them used again; 453 tables, 2.1 MB.)
+const BLOCKS: usize = 11 << 19; const TABLES: usize = 5 << 19; pub const ROOM: usize = BLOCKS + TABLES;
+/// What the first thread may order for one portion, in bytes of `size` less what turned out not to be needed (BACK); it begins a new one before that. (Tables that find no room are read where the game has them.)
+pub const MOST: usize = BLOCKS - (1 << 18); pub static BACK: [AtomicUsize; SLOTS] = [const { AtomicUsize::new(0) }; SLOTS];
+pub(super) fn size(s: &Shader) -> usize { if s.flat.is_empty() { 0 } else { ((s.flat_dwords as usize + 16) * 4 + 63) & !63 } }
+/// Pieces of game memory the chip knows: start, length, its address.
+pub type Map = Arc<Vec<(usize, usize, u64)>>;
+/// The programs of a draw (they stay until the renderer ends, which stops this thread first) and the portion it belongs to. proof: what the first thread saw, or 0.
+#[derive(Clone, Copy)] pub struct Late { pub(super) vs: *const Shader, pub(super) ps: *const Shader, pub slot: usize, pub seq: u64, pub proof: u64 }
+/// Big buffers met: slot, address, length. The first thread fetches them.
+pub type Told = Arc<Mutex<Vec<(usize, u64, u64)>>>;
+type Tables = HashMap<(u64, u32), u64>;
+/// The table a description names: address and length.
+fn table(v: &[u32], i: usize) -> (u64, u64) { (v[i] as u64 | (v[i + 1] as u64 & 0xffff) << 32, v[i + 2] as u64 * ((v[i + 1] >> 16 & 0x3fff) as u64).max(1)) }
+/// A sum over a program's constants and all its small tables: as the game has them (None), or as they were copied (the tables of this portion, and where offset 0 lies). Both must be the same for the same draw.
+pub(super) unsafe fn proof(s: &Shader, user: &[u32], copies: Option<(&Tables, *const u8, u64)>) -> u64 {
+    if s.flat.is_empty() { return 0 } let v = flat_words(s, user); let sum = |h: u64, p: *const u8, n: usize| (h ^ super::hash(std::slice::from_raw_parts(p, n))).wrapping_mul(0x9E3779B97F4A7C15).rotate_left(23); let mut h = sum(1, v.as_ptr() as *const u8, v.len() * 4);
+    for &i in &s.vsharps { let (a, n) = table(&v, i as usize); if n == 0 || n > 16384 || a & 3 != 0 { continue } let here = cpu(a, n as usize).map(|p| p as *const u8); let p = match copies { Some((t, base, zero)) => t.get(&(a, n as u32)).map(|x| base.add((*x - zero) as usize)).or(here), None => here }; if let Some(p) = p { h = sum(h, p, n as usize); } }
+    h
+}
+/// Indices to the card. sum: what the first thread saw.
+pub unsafe fn copy(a: u64, to: usize, n: usize, sum: u64) { if let Some(p) = cpu(a, n) { std::ptr::copy_nonoverlapping(p as *const u8, to as *mut u8, n); if sum != 0 { checked(1, super::hash(std::slice::from_raw_parts(to as *const u8, n)) | 1 == sum, || format!("indices {a:x}+{n:x}")); } } }
+pub struct Press { pub fa: *mut u8, pub fa_dev: u64, pub zero_dev: u64, pub direct: bool, pub map: Map, pub told: Told, here: (usize, u64), at: [usize; 2], consts: Tables, blocks: HashMap<usize, (Vec<u32>, u64)>, block: Vec<u32>, reads: HashMap<(u64, u64), ()> }
+impl Press {
+    pub fn new(fa: *mut u8, fa_dev: u64, zero_dev: u64, direct: bool, told: Told) -> Press { l!("GATHER the second thread gathers the constants"); Press { fa, fa_dev, zero_dev, direct, map: Default::default(), told, here: (usize::MAX, 0), at: [0; 2], consts: HashMap::default(), blocks: HashMap::default(), block: vec![], reads: HashMap::default() } }
+    /// Puts the addresses of both blocks where the shaders look for them.
+    pub unsafe fn fill(&mut self, l: &Late, push: &mut [u32; 38]) {
+        if self.here != (l.slot, l.seq) { self.here = (l.slot, l.seq); let end = (l.slot + 1) * FA_SEG; self.at = [end - ROOM, end - TABLES]; self.consts.clear(); self.reads.clear(); for b in self.blocks.values_mut() { b.1 = 0; } }
+        let mut seen = 0; for (s, user, to) in [(l.vs, 2, 34), (l.ps, 18, 36)] { if s.is_null() { continue } let user: [u32; 16] = push[user..user + 16].try_into().unwrap(); let a = self.flat(&*s, &user); push[to] = a as u32; push[to + 1] = (a >> 32) as u32;
+            if l.proof != 0 { seen ^= proof(&*s, &user, Some((&self.consts, self.fa, if self.direct { self.fa_dev } else { FAST_VA as u64 }))).rotate_left((to == 36) as u32); } }
+        if l.proof != 0 { checked(1, seen | 1 == l.proof, || format!("constants in portion {}", l.seq)); }
+    }
+    unsafe fn flat(&mut self, s: &Shader, user: &[u32]) -> u64 {
+        if s.flat.is_empty() { return 0 } let mut v = std::mem::take(&mut self.block); flat_into(s, user, &mut v);
+        // The same values as this shader's last block in this portion: that block again.
+        let last = self.blocks.entry(s as *const Shader as usize).or_default(); if last.1 != 0 && last.0 == v { AGAIN.fetch_add(1, Relaxed); BACK[self.here.0].fetch_add(size(s), Relaxed); let r = last.1; self.block = v; return r } last.0.clear(); last.0.extend_from_slice(&v);
+        let o = self.at[0]; self.at[0] = o + size(s); last.1 = self.fa_dev + o as u64; let end = (self.here.0 + 1) * FA_SEG; debug_assert!(self.at[0] <= end - TABLES);
+        for &i in &s.vsharps { let i = i as usize; let (a, n) = table(&v, i); let direct = self.direct;
+            let put = |v: &mut [u32], d: u64| { v[i] = d as u32; v[i + 1] = v[i + 1] & 0xffff_0000 | (d >> 32) as u32 & 0xffff; }; let nothing = |v: &mut [u32], z: u64| { put(v, z); v[i + 1] &= 0xffff; v[i + 2] = 1; };
+            if n == 0 { if direct { nothing(&mut v, self.zero_dev); } continue }
+            let small = n <= 16384 && a & 3 == 0; if small { if let Some(&t) = self.consts.get(&(a, n as u32)) { put(&mut v, t); continue } }
+            let room = self.at[1] + n as usize <= end;
+            if !small || !room { if self.reads.insert((a, n), ()).is_none() { self.told.lock().unwrap().push((self.here.0, a, n)); }
+                // The shader goes through the page table once for the whole buffer then: all of it must lie in one piece, else only as much as does.
+                if direct { let m = &self.map; let k = m.partition_point(|x| x.0 <= a as usize); let (left, d) = if k == 0 { (0, 0) } else { let (s, l, d) = m[k - 1]; ((s + l).saturating_sub(a as usize) as u64, d + (a as usize - s) as u64) }; let st = ((v[i + 1] >> 16 & 0x3fff) as u64).max(1);
+                    if left < st.max(4) { nothing(&mut v, self.zero_dev); } else { put(&mut v, d); if left < n { v[i + 2] = (left / st) as u32; } } } continue }
+            let Some(p) = cpu(a, n as usize) else { if direct { nothing(&mut v, self.zero_dev); } continue }; let o = self.at[1]; self.at[1] = (o + n as usize + 255) & !255; std::ptr::copy_nonoverlapping(p as *const u8, self.fa.add(o), n as usize);
+            let t = if direct { self.fa_dev + o as u64 } else { (FAST_VA + o) as u64 }; self.consts.insert((a, n as u32), t); put(&mut v, t); }
+        std::ptr::copy_nonoverlapping(v.as_ptr(), self.fa.add(o) as *mut u32, v.len()); self.block = v; self.fa_dev + o as u64
+    }
+}

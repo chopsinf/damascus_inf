@@ -1,0 +1,170 @@
+# From Project Tiger (d1-preservation, server/config/tower-retail-rows.tsv), GPL-2.0-or-later.
+# D1_AH_TOWER_RETAIL_ROWS: the retail Tower rows of city_tower_default1 in 1.33 numbering, read from retail captures [O]; Xur's lines [I]. crate::tower_retail has the format.
+squad	0x8d3f1166	2	1	sq_boulevard_vendor_avatar
+member	0x8d3f1166	2	3	0xc65d3d8d	sq_boulevard_vendor_avatar__vendor1
+squad	0x8d3f1166	4	1	sq_boulevard_vendor_nm
+member	0x8d3f1166	4	5	0xc65d3d8d	sq_boulevard_vendor_nm__vendor1
+squad	0x8d3f1166	6	1	sq_boulevard_civ_kneelers1
+member	0x8d3f1166	6	7	0xc65d3d8d	sq_boulevard_civ_kneelers1__kneeler1
+squad	0x8d3f1166	8	2	sq_boulevard_civ_standers_arms_behind_back1
+member	0x8d3f1166	8	9	-	sq_boulevard_civ_standers_arms_behind_back1__stander1
+member	0x8d3f1166	8	10	-	sq_boulevard_civ_standers_arms_behind_back1__stander2
+squad	0x8d3f1166	11	3	sq_boulevard_civ_standers_arms_at_sides1
+member	0x8d3f1166	11	12	0xc65d3d8d	sq_boulevard_civ_standers_arms_at_sides1__stander1
+member	0x8d3f1166	11	13	0xc65d3d8d	sq_boulevard_civ_standers_arms_at_sides1__stander2
+squad	0x8d3f1166	15	1	sq_boulevard_civ_standers_arms_folded1
+member	0x8d3f1166	15	16	-	sq_boulevard_civ_standers_arms_folded1__stander1
+squad	0x8d3f1166	17	3	sq_boulevard_civ_couch_sitters1
+member	0x8d3f1166	17	18	0xc65d3d8d	sq_boulevard_civ_couch_sitters1__sitter1
+member	0x8d3f1166	17	19	0xc65d3d8d	sq_boulevard_civ_couch_sitters1__sitter2
+member	0x8d3f1166	17	20	0xc65d3d8d	sq_boulevard_civ_couch_sitters1__sitter3
+squad	0x8d3f1166	21	1	sq_boulevard_civ_railing_inward1
+member	0x8d3f1166	21	22	0xc65d3d8d	sq_boulevard_civ_railing_inward1__leaner1
+squad	0x8d3f1166	23	3	sq_boulevard_civ_railing_outward1
+member	0x8d3f1166	23	24	0xc65d3d8d	sq_boulevard_civ_railing_outward1__leaner1
+member	0x8d3f1166	23	25	0xc65d3d8d	sq_boulevard_civ_railing_outward1__leaner2
+squad	0x8d3f1166	27	2	sq_boulevard_civ_box_sitters1
+member	0x8d3f1166	27	28	0xc65d3d8d	sq_boulevard_civ_box_sitters1__sitter1
+squad	0x8d3f1166	30	3	sq_boulevard_the_mask
+member	0x8d3f1166	30	32	0xc65d3d8d	sq_boulevard_the_mask__mask_b
+walker	0x8d3f1166	34	0	1	0x4e581ec2	sq_boulevard_civ_walkers1
+member	0x8d3f1166	34	35	-	sq_boulevard_civ_walkers1__walker1
+walker	0x8d3f1166	36	0	0	0x4e581ec2	sq_boulevard_civ_walkers2
+member	0x8d3f1166	36	37	-	sq_boulevard_civ_walkers2__walker1
+squad	0x8d3f1166	38	2	sq_boulevard_vendor_black_market
+squad	0x8d3f1166	41	1	sq_boulevard_vendor_playtest
+performance	0x8d3f1166	43	0x7ad88d29	0xd59e5997	vendor_performance_sensor_avatar
+performance	0x8d3f1166	44	0xe51d73fd	0xd59e5997	vendor_performance_sensor_nm
+performance	0x8d3f1166	46	0x9096018d	0xd59e5997	npc_kneeler
+performance	0x8d3f1166	47	0x780a6c55	0xd59e5997	npc_stand_arms_behind_back
+performance	0x8d3f1166	48	0xfbbff840	0xd59e5997	npc_stand_arms_at_side1
+performance	0x8d3f1166	49	0xfbbff840	0xd59e5997	npc_stand_arms_at_side2
+performance	0x8d3f1166	51	0xfbbff843	0xd59e5997	npc_stand_arms_folded
+performance	0x8d3f1166	52	0xd454ed66	0xd59e5997	npc_couch_sitters1
+performance	0x8d3f1166	53	0x348470d6	0xd59e5997	npc_couch_sitters2
+performance	0x8d3f1166	54	0xd454ed67	0xd59e5997	npc_couch_sitters3
+performance	0x8d3f1166	55	0xd5614029	0xd59e5997	npc_railing_inward
+performance	0x8d3f1166	56	0xeddc7891	0xd59e5997	npc_railing_outward1
+performance	0x8d3f1166	58	0xda837d65	0xd59e5997	npc_railing_outward2
+performance	0x8d3f1166	59	0xd454ed66	0xd59e5997	npc_box_sitter
+performance	0x8d3f1166	63	0x815da385	0xd59e5997	vendor_performance_sensor_mask
+squad	0x19d43443	1	1	vendor_ships
+member	0x19d43443	1	2	0xc65d3d8d	vendor_ships__vendor
+squad	0x19d43443	3	1	vendor_vanguard
+member	0x19d43443	3	4	0xc65d3d8d	vendor_vanguard__vendor
+squad	0x19d43443	5	1	vendor_future_war_cult
+member	0x19d43443	5	6	0xc65d3d8d	vendor_future_war_cult__vendor
+squad	0x19d43443	7	1	vendor_dead_orbit
+member	0x19d43443	7	8	0xc65d3d8d	vendor_dead_orbit__vendor
+squad	0x19d43443	9	2	hunter_clubhouse_sitters1
+member	0x19d43443	9	10	0xc65d3d8d	hunter_clubhouse_sitters1__sitter2
+member	0x19d43443	9	11	0xc65d3d8d	hunter_clubhouse_sitters1__sitter3
+squad	0x19d43443	12	3	hunter_clubhouse_sitters2
+squad	0x19d43443	16	1	hunter_clubhouse_keyboarders1
+member	0x19d43443	16	17	0xc65d3d8d	hunter_clubhouse_keyboarders1__keyboarder1
+squad	0x19d43443	18	2	vendor_ships_helpers1
+member	0x19d43443	18	19	0xc65d3d8d	vendor_ships_helpers1__helper1
+member	0x19d43443	18	20	0xc65d3d8d	vendor_ships_helpers1__helper2
+squad	0x19d43443	21	3	vendor_weapons_helpers1
+member	0x19d43443	21	22	0xc65d3d8d	vendor_weapons_helpers1__helper1
+member	0x19d43443	21	23	0xc65d3d8d	vendor_weapons_helpers1__helper2
+member	0x19d43443	21	24	0xc65d3d8d	vendor_weapons_helpers1__helper3
+squad	0x19d43443	25	1	future_war_cult_sitters1
+member	0x19d43443	25	26	0xc65d3d8d	future_war_cult_sitters1__sitter1
+squad	0x19d43443	27	2	future_war_cult_sitters2
+member	0x19d43443	27	28	0xc65d3d8d	future_war_cult_sitters2__sitter1
+member	0x19d43443	27	29	0xc65d3d8d	future_war_cult_sitters2__sitter2
+squad	0x19d43443	30	1	ship_signalers
+member	0x19d43443	30	31	0xc65d3d8d	ship_signalers__signaler1
+squad	0x19d43443	32	2	ship_welders
+member	0x19d43443	32	33	-	ship_welders__welder1
+member	0x19d43443	32	34	-	ship_welders__welder2
+squad	0x19d43443	35	2	dead_orbit_standers
+member	0x19d43443	35	36	0xc65d3d8d	dead_orbit_standers__stander1
+member	0x19d43443	35	37	0xc65d3d8d	dead_orbit_standers__stander2
+squad	0x19d43443	38	2	vendor_black_market
+squad	0x19d43443	41	1	sq_droid_repair
+member	0x19d43443	41	42	0xc65d3d8d	sq_droid_repair__repair1
+performance	0x19d43443	54	0x5331b1ac	0xd59e5997	vendor_performance_sensor_ships
+performance	0x19d43443	55	0x30346f90	0xd59e5997	vendor_performance_sensor_vanguard
+performance	0x19d43443	56	0x7ad88d29	0xd59e5997	vendor_performance_sensor_fwc
+performance	0x19d43443	57	0xe51d73fd	0xd59e5997	vendor_performance_sensor_do
+performance	0x19d43443	60	0xd454ed66	0xd59e5997	npc_hunter_clubhouse_sitter1_2
+performance	0x19d43443	61	0xd454ed67	0xd59e5997	npc_hunter_clubhouse_sitter1_3
+performance	0x19d43443	65	0xc2c0efef	0xd59e5997	npc_hunter_clubhouse_keyboarder
+performance	0x19d43443	66	0xd454ed67	0xd59e5997	npc_fwc_sitter1
+performance	0x19d43443	67	0xd454ed65	0xd59e5997	npc_fwc_sitter2
+performance	0x19d43443	68	0x348470d6	0xd59e5997	npc_fwc_sitter3
+performance	0x19d43443	69	0xe395c2a9	0xd59e5997	npc_vendor_ship_helper1
+performance	0x19d43443	70	0xbfa88cc6	0xd59e5997	npc_vendor_ship_helper2
+performance	0x19d43443	71	0xc2c0efef	0xd59e5997	npc_vendor_weapons_helper1
+performance	0x19d43443	72	0xfbbff843	0xd59e5997	npc_vendor_weapons_helper2
+performance	0x19d43443	73	0xd668c109	0xd59e5997	npc_vendor_weapons_helper3
+performance	0x19d43443	74	0x83d76c66	0xd59e5997	npc_do_stander1
+performance	0x19d43443	75	0xfbbff840	0xd59e5997	npc_do_stander2
+performance	0x19d43443	76	0x4db3f162	0xd59e5997	npc_ship_signaler
+performance	0x19d43443	77	0xf80059ef	0xd59e5997	npc_welder
+performance	0x19d43443	78	0xbe73739e	0xd59e5997	npc_droid_repair
+squad	0x8cc31436	3	1	sq_underwatch_vendor_guardian_mentor
+member	0x8cc31436	3	4	0xc65d3d8d	sq_underwatch_vendor_guardian_mentor__vendor_table1
+squad	0x8cc31436	5	1	sq_underwatch_vendor_hunter_mentor
+member	0x8cc31436	5	6	0xc65d3d8d	sq_underwatch_vendor_hunter_mentor__vendor_table1
+squad	0x8cc31436	7	1	sq_underwatch_vendor_warlock_mentor
+member	0x8cc31436	7	8	0xc65d3d8d	sq_underwatch_vendor_warlock_mentor__vendor_table1
+squad	0x8cc31436	9	2	sq_underwatch_cannon_workers
+member	0x8cc31436	9	10	-	sq_underwatch_cannon_workers__worker1
+member	0x8cc31436	9	11	-	sq_underwatch_cannon_workers__worker2
+squad	0x8cc31436	12	4	sq_underwatch_workstation_workers
+member	0x8cc31436	12	13	-	sq_underwatch_workstation_workers__worker_typist1
+member	0x8cc31436	12	14	-	sq_underwatch_workstation_workers__worker_monitor1
+member	0x8cc31436	12	15	-	sq_underwatch_workstation_workers__worker_typist2
+member	0x8cc31436	12	16	-	sq_underwatch_workstation_workers__worker_monitor2
+squad	0x8cc31436	17	2	sq_underwatch_welder_workers
+member	0x8cc31436	17	18	0xc65d3d8d	sq_underwatch_welder_workers__worker1
+member	0x8cc31436	17	19	0xc65d3d8d	sq_underwatch_welder_workers__supervisor1
+squad	0x8cc31436	20	3	sq_underwatch_crate_workers
+member	0x8cc31436	20	22	0xc65d3d8d	sq_underwatch_crate_workers__worker2
+member	0x8cc31436	20	23	0xc65d3d8d	sq_underwatch_crate_workers__supervisor1
+walker	0x8cc31436	24	1	1	0x4e581ec2	sq_underwatch_walkers1
+walker	0x8cc31436	25	1	2	0x4e581ec2	sq_underwatch_walkers2
+squad	0x8cc31436	26	2	sq_underwatch_shaxx
+member	0x8cc31436	26	27	0xc65d3d8d	sq_underwatch_shaxx__shaxx
+member	0x8cc31436	26	28	0xc65d3d8d	sq_underwatch_shaxx__shaxx_helper
+squad	0x8cc31436	29	1	sq_underwatch_artcite
+member	0x8cc31436	29	30	0xc65d3d8d	sq_underwatch_artcite__artcite
+squad	0x8cc31436	31	1	sq_plaza_vendor_cryptarch
+member	0x8cc31436	31	32	0xc65d3d8d	sq_plaza_vendor_cryptarch__vendor1
+squad	0x8cc31436	33	1	sq_plaza_vendor_postmaster
+member	0x8cc31436	33	34	0xc65d3d8d	sq_plaza_vendor_postmaster__vendor1
+squad	0x8cc31436	35	1	sq_plaza_vendor_gunsmith
+member	0x8cc31436	35	36	0xc65d3d8d	sq_plaza_vendor_gunsmith__vendor1
+squad	0x8cc31436	37	1	sq_plaza_vendor_mtx
+member	0x8cc31436	37	38	0xc65d3d8d	sq_plaza_vendor_mtx__vendor1
+squad	0x8cc31436	39	1	sq_plaza_vendor_city_bounty
+member	0x8cc31436	39	40	0xc65d3d8d	sq_plaza_vendor_city_bounty__vendor1
+squad	0x8cc31436	41	2	sq_underwatch_vendor_black_market
+squad	0x8cc31436	44	1	sq_plaza_vendor_eris
+member	0x8cc31436	44	45	0xc65d3d8d	sq_plaza_vendor_eris__vendor1
+performance	0x8cc31436	48	0xa01d0ad1	0xd59e5997	vendor_performance_sensor_titan
+performance	0x8cc31436	49	0xd3b4f5de	0xd59e5997	vendor_performance_sensor_hunter
+performance	0x8cc31436	50	0xa01d0ad1	0xd59e5997	vendor_performance_sensor_warlock
+performance	0x8cc31436	51	0x30346f90	0xd59e5997	vendor_performance_sensor_postmaster
+performance	0x8cc31436	52	0xe51d73fd	0xd59e5997	vendor_performance_sensor_cryptarch
+performance	0x8cc31436	53	0xa01d0ad1	0xd59e5997	vendor_performance_sensor_gunsmith
+performance	0x8cc31436	54	0x1448db86	0xd59e5997	vendor_performance_sensor_city_bounty
+performance	0x8cc31436	55	0x62d24173	0xd59e5997	vendor_performance_sensor_shaxx
+performance	0x8cc31436	56	0xce0e7c8a	0xd59e5997	npc_shaxx_helper
+performance	0x8cc31436	57	0x30346f90	0xd59e5997	vendor_performance_sensor_artcite
+performance	0x8cc31436	58	0x43e2bf05	0xd59e5997	npc_underwatch_welder_worker
+performance	0x8cc31436	59	0x409bbb47	0xd59e5997	npc_underwatch_welder_supervisor
+performance	0x8cc31436	61	0xd668c109	0xd59e5997	npc_underwatch_crate_workers2
+performance	0x8cc31436	62	0x409bbb47	0xd59e5997	npc_underwatch_crate_supervisor
+performance	0x8cc31436	65	0x3988550a	0xd59e5997	vendor_performance_sensor_eris
+performance	0x8cc31436	66	0xc2c0efef	0xd59e5997	npc_underwatch_cannon_workers
+performance	0x8cc31436	67	0xc2c0efef	0xd59e5997	npc_underwatch_workstation_workers
+xur	0x8cc31436	41	42	63	0x4db24393	0xd59e5997	0xc65d3d8d	mentors
+xur	0x8cc31436	41	43	64	0x4db24393	0xd59e5997	0xc65d3d8d	shaxx
+xur	0x19d43443	38	39	58	0x4db24393	0xd59e5997	0xc65d3d8d	hunter
+xur	0x19d43443	38	40	59	0x4db24393	0xd59e5997	0xc65d3d8d	hangar
+xur	0x8d3f1166	38	39	62	0x4db24393	0xd59e5997	0xc65d3d8d	door
+xur	0x8d3f1166	38	40	61	0x4db24393	0xd59e5997	0xc65d3d8d	rail

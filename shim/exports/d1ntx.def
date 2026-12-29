@@ -1,0 +1,6 @@
+LIBRARY d1ntx.dll
+EXPORTS
+  NtQueryUserPhysicalPages=d1shim.NtQueryUserPhysicalPages
+  RtlCaptureContext=ntdll.RtlCaptureContext
+  RtlLookupFunctionEntry=ntdll.RtlLookupFunctionEntry
+  RtlVirtualUnwind=ntdll.RtlVirtualUnwind

@@ -1,0 +1,262 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""What a finished match leaves behind: the Trials card, Crucible reputation, something won. The one who hosts a match counts it and tells every player's own server (result, near.py "over"); each writes down only its own player, in account.json, slot "career".
+The card: item 4867 in the mission slots, its wins and losses are the character's tracks 205 and 206, its three boons the nodes of tree 904: the game draws the rest. Nine wins fill it, three losses end it; the next match of Trials
+begins a new one (rules after Project Tiger's pvp.rs TrialsPassage). Reputation is track 134, amounts Tiger's: 90, 120 for a win (75 and 100 in the older copy); every rank reached gives a package. How often something drops nobody outside Bungie knows: CHANCE is ours.
+The things themselves are from the vendors' own lists (tools/rewards.py). A thing one has already is not given again, as everybody has one of each here."""
+import base64, json, os, random, struct, threading, time
+import light, near, objects
+PASSAGE, SLOT, TREE, WINS, LOSSES, FAME = 4867, 133, 904, 205, 206, 134; FULL, END = 9, 3; REP, REP_WIN = 90, 30; STEPS = (1500, 2000, 2500); CHANCE = dict(won=.5, lost=.3)      # a rank: 1500, 2000, then 2500 each
+PRIZES = {5: "trials", 7: "trials", 9: "adept"}      # wins on a card that give something for certain
+COIN, PRICE, PURSE, EARN = 3124, 3, 9, dict(won=3, lost=1)      # Passage Coins: 3 a boon is the game's own price (table 0x80a5e27c, sets 0x289, 0x288, 0x286: logs/seq/prices.py); nine to begin with, and how many a match gives, are ours
+NEW = dict(wins=0, losses=0, mercy=0, bold=0, boons="000", played=0, coins=PURSE, cards=0, flawless=0, fame=0, matches=0, won=0, xp=0, motes=10, strange=0)
+XP, XP_KILL, MOTE = 2200, 70, 25000      # experience for a match and for a kill (measured in retail, Project Tiger, docs/state/progression.md; its armour's share is not needed, everything here is full); past level 40 every 25,000 are a Mote of Light (the game's own track 118). Ten Motes to begin with are ours
+STANDING = (129, 130, 131, 132, 133, 135, 136, 137, 191, 192, 193)      # the other people's reputation: Cryptarch, Eris, Iron Banner, Queen, Vanguard, Dead Orbit, Future War Cult, New Monarchy, Judgment, Queen's Wrath, Gunsmith. All are in the profile from the start: if their number changes in the same push, the game announces no gain
+BOX, EMBLEM = "0x52dd38d0", 5637      # the chest of the Lighthouse. Mercury's own map holds it (0x8155c062, at 134 172 11), always shut and without a flag, and opens it by itself; the console then tells incident 1247, whose name nobody knows, beside gather_material (1851). 5637 is Bastet's Dream, the emblem of the April Update (Destinypedia)
+ADEPTS = (5122, 5125, 5128, 5131)      # what lay in it in the second year, April 2016 among it: the four Adept guns of The Taken King
+PARIAH = (*range(5404, 5409), *range(5478, 5483), *range(5512, 5517))      # and the armour of the April Update; that one piece of it lies in the chest is ours, "Trials gear" is all the sources say
+INSIDE = dict(coins=3, motes=3)      # Passage Coins and Motes of Light lay in it too (Destinypedia, Lighthouse); how many is ours
+def fresh(): return dict(wins=0, losses=0, mercy=0, bold=0, boons="000", played=0, ended=0)      # an empty card; its boons are bought with coins before its first match (user, 27 Dec 2026)
+def of(player):
+    """The active character's record; without a character an empty one."""
+    if not player.slots: return dict(NEW, **fresh())
+    k = player.slots[player.at].setdefault("career", dict(NEW, **fresh()))
+    if "boons" not in k: k.update(boons="111", coins=PURSE, ended=0, played=int(k["wins"] > 1 or k["losses"] > 0 or not k["mercy"] or not k["bold"]))      # a card from before the coins had all three
+    for a, b in NEW.items(): k.setdefault(a, b)
+    return k
+def buy(player, node):
+    """Message 801 on the card: a boon for three coins, only before its first match (the game's own rule, value 58)."""
+    with player.lock:
+        if not player.slots: raise ValueError("no character")
+        k = of(player)
+        if node not in (0, 1, 2): raise ValueError("no such boon")
+        if k["boons"][node] == "1": raise ValueError("it is on the card already")
+        if k["played"]: raise ValueError("the card has been played")
+        if k["coins"] < PRICE: raise ValueError(f"{k['coins']} coins, it costs {PRICE}")
+        k["coins"] -= PRICE; k["boons"] = k["boons"][:node] + "1" + k["boons"][node+1:]
+        if node == 0: k["mercy"] = 1
+        elif node == 1: k["wins"] += 1
+        else: k["bold"] = 1
+        player.save(); return ("Mercy", "Favor", "Boldness")[node]
+def discard(player):
+    """The card thrown away (Discard on it, message 402): an empty one takes its place."""
+    with player.lock: of(player).update(fresh()); player.save()
+def renew(player, now=None):
+    """An ended card makes room for an empty one by itself, so that boons can be bought before the next match: 90 s after a third loss, ten minutes after the ninth win. -> True if it did."""
+    if not player.slots: return False
+    with player.lock:
+        k = of(player); full = k["wins"] >= FULL
+        if not (full or k["losses"] >= END) or (now or time.time()) - k.get("ended", 0) < (600 if full else 90): return False
+        k.update(fresh()); player.save(); return True
+def rank(fame):
+    n = 0
+    while fame >= STEPS[min(n, 2)]: fame -= STEPS[min(n, 2)]; n += 1
+    return n
+def pool(kind):
+    try:
+        with open(os.path.join(objects.HERE, "data", "rewards.json"), encoding="utf-8") as f: return json.load(f).get(kind, [])
+    except (OSError, ValueError): return []
+def fit(c, cls):
+    """May this class have it? A friend's copy has no catalogue (tools/make_kit.py leaves it out), so there nothing was ever won: rewards.json says it for what the gear book knows."""
+    i = objects.book().get(c, {}); return c in objects.drips() or objects.offered(i, cls) or not i.get("slot") and c in objects.trees() and (pool("wear") or {}).get(str(c), [None])[0] in ("", cls)
+def give(player, kind, r, only=lambda c: True, source="match"):
+    """One thing of a pool that this character can wear and does not have, nor the vault, with a roll of its own. source: where it is from, that says how much Light it can have (light.py). Things of the first year only when there is nothing else: with 170 Light they are a keepsake, and in 2017 they did not drop. -> its number, or None."""
+    cls = player.cls(); have = player.has() | {*player.vault, *player.post()}; l = [c for c in pool(kind) if c not in have and only(c) and fit(c, cls)]
+    if not l: return None
+    c = r.choice([c for c in l if not light.old(c) or objects.item_table().get(c, {}).get("place") not in objects.LIT] or l); grant(player, c, r, source=source); return c
+def grant(player, c, r, why=3, source="match"):
+    """This very thing, with a roll of its own. Where: Player.hand. -> where"""
+    it = objects.book().get(c, {}); objects.ROLLED.pop(c, None); objects.LIGHTS.pop(c, None); player.nodes.pop(c, None)
+    if (l := it.get("slots") or (pool("wear") or {}).get(str(c), [0, []])[1]): objects.SEEDS[c] = bytes(r.randint(0, v) if 0 < v < 255 else v if v == 255 else 0 for v in (list(l) + [0] * 8)[:8]).hex()
+    if objects.item_table().get(c, {}).get("place") in objects.LIT: objects.LIGHTS[c] = light.won(c, source, player.light(), r, it.get("rarity", ""))
+    w = player.hand(c); player.tell(0xD100000000010000 + c, why); return w
+def learn(player, n):
+    """Experience. Every 25,000 a Mote of Light."""
+    k = of(player); m = (k["xp"] + n) // MOTE - k["xp"] // MOTE; k["xp"] += n; k["motes"] += m
+    if m: player.tell(889, 3)
+def exotic(player, r):
+    """An exotic gun or piece of armour this character does not have yet."""
+    have = player.has() | {*player.vault, *player.post()}; l = [c for c, i in objects.book().items() if i.get("rarity") == "exotic" and i.get("slot") in ("primary", "special", "heavy", "helmet", "arms", "chest", "legs") and i.get("best") and i.get("era", "")[:1] != "1" and c not in have and objects.offered(i, player.cls())]
+    return grant(player, c := r.choice(l), r, source="exotic") and c if l else None
+UPGRADE = {772: (6,), 773: (6,), 768: (7,), 777: (8,), 767: (8,), 760: (1, 2, 3, 4)}      # "Primary Weapon Upgrade" .. on a quest's card: which place
+def spoils(player, name, gives, r):
+    """What stands on a bounty's or a quest's card besides reputation: "Legendary Weapon", "Unknown Rewards" .. The real servers filled those in; which pool belongs to which bounty is Project Tiger's bounty-reward-pools.yaml (tools/rewards.py). -> [what was given]"""
+    k, got = of(player), []; note = lambda c: c and got.append(objects.called(c)); table = pool("bounty"); places = lambda c: objects.item_table().get(c, {}).get("place")
+    if any(c in (766, 784, 799, 811, 812) for c, _ in gives):
+        for chance, options in (table.get(name) if table else None) or [[100, [[1, "crucible"]]]]:
+            if r.random() * 100 >= chance: continue
+            w = r.choices(options, [x[0] for x in options])[0][1]
+            if w == "strange": n = r.randint(17, 20); k["strange"] += n; player.tell(872, 3); got.append(f"{n} Strange Coins")
+            else: note(exotic(player, r) if w == "exotic" else give(player, w, r, source="bounty") or give(player, "crucible", r, source="bounty"))
+    for c, n in gives:
+        if c in UPGRADE: note(give(player, "crucible", r, lambda x: places(x) in UPGRADE[c], "bounty"))
+        elif c == 4806: k["coins"] += 3; player.tell(COIN, 3); got.append("3 Passage Coins")      # Trials Reward, Bronze, Silver, Gold: what is in them is ours
+        elif c in (4807, 4808): note(give(player, "trials" if c == 4807 else "adept", r, source="trials bounty"))
+        elif fit(c, player.cls()) and c not in player.has() | {*player.vault, *player.post()}: grant(player, c, r, source="bounty"); note(c)
+    return got
+BOONS = {25: 1, 26: 0, 27: 2}      # Vance's sales: Favor, Mercy, Boldness -> node of the card
+def sale(player, vendor, n, r=random):
+    """Message 901 for something that is no bounty: Brother Vance's coins, boons and cards, and the gear of Shaxx (21), Arcite 99-40 (24) and Vance (35). Glimmer and Marks are not counted here. -> what to say, None if it is not known; ValueError with the reason if not."""
+    with player.lock:
+        if not player.slots: raise ValueError("no character")
+        k = of(player)
+        if vendor == 35 and n in BOONS: return f"{buy(player, BOONS[n])} for {PRICE} coins"
+        if vendor == 35 and n in (31, 32, 33):
+            if k["wins"] < FULL and k["losses"] < END: raise ValueError("there is a card already, and it is not over")
+            discard(player); return "a new Trials Passage"
+        if vendor == 35 and n == 34:
+            if k["motes"] < 1: raise ValueError("no Mote of Light")
+            k["motes"] -= 1; k["coins"] += 1; player.tell(COIN, 8); player.save(); return "a Passage Coin for a Mote of Light"
+        if vendor == 35 and n == 35:
+            if k["coins"] < 3: raise ValueError("a Mote costs 3 coins")
+            k["coins"] -= 3; k["motes"] += 1; player.tell(889, 8); player.save(); return "a Mote of Light for 3 coins"
+        c = (pool("shop") or {}).get(f"{vendor}:{n}")
+        if c is None: return None
+        if c in player.has() | {*player.vault, *player.post()}: raise ValueError(f"{objects.called(c)} is there already")
+        if not fit(c, player.cls()): raise ValueError(f"{objects.called(c)} is nothing for this character")
+        w = grant(player, c, r, 8, "vendor"); player.save(); return f"{objects.called(c)}, {w}"
+def counted(k, i):
+    """Is this match written down already? Results are told again until somebody answers, so those of two matches can come in turns: the last twelve are remembered, not only the last."""
+    return i == k.get("last") or i in k.get("ids", [])
+def finish(player, m, log=print, r=random):
+    """Write one match down: m = {id, mode, won, ..}. -> what was won, or None if it was counted already."""
+    with player.lock:
+        k = of(player)
+        if not player.slots or counted(k, m["id"]): return None
+        import resets; day = resets.day(); m = dict(m, today=int(k.get("day") != day), card=0); k["day"] = day      # the first match of a day (server/resets.py says when one begins)
+        k["last"] = m["id"]; k["ids"] = ([*k.get("ids", []), m["id"]])[-12:]; player.live = None; k["matches"] += 1; k["won"] += bool(m["won"]); got = []; prize = lambda kind, source: (c := give(player, kind, r, source=source)) and got.append(c)
+        if m["mode"].startswith("Trials"):
+            if k["wins"] >= FULL or k["losses"] >= END: k.update(fresh())
+            was = k["wins"]; k["played"] = 1
+            if m["won"]: k["wins"] = min(FULL, k["wins"] + 1 + k["bold"]); k["bold"] = 0
+            elif k["mercy"]: k["mercy"] = 0
+            else: k["losses"] += 1
+            if k["wins"] >= FULL or k["losses"] >= END: k["ended"] = time.time(); m["card"] = 1
+            for n, kind in PRIZES.items():
+                if was < n <= k["wins"]:
+                    if n == FULL and not k["losses"] and week() not in (k.get("box"), k.get("opened")): k["box"] = week()      # lies in the chest on Mercury, opened(); a second such card in one week has its prize at once, as the chest pays once a week (ours)
+                    else: prize(kind, "trials")
+            if k["wins"] >= FULL: k["cards"] += 1; k["flawless"] += k["losses"] == 0; k["lit"] = week() if k["losses"] == 0 else k.get("lit")
+        k["coins"] += EARN["won" if m["won"] else "lost"]; before = rank(k["fame"]); k["fame"] += REP + REP_WIN * bool(m["won"])
+        for _ in range(rank(k["fame"]) - before): prize("crucible", "package")
+        if r.random() < float(os.environ.get("D1_CHANCE") or CHANCE["won" if m["won"] else "lost"]): prize(*(("trials", "trials") if m["mode"].startswith("Trials") else ("crucible", "match")))
+        learn(player, XP + XP_KILL * m.get("kills", 0)); import jobs; jobs.count(player, m, log)
+        player.save(); log(f"   CAREER: {m['mode']} {'won' if m['won'] else 'lost'}, card {k['wins']}:{k['losses']}, coins {k['coins']}, reputation {k['fame']}, given: {', '.join(objects.called(c) for c in got) or 'nothing'}"); return got
+def opened(player, log=print, r=random):
+    """The chest of the Lighthouse, once a week and character, only for a card without a loss. A card filled before 28 Dec 2026 had its Adept gun with the ninth win: then the rest is in it. -> what was in it, None if it is not for this player or was emptied before."""
+    with player.lock:
+        k = of(player); w = week()
+        if not player.slots or k.get("lit") != w or k.get("opened") == w: return None
+        k["opened"] = w; got = []; note = lambda c: c and got.append(c)
+        if k.pop("box", None) == w: note(give(player, "adept", r, lambda c: c in ADEPTS, "lighthouse") or give(player, "adept", r, source="lighthouse") or give(player, "trials", r, source="lighthouse"))
+        have = player.has() | {*player.vault, *player.post()}
+        if EMBLEM not in have and fit(EMBLEM, player.cls()): grant(player, EMBLEM, r); note(EMBLEM)
+        note(give(player, "trials", r, lambda c: c in PARIAH, "lighthouse") or give(player, "trials", r, source="lighthouse"))
+        for what, c in (("coins", COIN), ("motes", 889)): k[what] += INSIDE[what]; player.tell(c, 3)
+        player.save(); log(f"   CAREER: the chest of the Lighthouse: {', '.join(objects.called(c) for c in got) or 'nothing new'}, {INSIDE['coins']} Passage Coins, {INSIDE['motes']} Motes of Light"); return got
+def tracks(player):
+    """What the profile says of it: {track: progress}."""
+    k = of(player); return {WINS: k["wins"], LOSSES: k["losses"], FAME: k["fame"], 118: k["xp"], **{t: k.get("standing", {}).get(str(t), 0) for t in STANDING}}
+def boons(player):
+    """The card's nodes: Mercy, Favor, Boldness, as bought. That one is spent stands among the pips."""
+    return of(player)["boons"]
+def pips(player):
+    """The six objectives of the card, in the order of the item's list."""
+    k = of(player); b = [x == "1" for x in k["boons"]]; return [k["played"], k["wins"], k["losses"], int(b[0] and not k["mercy"]), int(b[1] and k["played"]), int(b[2] and not k["bold"])]
+LIGHTHOUSE = (434, 435, 3914)      # 435 and 3914 are what the activities 162 and 551 ask for beside the lifted ban (live link: rule 551), 434 and 3914 what the button by the sun wants (logs/seq/lh.py)
+def flags(player):
+    """The way to Mercury: for the week in which a card was filled without a loss, as it was."""
+    return LIGHTHOUSE if player.slots and of(player).get("lit") == week() else ()      # they go into the account as well (objects.Player.spare), or nothing changes before the next sign-in
+def week(now=None): import resets; return resets.week(now)      # ends with the reset on Tuesday, as in retail: the Lighthouse closes, and what nobody fetched from its chest is gone (the user, 28 Dec 2026)
+# ---- from the host to the players
+def sheet(match):
+    """What everybody has done so far: {account: ..}, or None."""
+    top = sorted(match.points.items(), key=lambda x: -x[1]); draw = len(top) > 1 and top[0][1] == top[1][1]; o = {}
+    if not top: return None
+    rounds = bool(match.rule.get("rounds")); most = lambda t: match.points.get(t, 0); alone = not match.rule["teams"]; first = {t for t, _ in top[:3 if alone and len(top) > 3 else 1]}
+    for n, h in match.seats.items():
+        x = match.stats.get(n, {}); y = match.__dict__.get("tallies", {}).get(n, {}); pts = lambda q: match.stats.get(q, {}).get("score", 0); mates = [q for q, g in match.seats.items() if g.team == h.team]
+        o[h.join[0x20:0x28][::-1].hex()] = dict(won=int(h.team in first and not draw), **{w: x.get(w, 0) for w in ("kills", "deaths", "assists", "revives", "score")}, all=y.get("all", {}), most=y.get("most", {}), rank=1 + sum(pts(q) > pts(n) for q in match.seats), place=1 + sum(pts(q) > pts(n) for q in mates), mates=len(mates), players=len(match.seats), team=h.team, best=int(max(map(pts, mates)) >= max(map(pts, match.seats))), rounds=most(h.team) if rounds else 0, lost=sum(p for t, p in top if t != h.team) if rounds else 0)
+    return o
+def ours(who, me):
+    """What the whole team did, added up: for bounties where a teammate's count too."""
+    l = [x for x in who.values() if x.get("team") == me.get("team")] if me.get("mates", 1) > 1 else [me]; o = {}
+    for x in l:
+        for w, n in x.get("all", {}).items(): o[w] = o.get(w, 0) + n
+    return o
+def letter(match, o): return base64.urlsafe_b64encode(json.dumps(dict(act=getattr(getattr(match, "asked", None), "mode", -1), id=f"{near.ME}-{match.began or time.time():.0f}", mode=match.rule["name"], who=o)).encode()).decode()
+def live(match, log):
+    """The host, every tick while they play: how far everybody is goes round at most every 3 s when something was done, and every 15 s so that it stays (jobs.live). The game's own servers told it after every kill too (Project Tiger)."""
+    now = time.time(); d = match.__dict__
+    if now < d.get("live_at", 0): return
+    d["live_at"] = now + 3; o = sheet(match); k = json.dumps(o, sort_keys=True) if o else None
+    if not o or k == d.get("live_was") and now < d.get("live_due", 0): return
+    d["live_was"], d["live_due"] = k, now + 15; m = letter(match, o)
+    def tell(): hear(m, log, True); list(near.others(f"live?{m}"))
+    threading.Thread(target=tell, daemon=True).start()
+def again(m, late, log):
+    """The result once more, for up to two minutes, to those who have not said that they have it."""
+    log(f"   CAREER: no answer yet from {sorted(late)}, {len(m)} letters: told again"); e = time.time() + 120
+    while late and time.time() < e:
+        time.sleep(2); late = {n for n in late if near.ask(n, f"over?{m}", 6.0) is None}
+    log(f"   CAREER: {'never reached ' + str(sorted(late)) if late else 'everybody has it now'}")
+def results(match, log):
+    """The host, when a match goes over to its results."""
+    o = sheet(match)
+    if not o: return
+    m = letter(match, o)
+    def tell():      # every player's own server says what was won: it stands on the end screen then
+        import lineup; l = dict(near.others(f"over?{m}")); got = [hear(m, log)] + list(l.values()); w = {}
+        # once, with a second to answer, was too little for somebody on another PC: a card stayed empty (27 Dec 2026). hear() counts a match only once, however often it is told
+        people = {(int(k, 16) - near.ACCOUNT >> 32) + 1 for k in o if k[:2] == "d1"} & {*lineup.GUESTS, *((lineup.PERSON,) if near.PARTY else ())}; late = people - {near.ME} - set(l); late and threading.Thread(target=again, args=(m, late, log), daemon=True).start()
+        for a in got:
+            if a[:4] == b"won ":
+                try: x = json.loads(a[4:]); w[str(x["who"])] = [(int(c), bytes.fromhex(b)) for c, b in x["got"] if 0 < int(c) < 0xFFFF and len(b) == 368][:4]      # an item of another length would break the message for everybody
+                except (ValueError, KeyError, TypeError, OverflowError): log("   CAREER: an answer nobody understands")
+        if w:
+            with match.lock: match.__dict__["prizes"] = w; match.score()
+    threading.Thread(target=tell, daemon=True).start()
+TRACK = os.environ.get("D1_TRACKER") == "1"      # not seen in the game yet, so off: the game's own list of what a match brought (reputation, experience, things) needs to know beforehand which activity one is in (Project Tiger, postgame-and-tracking.md, E1)
+def track(t, match, act, log):
+    """While a match goes on: its number in the profile, on its own and before anything is won. The game compares gains first, so both in one push show a gain of nothing."""
+    if not TRACK or not 0 <= act < 0xFFFF or getattr(t, "tracked", None) == match: return
+    if t.player.track not in (None, 0xFFFF): t.player.track = 0xFFFF; t.dress("without the last activity"); return      # the last one never ended: rest first, the next letter begins the new one
+    t.tracked = match; t.player.track = act; log(f"   CAREER: activity {act} is written down for the reward screen"); t.dress("with the activity")
+def untrack(t):
+    if not t.over and t.player.track not in (None, 0xFFFF): t.player.track = 0xFFFF; t.dress("with the activity over")
+def box(account, log):
+    """The host: this player's console says that it opened the chest. Their own server gives what is in it, on this PC or another; asked for up to two minutes, and it pays only once."""
+    if account >> 56 != 0xD1: return
+    n = (account - near.ACCOUNT >> 32) + 1
+    def tell():
+        e = time.time() + 120
+        while (a := unbox("", log) if n == near.ME else near.ask(n, "chest", 6.0)) in (None, b"nobody") and time.time() < e: time.sleep(2)
+        log(f"   CAREER: the chest of the Lighthouse, player {n}: {(a or b'no answer').decode(errors='replace')[:20]}")
+    threading.Thread(target=tell, daemon=True).start()
+def unbox(q, log):
+    """Our player opened the chest, says the host of the Lighthouse."""
+    import lineup; t = near.game()
+    if os.environ.get("D1_CAREER") != "1" and (near.ME >= 12 and near.ME not in lineup.GUESTS or near.ME in lineup.BOTS): return b"not here"
+    if not t: return b"nobody"
+    got = opened(t.player, log)
+    if got is None: return b"empty"
+    threading.Timer(1.0, lambda: t.over or not t.player.chosen or t.dress("after the chest")).start(); return b"opened"
+def sane(x, deep=3):
+    """A sheet that may come from another PC: words and numbers that can have happened, nothing else."""
+    if isinstance(x, dict) and deep: return {str(k)[:60]: sane(v, deep - 1) for k, v in list(x.items())[:200]}
+    return max(-1, min(int(x), 1000000)) if isinstance(x, (int, float)) and abs(x) < 1e9 else 0
+def hear(q, log, now=False):
+    """A match is over. Bots win nothing, and neither do test copies unless D1_CAREER=1."""
+    import lineup
+    try: m = json.loads(base64.urlsafe_b64decode(q)); m = dict(who={str(k): sane(v) for k, v in m["who"].items()}, id=str(m["id"])[:60], mode=str(m["mode"])[:60], act=int(m.get("act", -1))); me = m["who"].get(f"{near.MINE:016x}"); me = me and dict(me, ours=ours(m["who"], me))
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError) as e: log(f"   CAREER: a result nobody understands: {e!r}"[:200]); return b"no"
+    if me is None or os.environ.get("D1_CAREER") != "1" and (near.ME >= 12 and near.ME not in lineup.GUESTS or near.ME in lineup.BOTS): now or me is not None or log(f"   CAREER: a result without this player ({near.MINE:016x}): {sorted(m['who'])}"); return b"not here"
+    t = near.game()
+    if not t: now or log("   CAREER: a result, but no game is connected here"); return b"nobody"
+    if now:
+        import jobs; track(t, str(m["id"]), m.get("act", -1), log)
+        if jobs.live(t.player, dict(me, id=str(m["id"]), mode=str(m["mode"]), won=0), log) and t.player.chosen: t.dress("after a kill that counts")
+        return b"seen"
+    got = finish(t.player, dict(me, id=str(m["id"]), mode=str(m["mode"]), won=int(me["won"])), log)
+    if got is not None: threading.Timer(4.0, lambda: t.over or not t.player.chosen or t.dress("after a match")).start(); TRACK and threading.Timer(8.0, untrack, (t,)).start()      # once the board stands
+    if got: return b"won " + json.dumps(dict(who=f"{near.MINE:016x}", got=[(c, objects.one(c).hex()) for c in got[:4]])).encode()
+    return b"counted" if got is not None else b"known"

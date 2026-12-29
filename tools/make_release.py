@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The download for everybody, damascus_inf.zip: unpack, put the game's folders "mount" and "xvd" beside damascus_inf.exe, click it. The same one for whoever hosts and whoever joins. make_release.py
+Our own things only, nothing of the game and nothing of the owner's (tools/checkzip.py looks, and a zip with a find is thrown away). D1_ROOT=PROJECT D1_OUT=FOLDER: take from there, write here. D1_RUN: the folder with the finished build (run).
+What of tools/ comes along is worked out: everything main.py and what it starts name, by import or as a file."""
+import ast, hashlib, json, os, re, shutil, sys, zipfile; from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent)); import checkzip as cz, make_exe, make_python, vc110
+R = cz.R; OUT = Path(os.environ.get('D1_OUT') or R).resolve(); os.chdir(R); sys.path[1:1] = [str(R / 'tools'), str(R / 'server')]; import objects as o, starter, crew; RUN = R / os.environ.get('D1_RUN', 'run')
+START = ('main.py', 'update.py', 'logbox.py', 'run.py', 'kit/books.py', *(f'{n}.py' for n in crew.TOOLS)); BEHIND = {'build.py', 'imports.py', 'make_exe.py', 'make_python.py', 'make_release.py', 'checkzip.py', 'packscripts.py', 'release.py', 'sign.py', 'python-files.json'}      # BEHIND: for whoever builds, goes to source/
+READ = '''DAMASCUS_INF: DESTINY 1 CRUCIBLE ON PC
+
+1. Unpack this zip into a folder of its own (right click, Extract All). Not inside "Program Files".
+2. Put your two folders of the game, "Destiny (Game)" and "Destiny (Update)", into it, beside damascus_inf.exe.
+   Just as you got them: do not move, rename or merge anything inside. The program puts them together by itself,
+   and it takes no extra room on the same drive.
+   They are not in this download. It has to be your own copy of Destiny for the Xbox One with its last update (build 56578).
+3. Double-click damascus_inf.exe. The first start takes about two minutes, later ones a few seconds.
+
+Everything else is in the game: Connect with a star and friends (in the roster), bots, your name, controls, picture.
+
+You need Windows 10 or 11 (64 bit) and a graphics card with a current driver from NVIDIA, AMD or Intel.
+Windows does not know this program yet. If it says "Windows protected your PC": More info, Run anyway.
+If the Windows firewall asks when you host: Allow, or friends cannot get in directly.
+
+It looks for a newer version at every start and gets it by itself. Your characters stay (app\\user).
+You do not want that? Make a file app\\user\\update.txt with the word no in it.
+Do not pass on this folder once you have started it: it then holds pictures and texts of the game, and your account. Pass on the zip.
+Something is wrong? F8 in the game at that moment, or REPORT A PROBLEM in the settings.
+
+The folder "logs" beside damascus_inf.exe: after every game, and when it falls over or shows an error, a small
+package of what the game wrote is put there, the newest ten. Taken out are names, addresses, invitations and accounts.
+WHEN YOU PLAY IN SOMEBODY'S PARTY, a copy of it is sent to that host by itself, over the line of the party, when you
+close the game or it falls over. To nobody else. When you host, those of your friends arrive in logs\\from-friends.
+You do not want that? Make a file app\\user\\logs.txt with the word no in it: nothing is kept and nothing is sent.
+
+Free software, GPL-2.0-or-later, the source is in app\\source. The game belongs to Bungie; nothing of it is in here.
+'''
+STORY = os.environ.get('D1_PACK_STORY') == '1'      # the missions' scripts (2 MB) go along when a mission runs from beginning to end (28 Dec 2026: none does yet); also in make_kit.py
+VERSION = os.environ.get('D1_VERSION') or '0.1.18'      # one higher for every release: people's copies only take a higher one
+def tools():
+    """Names under tools/, and those that are named but not there."""
+    got, todo, T = set(), list(START), R / 'tools'; todo += [f'{m.split(".")[0]}.py' for f in cz.MAC if f.endswith('.py') for m in make_python.needs((R / 'mac' / f).read_text(encoding='utf-8'))]      # a star (mac/) needs its own: starkeys.py, together.py
+    while todo:
+        n = todo.pop()
+        if n in got or n in BEHIND or n not in START and not (T / n).is_file(): continue
+        got.add(n)
+        if not n.endswith('.py'): continue
+        t = ast.parse((T / n).read_text(encoding='utf-8')); doc = {id(x.body[0].value) for x in ast.walk(t) if isinstance(x, (ast.Module, ast.ClassDef, ast.FunctionDef)) and x.body and isinstance(x.body[0], ast.Expr)}; here = n.rpartition('/')[0]
+        for m in make_python.needs((T / n).read_text(encoding='utf-8')): todo += [f'{d}{m.split(".")[0]}.py' for d in ('', f'{here}/' if here else '')]
+        for x in ast.walk(t):
+            if isinstance(x, ast.Constant) and isinstance(x.value, str) and id(x) not in doc: todo += [q.removeprefix('tools/') for q in re.findall(r'[\w./-]+\.(?:py|txt|json|tsv)\b', x.value)]
+    return sorted(got)
+def main():
+    new = [p.name for p in (R / 'server' / 'data').iterdir() if p.name not in cz.DATA | cz.GAMES]
+    if new: sys.exit('*** new in server/data, decide first and name it in DATA or GAMES of tools/checkzip.py: ' + ', '.join(new))
+    if not (RUN / 'BUILD_OK').exists(): sys.exit('*** the build is not finished: tools/build.py')
+    K = OUT / 'damascus_inf'; A = K / 'app'; K.exists() and shutil.rmtree(K); A.mkdir(parents=True); (K / 'READ ME.txt').write_text(READ, encoding='utf-8', newline='\r\n'); exe = make_exe.make(K / 'damascus_inf.exe')
+    copy = lambda a, b: (b.parent.mkdir(parents=True, exist_ok=True), shutil.copyfile(a, b)); T = [n for n in tools() if STORY or n != 'scriptdata.py']; [copy(R / 'tools' / n, A / 'tools' / n) for n in T]; [copy(R / f, A / f) for f in cz.BOOKS]; [copy(R / 'mac' / f, A / 'tools' / 'mac' / f) for f in cz.MAC]; (A / 'logs' / 'logs go here.txt').write_text('')
+    [copy(p, A / p.relative_to(R)) for g in ('*.py', *(('script/*.py',) if STORY else ())) for p in (R / 'server').glob(g)]; D = R / 'server' / 'data'; gone = [n for n in crew.DATA if not (D / n).exists()]
+    if gone: sys.exit('*** the test players need these in server/data: ' + ', '.join(gone))
+    for n in sorted(cz.DATA - {'paths'} - (set() if STORY else {'scripts.zip'})):      # not paths: 93 MB of ground, of which the test players only need the nets, and those are in ground.bin (tools/netpack.py)
+        if (D / n).exists(): (shutil.copytree if (D / n).is_dir() else copy)(D / n, A / 'server' / 'data' / n)
+    (A / 'server/data/paths').mkdir()      # empty: what a match teaches goes there
+    [copy(RUN / f, A / 'ours' / f) for f in cz.OURS]; vc110.forwarder(R / 'game/xvd/windows/system32', A / 'ours')
+    base = cz.read('start/account.json'); slots = starter.slots(base['character'], base['flags'], o.CHARACTER, base['slots']); (A / 'start').mkdir()      # as make_kit.py does it; the test players begin from these (crew.py), a person makes a character of their own in the game (main.py person)
+    (A / 'start/account.json').write_text(json.dumps({**{k: slots[0][k] for k in ('character', 'gear', 'nodes', 'flags', 'own')}, 'settings': base['settings'], 'active': 0, 'slots': slots}, indent=1)); (A / 'start/player.json').write_text(json.dumps(dict(name='Guardian', clan='', tag='', emblem=1536), indent=1))
+    G = R / 'game'; have = (G / 'mount/tiger_release_final.exe').is_file(); sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest(); real = ('d3d11_x.dll', 'umd.dll', 'xg_x.dll', 'sc_dll.dll', 'd3dcompiler_46.dll', 'msmmd.dll')
+    if not have: copy(R / 'start/expected.json', A / 'start/expected.json')      # a machine without the game: the sums taken where it was
+    else: (A / 'start/expected.json').write_text(json.dumps(dict(files={'tiger_release_final.exe': sha(G / 'mount/tiger_release_final.exe'), **{d: sha(G / 'xvd/windows/system32' / d) for d in real}}, packages={e.name: e.stat().st_size for e in os.scandir(G / 'mount/packages')})))
+    S = A / 'source'; no = shutil.ignore_patterns('target', '*.orig', '*.rej', '*.bak', '__pycache__', '*.exe'); [shutil.copytree(R / d, S / d, ignore=no) for d in ('shim', 'launcher')]; [copy(R / 'tools' / n, S / 'tools' / n) for n in sorted(BEHIND)]; copy(R / 'shim/gcn/LICENSE', A / 'LICENSE')
+    red = sorted(Path(r'C:\Program Files (x86)\Microsoft Visual Studio\2022').glob('*/VC/Redist/MSVC/14*/x64/Microsoft.VC143.CRT')) + sorted(Path(r'C:\Program Files\Microsoft Visual Studio\2022').glob('*/VC/Redist/MSVC/14*/x64/Microsoft.VC143.CRT'))
+    ways = [p for p in A.rglob('*.py') if 'source' not in p.relative_to(A).parts]; make_python.make(A / 'python', ways, red[-1] if red else None); make_python.try_out(A / 'python', ways)
+    for p in K.rglob('*'):        # names of PCs, folders and addresses in our remarks
+        if p.suffix in ('.rs', '.py', '.txt', '.md', '.c', '.h', '.json') and 'python' not in p.parts and (c := cz.tidy(p.relative_to(K).as_posix(), b := p.read_bytes())) != b: p.write_bytes(c)
+    (A / 'version.txt').write_text(VERSION); (A / 'files.txt').write_text(''); (A / 'files.txt').write_text('\n'.join(sorted(p.relative_to(K).as_posix() for p in K.rglob('*') if p.is_file())), 'utf-8')      # what is ours, so that an update can take away what is no longer needed (tools/update.py)
+    z = OUT / 'damascus_inf.new'
+    with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED, compresslevel=9, strict_timestamps=False) as q: [q.write(p, p.relative_to(K).as_posix() + ('/' if p.is_dir() else '')) for p in sorted(K.rglob('*')) if p.is_file() or not any(p.iterdir())]
+    cz.finish(z, OUT / 'damascus_inf.zip', programs={'damascus_inf.exe': sha(exe), **{f'app/python/{p.name}': sha(p) for p in (A / 'python').iterdir()}, 'app/ours/' + vc110.PASS: sha(A / 'ours' / vc110.PASS)}); by = {}
+    with zipfile.ZipFile(OUT / 'damascus_inf.zip') as q:
+        for i in q.infolist(): k = '/'.join(i.filename.split('/')[:2]); by[k] = by.get(k, 0) + i.compress_size
+    [print(f'  {n / 1e6:6.2f} MB  {k}') for k, n in sorted(by.items(), key=lambda x: -x[1]) if n > 9999]; big = (OUT / 'damascus_inf.zip').stat().st_size; print(f'  {big / 1e6:6.2f} MB  together' + ('' if big < 10e6 else '   *** more than one upload may have (10 MB): take app/source out and give it as a download of its own beside this one'))
+if __name__ == '__main__': main()

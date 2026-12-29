@@ -1,0 +1,9 @@
+LIBRARY acphal.dll
+EXPORTS
+  AcpHalAllocateShapeContexts=d1shim.AcpHalAllocateShapeContexts
+  AcpHalCreate=d1shim.AcpHalCreate
+  AcpHalReleaseShapeContexts=d1shim.AcpHalReleaseShapeContexts
+  ApuAlloc=d1shim.ApuAlloc
+  ApuFree=d1shim.ApuFree
+  ApuIsVirtualAddressValid=d1shim.ApuIsVirtualAddressValid
+  ApuMapVirtualAddress=d1shim.ApuMapVirtualAddress

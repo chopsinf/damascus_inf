@@ -1,0 +1,38 @@
+{
+ "_ctypes.pyd": [
+  "79967d8614f735cc62b81649641fd8d0414ca66d3d6656fa7788334bbdbbd35b"
+ ],
+ "_lzma.pyd": [
+  "a01f1927adaa60adcfbe3b0314205a528cb9dd5a93b7e61cb284eddee9b0b347"
+ ],
+ "_multiprocessing.pyd": [
+  "a88475c4cba47977eef5756c217c79441c53cf57d0b05441de87744313e2898b"
+ ],
+ "_queue.pyd": [
+  "2a7bb0a53e86ae4982a6f64e2570137829a0be66537bb1c166913af273edbf0c"
+ ],
+ "_socket.pyd": [
+  "435a86973131c5d5dc90f828e72d7bb0607578a48ab5bc5377f4a280a6beb8f7"
+ ],
+ "libffi-8.dll": [
+  "eff52743773eb550fcc6ce3efc37c85724502233b6b002a35496d828bd7b280a"
+ ],
+ "python.exe": [
+  "7ca24f26d6e3f463419ee4f537ddd3acd312c38fe45e678cce08572f26a8bd1a"
+ ],
+ "python314.dll": [
+  "a07f7d09c3121492bb066535c6d0811df5fbc2090cbca7031a97bb47ce1480c9"
+ ],
+ "select.pyd": [
+  "56441c3148743a0890986ccdf93fea8174155b0ee84db2493151f075d8e7c51a"
+ ],
+ "unicodedata.pyd": [
+  "58013696b4f08717aee2885aefa24031f4b18b3e62faa8125248cc3e0a86af2a"
+ ],
+ "vcruntime140.dll": [
+  "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066"
+ ],
+ "vcruntime140_1.dll": [
+  "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f"
+ ]
+}

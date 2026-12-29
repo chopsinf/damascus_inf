@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The bots modifier of the launch screen (shim/src/pages.rs writes it into lineup.txt beside the person's account): both | enemy | mine | off. Teams of three, or of six (side()).
+The person: copy 1, or copy 7 while the first PC only stands in with bots (STAND_IN); D1_PERSON for tests. Every server asks the person's; the one whose game leads the group tells its game with lineup.now (shim/src/teams.rs)."""
+import os, time
+import near
+WAYS = ("both", "enemy", "mine", "off"); KEPT = [0.0, ""]; BIG = {0x40cb1b93, 0x8431e527}      # with D1_MORE: Clash and Control six against six, everything else three against three
+ROOMY = BIG | {0x8e631e45, 0x24a4f762}; SMALL = ("Skirmish", "Elimination", "Salvage", "Doubles", "Trials")      # with a party: the lists with room for six a side (Rift and Supremacy too, server/data/modes.json); of the private matches all but these
+STANDS_IN = bool(os.environ.get("STAND_IN")); FIXED = int(os.environ.get("D1_PERSON") or (7 if STANDS_IN else 1)); FRIENDS = 0 if STANDS_IN else int(os.environ.get("D1_FRIENDS", 0) or 0); GUESTS = near.PEOPLE      # twelve people with the host; 12 to 17 are test copies, 20 to 25 the six bots more
+BOTS = [int(x) for x in os.environ["D1_BOTS"].split(",")] if os.environ.get("D1_BOTS") else [1, 2, 3, 4, 5] if STANDS_IN else [2, 3, 4, 5, 6]
+MORE = tuple(range(20, 26)); FULL = bool(os.environ.get("D1_MORE")); BOTS += MORE if FULL or near.PARTY else ()      # six more for the 6v6 lists; tools/bots.py starts them when the person searches one
+def boss():
+    """Whose server decides about a search: the host's. The same as person(), except when the host is a computer without a game (near.no_game())."""
+    return near.party().get("host") or person() if near.PARTY else FIXED
+def person():
+    """The one who hosts. With D1_PARTY that may change at any time, and be any number. When the host has no game: the guest who brings the bots, and it is their PC the match belongs on: most of those who play are there, and what is told of the match stands in its log."""
+    return near.party()["person"] if near.PARTY else FIXED
+def __getattr__(n):
+    if n == "PERSON": return person()
+    raise AttributeError(n)
+MATES = set()      # on a star: the people of the group we last searched in
+def starred():
+    """On a star that sorts people into groups: those of ours, in their order. (): not on one."""
+    v = SAID.get(near.ME in BOTS); return v[2][4] if v and v[1] == of() and v[2] and len(v[2]) > 4 and near.PARTY and near.party().get("nogame") else ()
+def rank(n):
+    """Who finds whom in the search: each finds only those before oneself. The person comes first whatever their number is, so that the match is held on the PC everybody has a line to; the test players come last."""
+    if (l := starred()): return l.index(n) if n in l else 100 + n
+    return n if not near.PARTY else 0 if n == person() else n + 100 * (n in BOTS)
+HOME = f"127.0.{os.environ.get('D1_HOSTNET', '0')}."      # the hosting PC's own; D1_HOSTNET: tools/friendstest.py
+NOT_NOW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "logs", "seq", "more.off"); LISTED = [0.0, 0]      # bots.py says there: no room for them (memory), or they did not come
+def roomy():
+    """Has what the person searches in, or the private match they have open, room for six a side?"""
+    import activity; what = {near.SOUGHT[0] if near.no_game() else 0, *(a["what"] for a in list(near.ADS.values()))} & set(activity.private()); return not any(x in activity.private()[w] for w in what for x in SMALL) if what else near.SOUGHT[0] in ROOMY
+def side(n=0):
+    """Players on a side in the list the person searches in. With a party there are six only where the mode has room and more than six are here or on the way (n): five bots alone would stand one against five."""
+    if near.PARTY: return 6 if n > 6 and roomy() else 3
+    if not FULL or os.path.exists(NOT_NOW): return 3
+    if near.ME == person(): return 6 if near.SOUGHT[0] in BIG else 3
+    if time.time() - LISTED[0] > .8:
+        try: LISTED[:] = time.time(), int(near.ask(person(), "sought?own") or b"0", 16)
+        except ValueError: LISTED[:] = time.time(), 0
+    return 6 if LISTED[1] in BIG else 3
+OF = int(os.environ.get("D1_FRIEND_OF") or 0); SAID = {}      # for the bots or not -> when, whom we asked, what they said, for which search
+def of():
+    """Whose word counts for this copy's search. 0: its own."""
+    return (boss() if boss() != near.ME else 0) if near.PARTY else OF if near.ME not in (person(), *BOTS) else 0
+def friends():
+    """Other people who are here now: the guests whose game runs (tools/bridge.py stands in for them). At least as many as the starter said."""
+    if near.NET != HOME and not near.PARTY: return FRIENDS
+    near.watch(); return max(FRIENDS, len({n for n in tuple(near.UP["copies"]) if n in GUESTS and n in near.copies()} - {boss(), near.ME}))
+GRACE, RECENT = 45, 300      # seconds
+def ago(n):
+    """Seconds since n's last search began; None: not known, 1e9: never."""
+    a = near.UP.get("since", {}).get(n); return None if a is None else 1e9 if a == b"never" else float(a)
+def idle(who=None):
+    """How many of the friends who are here do not look for a match: none began to in the last five minutes, or they search another list, or (where their server can say it) they search nothing at this moment. Counted only once the person has searched for 45 seconds, so that nobody loses their place for being a little later.
+    Without this a friend who sat in orbit kept two seats empty, and the person's search never ended. A kit from before 26 Dec 2026 cannot say and counts as before."""
+    me = time.time() - near.SOUGHT[1] if near.ME == boss() and near.SOUGHT[1] else ago(boss())
+    if near.NET != HOME and not near.PARTY or me is None or not GRACE < me < 1e8: return 0
+    get = lambda k, n: near.UP.get(k, {}).get(n); list_ = f"{near.SOUGHT[0]:x}".encode() if near.ME == boss() else get("sought", boss())
+    out = lambda n: (ago(n) or 0) > RECENT and ago(n) > me + 120 or bool(list_ and get("sought", n)) and get("sought", n) not in (b"none", list_) or get("seek", n) == b"none" and (ago(n) or 0) > me + 3
+    return sum(out(n) for n in tuple(near.UP["copies"]) if n in GUESTS and n not in (boss(), near.ME) and who in (None, n))
+def there():
+    """Is the person here at all? Nobody plays on a host without a game. While the first PC stands in, friends may play without them."""
+    return int(not (near.no_game() or near.PARTY and near.party().get("nogame")) and (not STANDS_IN or near.ME == person() or not near.UP["watched"] or person() in near.UP["copies"]))
+def file(name): return os.path.join(os.environ.get("D1_USER") or ".", name)
+def own():
+    try:
+        with open(file("lineup.txt")) as f: w = f.read().strip()
+        return w if w in WAYS else ""
+    except OSError: return ""
+def way():
+    """What the person chose; "" when they never chose or cannot be asked. For a host without a game: what whoever brings the bots chose."""
+    if near.ME == person(): return "" if near.no_game() else own()
+    if time.time() - KEPT[0] > .8: w = (near.ask(person(), "way") or b"").decode(errors="replace"); KEPT[:] = time.time(), w if w in WAYS else ""
+    return KEPT[1]
+def view(fresh=False, bots=False):
+    """What counts for this copy's search: (way, players, who takes part, all bots) or None. A second PC asks the hosting one. A star adds the people of our group, the one who holds the match first, how many of the group search already, and its fireteams.
+    bots: what counts for the bots we bring, not for ourselves. fresh: not what was said a moment ago."""
+    if (o := of()):
+        bots = bots or near.ME in BOTS; k = tuple(near.SOUGHT); a = SAID.get(bots)
+        if fresh or not a or time.time() - a[0] > .8 or a[1] != o or a[3] != k:
+            t = (near.ask(o, "lineup?" + ("bots" if bots else f"{k[0]:x}" if time.time() - k[1] < 6 else "me")) or b"none").decode(errors="replace").split(); n = lambda x: [int(i) for i in x.split(",") if i.isdigit()]
+            try: v = (t[0], int(t[1]), n(t[2]), n(t[3]), *((n(t[4]), int(t[5]), t[6]) if len(t) == 7 else ())) if len(t) in (4, 7) and t[0] in WAYS else None
+            except ValueError: v = None
+            a = SAID[bots] = time.time(), o, v, k
+            if v and len(v) > 4 and not bots and len(v[4]) and near.seek() != "none": MATES.clear(); MATES.update(v[4])
+        return a[2]
+    if near.ME not in (boss(), *BOTS): return None
+    w = way(); c = cast(w); return (w or "both", *c, BOTS) if c else None
+def cast(w=None):
+    """(players a match waits for, the bots who take part), or None: no choice made, everything as before."""
+    w = way() if w is None else w; people = there() + friends(); may = near.copies() if near.PARTY else (); crew = [b for b in BOTS if b in near.UP["copies"] and b in may or b in near.party()["expect"]] if near.PARTY else BOTS      # with a party the test players come and go: those count who are there or on the way. Only those who were there, until 27 Dec 2026: whoever searched while they still loaded got a match with two of five, both against them
+    if near.no_game() and crew and near.LED[0] in near.UP["old"] and (idle(person()) or person() not in near.UP["copies"]): crew = []      # the match would be held by somebody whose version cannot tell the bots how it goes
+    if not w and (people > 1 or near.PARTY and crew): w = "both" if STANDS_IN or near.PARTY and crew or near.UP["copies"] & set(BOTS) else "off"      # more than one person and nobody chose: the bots, if there are any, fill up what is left
+    if not w: return None
+    if w in ("both", "off") and people > 1: people = max(1, people - idle())      # without bots, too: two who search get their match although a third sits in orbit
+    m = side(people + len(crew)); k = {"both": 2 * m - people, "enemy": m, "mine": m - 1, "off": 0}[w]; k = max(0, min(k, 2 * m - people, len(crew) if near.PARTY else 99))
+    if near.PARTY and w == "both" and k and (people + k) % 2: k -= 1      # as many on one side as on the other. Until 29 Dec 2026 only on a star: a PC that carries two bots gave one person two opponents
+    return max(2, people + k, m + 1 if w == "mine" and (crew or not near.PARTY) else 0), crew[:k]
+def tell():
+    v = view() if near.PARTY else None; c = v and v[1:3] if near.PARTY else cast(); f = file("lineup.now")
+    try:
+        if c:
+            with open(f + ".new", "w") as h: h.write(f"{v[4][0] if v and len(v) > 4 and v[4] and near.ME not in v[4] else near.ME if near.PARTY and boss() != person() and near.ME not in BOTS or v and len(v) > 4 and near.ME not in BOTS else person()} {(v[0] if v else way()) or 'both'} {','.join(map(str, c[1])) or '-'}{' ' + v[6] if v and len(v) > 4 else ''}\n")      # the last word, on a star: the fireteams, 8+26,7
+            os.replace(f + ".new", f)
+        elif os.path.exists(f): os.remove(f)
+    except OSError: pass
+    return c

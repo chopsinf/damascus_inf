@@ -1,0 +1,93 @@
+{
+ "5077": {
+  "name": "The Last Word"
+ },
+ "6322": {
+  "name": "Thorn"
+ },
+ "5084": {
+  "name": "Truth"
+ },
+ "2156": {
+  "name": "The Supremacy"
+ },
+ "6323": {
+  "name": "Gjallarhorn"
+ },
+ "5263": {
+  "name": "1000-Yard Stare"
+ },
+ "5043": {
+  "name": "Eyasluna"
+ },
+ "6375": {
+  "name": "The Palindrome",
+  "seeds": "0101000103030304",
+  "on": [
+   6,
+   3,
+   4,
+   2
+  ],
+  "roll": "TrueSight, Outlaw (or Icarus), Rifled Barrel (or Lightweight), Rangefinder"
+ },
+ "6314": {
+  "name": "Matador 64",
+  "seeds": "0000000201010000",
+  "on": [
+   1,
+   5,
+   7,
+   4
+  ],
+  "roll": "Smooth Ballistics (or Field Choke, Aggressive Ballistics), Full Auto, Rifled Barrel (or Reinforced Barrel, Lightweight), Rangefinder"
+ },
+ "5122": {
+  "name": "Doctrine of Passing (Adept)",
+  "seeds": "0000000000000000",
+  "on": [
+   5,
+   8,
+   3
+  ],
+  "roll": "Smallbore, Rangefinder"
+ },
+ "7378": {
+  "name": "Harrowed Qullim's Terminus",
+  "seeds": "0300000000000000",
+  "on": [
+   8,
+   0,
+   3
+  ],
+  "roll": "Persistence"
+ },
+ "3933": {
+  "name": "Titan armor 3933",
+  "seeds": "0000020000000000"
+ },
+ "3886": {
+  "name": "Twilight Garrison",
+  "seeds": "0000020000000000"
+ },
+ "5879": {
+  "name": "Titan armor 5879",
+  "seeds": "0000020000000000"
+ },
+ "4531": {
+  "name": "Titan armor 4531",
+  "seeds": "0000020000000000"
+ },
+ "4286": {
+  "name": "Titan armor 4286",
+  "seeds": "0000020000000000"
+ },
+ "5942": {
+  "name": "Scarab's Vigil Gauntlets",
+  "seeds": "0000020000030000"
+ },
+ "5946": {
+  "name": "Scarab's Vigil Greaves",
+  "seeds": "0000020300000000"
+ }
+}

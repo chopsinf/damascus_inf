@@ -1,0 +1,14 @@
+[package]
+name = "crucible"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+[[bin]]
+name = "damascus_inf"
+path = "src/main.rs"
+[profile.release]
+panic = "abort"
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+strip = "symbols"
