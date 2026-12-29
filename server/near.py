@@ -197,7 +197,7 @@ WHOSE, PATIENT = {}, 4.0      # user number -> (number, when it was last said); 
 def whose(x):
     """Whose Xbox user number is this? 0: everybody was reached and it is nobody's, or somebody could not be reached for PATIENT seconds and it is not known from before either.
     The game asks this once as a match begins and never again; told "nobody" about one who plays, it throws ITSELF out after 91 seconds. One look that came to nothing did that to three bots in one match, and to two in the next (the user's PC, 29 Dec 2026)."""
-    end = time.time() + PATIENT; no = set(); PARTY or watch()
+    end = time.time() + PATIENT; no = set(); PARTY or watch(); p = party() if PARTY else {}; live = {*UP["copies"], *p.get("there", ()), *(p.get("expect") or ()), p.get("person")}      # who may be busy; a bot number that never ran here is not waited for
     def one(n, q):
         a = None
         try: a = ask(n, f"who?{x:x}", no=b"not me")
@@ -208,8 +208,8 @@ def whose(x):
             n, a = q.get()
             if a == f"{ACCOUNT + (n - 1 << 32):x}".encode(): WHOSE[x] = n, time.time(); return n      # everybody only for themselves; nobody waits for the others then
             if a is not None: no.add(n)
-        silent = set(l) - no; n, at = WHOSE.get(x, (0, 0))
-        if n in silent and time.time() - at < 1800: return n      # they are busy, and we know them
+        silent = (set(l) & live if PARTY else set(l)) - no; n, at = WHOSE.get(x, (0, 0))
+        if n in set(l) - no and time.time() - at < 1800: return n      # they are busy, and we know them
         if not silent or time.time() > end: return 0
         time.sleep(.25)
 def delivery(fam, root):

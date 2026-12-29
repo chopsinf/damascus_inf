@@ -268,7 +268,10 @@ class Link:
     def listen(s, n, port, l):
         while s.up:
             try: c, a = l.accept()
-            except OSError: return
+            except OSError:
+                if not s.up or l.fileno() < 0: return
+                time.sleep(.05); continue      # one caller who was gone again: the door stays open
+            if not a: c.close(); continue      # on a Mac a caller who has hung up already comes without an address
             src = int(a[0].rsplit('.', 1)[1]); src = src if src in s.mine else s.mine[0]
             with s.lock: i = s.next; s.next += 2
             q = s.streams[i] = Words()
@@ -433,6 +436,7 @@ class Link:
             try: x.close()
             except OSError: pass
         for q in list(s.streams.values()): q.put(None)
+BACK = float(os.environ.get('D1_BACK') or 600)      # whoever handed the bots on gets them back at the earliest after this many seconds, unless nobody else has any: two PCs that both carry fewer than they thought would pass them to and fro
 REST = float(os.environ.get('D1_REST') or 30)      # seconds that nobody may play or search before the bots change hands: up to 0.1.16 a match that loads looks like orbit for some seconds, on a slow PC for longer
 MISSES = 3
 def still(up, before, missed):
@@ -594,27 +598,30 @@ def host(port, mine, guests, codes, also=0):
     carrier = [None]; calm = [time.time()]
     def offered(k, x):
         """A guest says how many bots they would bring: who of them is here or on the way, and their names. Only words; what they may speak for is lend()'s business."""
-        few = lambda v, a, b: max(a, min(b, v)) if type(v) is int else a; l = x.get('expect'); w = x.get('names'); k.offer = dict(bots=few(x.get('bots'), 0, len(HELPERS)), skill=few(x.get('skill'), 1, 5), plays=few(x.get('plays', x.get('skill')), 1, 5), chose=time.time() - few(x.get('age'), 0, 1 << 31) if type(x.get('age')) is int else 0, expect=[n for n in HELPERS if n in (l if isinstance(l, list) else ())], names={n: clean_name(str(w[str(n)]).encode()) or f'Bot {n}' for n in HELPERS if str(n) in w} if isinstance(w, dict) else {}, friend=x.get('friend') if x.get('friend') in ('with', 'against') else 'with')
+        few = lambda v, a, b: max(a, min(b, v)) if type(v) is int else a; l = x.get('expect'); w = x.get('names'); k.offer = dict(fits=x.get('fits') is True, bots=few(x.get('bots'), 0, len(HELPERS)), skill=few(x.get('skill'), 1, 5), plays=few(x.get('plays', x.get('skill')), 1, 5), chose=time.time() - few(x.get('age'), 0, 1 << 31) if type(x.get('age')) is int else 0, expect=[n for n in HELPERS if n in (l if isinstance(l, list) else ())], names={n: clean_name(str(w[str(n)]).encode()) or f'Bot {n}' for n in HELPERS if str(n) in w} if isinstance(w, dict) else {}, friend=x.get('friend') if x.get('friend') in ('with', 'against') else 'with')
     def level():
         """(how good the bots are to be, since when): what a guest chose last counts, whoever brings them. Until 28 Dec 2026 only the bringer's own setting did. (0, 0): nobody has chosen."""
         l = [(k.offer['chose'], k.offer['skill']) for k in list(links.values()) if k.up and k.offer and k.offer['chose']]; t, n = max(l, default=(0, 0)); return n, t
+    gave = {}      # number -> when it handed the bots on
     def choose():
         """Whose bots? The one who offers most, of several the first, for as long as they do and are here; then the next one. The numbers are taken from the one before the other gets them."""
         good = lambda k: k.up and k.offer and k.offer['bots'] > 0 and not OWN_BOTS(); c = carrier[0]
         def give(k, l): k.lend(l); k.given = level()[0]; k.frame(CARRY, 0, json.dumps(dict(numbers=l, skill=k.given)).encode())
-        more = c and good(c) and max((k.offer['bots'] for k in list(links.values()) if good(k) and (k.key or not (ring and ring.keys))), default=0) > c.offer['bots'] + 1      # one more is not worth two minutes of loading; on a star with keys only a member takes them from another
+        able = [k for k in list(links.values()) if good(k) and k.offer['fits'] and (k.key or not (ring and ring.keys)) and time.time() - gave.get(k.theirs[0], 0) > BACK]; best = min(able, key=lambda k: (-k.offer['bots'], k.born), default=None)      # an older version promises what the person once wished for, not what fits; and whoever handed them on does not get them back at once
+        more = c and good(c) and best and best.offer['bots'] > c.offer['bots'] + 1      # one more is not worth two minutes of loading; on a star with keys only a member takes them from another
         if not more or not resting({n: states.get(n) for n, k in list(links.items()) if k.up and n in guests}): calm[0] = time.time()
         if more and time.time() - calm[0] > REST:      # who offers more was away for a moment (their game had crashed: eleven bots became five, and stayed five, 29 Dec 2026). Only while nobody plays or searches: whoever is in a match keeps its bots
             carrier[0] = None; say(f'player {c.theirs[0]} hands the bots on')
-            try: give(c, ())
-            except OSError: carrier[0] = c
+            try: give(c, ()); gave[c.theirs[0]] = time.time()
+            except OSError: carrier[0] = c; best = None
             c = carrier[0]
+        else: best = None
         if c and not good(c):
             carrier[0] = None; say(f'player {c.theirs[0]} brings no bots any more')
             try: c.up and give(c, ())
             except OSError: pass
         if not carrier[0] and (l := [k for k in list(links.values()) if good(k)]):
-            c = min(l, key=lambda k: (-k.offer['bots'], k.born))      # who can bring most: a laptop that carries one must not keep a big PC's eleven out
+            c = best if best in l else min(l, key=lambda k: (-k.offer['bots'], k.born))      # who can bring most: a laptop that carries one must not keep a big PC's eleven out
             try: give(c, tuple(n for n in HELPERS if n in mine)); carrier[0] = c; say(f'player {c.theirs[0]} brings the bots')
             except OSError: pass
         c = carrier[0]
@@ -749,6 +756,7 @@ def host(port, mine, guests, codes, also=0):
         try: c, a = l.accept()
         except ConnectionError: continue      # gone again already
         except OSError: time.sleep(.2); continue      # out of open files for a moment: this must not end the star for everybody
+        if not a: c.close(); continue      # on a Mac: hung up already, no address
         threading.Thread(target=one, args=(c, a, calls, calls.come(c, a[0])), daemon=True).start()
 class Full(OSError): pass
 class Friends:
@@ -939,7 +947,7 @@ def join_party(l, code, me, hole):
     wish = [{}]
     def bring(k):
         """Our own bots for a party whose host has no game: told to such a host only, again when something about them changes, and now and then."""
-        x = dict(wish[0], friend=own_wish()) if k.carrier is not None and wish[0].get('bots') else dict(bots=0, **{n: wish[0][n] for n in ('skill', 'chose') if k.carrier is not None and n in wish[0]}); was, at = k.__dict__.get('said', (dict(bots=0), 0))
+        x = dict(wish[0], friend=own_wish(), fits=True) if k.carrier is not None and wish[0].get('bots') else dict(bots=0, **{n: wish[0][n] for n in ('skill', 'chose') if k.carrier is not None and n in wish[0]}); was, at = k.__dict__.get('said', (dict(bots=0), 0))
         if x != was or x['bots'] and time.time() - at > 5: k.said = x, time.time(); at = x.get('chose'); k.frame(CARRY, 0, json.dumps(dict(x, age=max(0, int(time.time() - at))) if at else x).encode())      # an age, as two clocks never agree
     def lent(k, x): k.level = x.get('skill') if x.get('skill') in (1, 2, 3, 4, 5) else 0; l = tuple(n for n in HELPERS if n in x['numbers']) if wish[0].get('bots') else (); l != k.lent and k.lend(l)
     def news():

@@ -36,7 +36,8 @@ pub unsafe fn frame(body: u32) {
     // D1_GUNS=1: what stands around the ammo of each gun, and what the display says of the three.
     { static SAID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); if N.load(Relaxed) % 64 == 1 && env("D1_GUNS").is_some() { if let Some(g) = guns(b, body) { let k = g.iter().fold(body as u64, |a, x| a.wrapping_mul(31) ^ x.0 as u64); if SAID.swap(k, Relaxed) != k { l!("GUNS display {:?}", (0..3).map(|w| [hud(w, 0), hud(w, 1), hud(w, 2)]).collect::<Vec<_>>()); for x in g { l!("GUNS {:x} place {} {} spare, loaded {:?}", x.0, x.2, x.3, r::<[i32; 2]>(x.1)); } } } } }
     if let Some(round) = rule(b, ROUND) { let was = LAST.swap(round, Relaxed); if round != was { UNTIL.store(t + 25_000, Relaxed); BEGAN.store(t, Relaxed); l!("APRIL a round begins ({round})"); } }
-    let lived = life((rule(b, SPAWN).unwrap_or(0), body), *MATCH.lock().unwrap()); if lived.is_some() && old != body { UNTIL.store(t + 25_000, Relaxed); }
+    static GAME: AtomicI32 = AtomicI32::new(0); let game = rule(b, SPAWN).unwrap_or(0); let began = GAME.swap(game, Relaxed) != game;      // the rule may come after the first body
+    let lived = life((game, body), *MATCH.lock().unwrap()); if lived.is_some() && (old != body || began) { UNTIL.store(t + 25_000, Relaxed); }
     // What the special weapon holds is followed while this player lives, crates and all; with a new body the last of it becomes what they bring along.
     { let mut h = HELD.lock().unwrap(); if old != body { let last = h.0.take().filter(|x| x.0 == old).map(|x| (x.1, x.3)); if last.is_some() { h.1 = last; } }
         match &mut h.0 { Some(x) if x.0 == body && r::<u32>(x.2 - AMMO) == Some(x.1) => if let Some(n) = r::<[i32; 2]>(x.2).filter(|n| n.iter().all(|k| (0..200).contains(k))) { x.3 = n; },
@@ -47,7 +48,7 @@ pub unsafe fn frame(body: u32) {
     // Every round begins with what they last had, and never less than what the game gives at the start of a match (it only brings along what was left at a death: one bullet, 27 Dec 2026). Each gun says itself which of the three it is.
     let Some(x) = guns(b, body).and_then(|g| g.into_iter().find(|x| x.2 == 1)) else { return }; let Some(now) = r::<[i32; 2]>(x.1) else { return }; let sum = |n: [i32; 2]| n[0] + n[1]; UNTIL.store(0, Relaxed); GAVE.store(body, Relaxed);
     let mut f = FIRST.lock().unwrap(); if let Some(m) = rule(b, SPAWN).filter(|m| *m != 0) { *MATCH.lock().unwrap() = (m, body); }
-    if rule(b, FIRSTROUND) == Some(1) || lived == Some(true) { if sum(now) > 0 { f.retain(|y| y.0 != x.0); f.push((x.0, now)); l!("APRIL a match begins with {} loaded, {} spare for {:x}", now[1], now[0], x.0); } return }
+    if rule(b, FIRSTROUND) == Some(1) || lived == Some(true) { if sum(now) > 0 { f.retain(|y| y.0 != x.0); f.push((x.0, if sum(now) < 2 + x.3 { [2, x.3] } else { now })); l!("APRIL a match begins with {} loaded, {} spare for {:x}", now[1], now[0], x.0); } return }
     let start = f.iter().find(|y| y.0 == x.0).map(|y| y.1).unwrap_or([2, x.3]); let brought = HELD.lock().unwrap().1.filter(|y| y.0 == x.0).map(|y| y.1).unwrap_or([0, 0]);
     let want = if sum(brought) > sum(start) { brought } else { start }; if sum(now) >= sum(want) { return l!("APRIL special weapon {:x} keeps {} loaded, {} spare", x.0, now[1], now[0]) }
     let l = x.3.max(now[1]).min(sum(want)); let give = [sum(want) - l, l]; *(x.1 as *mut [i32; 2]) = give; if let Some(y) = HELD.lock().unwrap().0.as_mut().filter(|y| y.0 == body) { y.3 = give; }

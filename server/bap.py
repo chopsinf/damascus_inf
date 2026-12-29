@@ -212,7 +212,7 @@ class Talk:
         elif kind == 0x12: s.send(reply(0x13, seq, b"\x08\x00\x10\x00")) # two required numbers
         elif kind == 0x17 and len(b) >= 4 and b[2] in (1, 7):   # platform ids to accounts: kind 1 = Xbox user id (8 bytes), kind 7 = PlayStation name (36)
             n, w = struct.unpack_from(">H", b)[0], 8 if b[2] == 1 else 36; ids = [b[4+w*i:4+w*i+w] for i in range(n)]
-            who = [(near.account_of(int.from_bytes(x, "big")) or near.account_of(int.from_bytes(x, "big")) or 0) if b[2] == 1 else near.MINE for x in ids]     # nobody we know: 0, never "you"
+            who = [(near.account_of(int.from_bytes(x, "big")) or 0) if b[2] == 1 else near.MINE for x in ids]     # nobody we know: 0, never "you"
             s.log("   " + ", ".join(f"{x.hex()} is {a:#x}" for x, a in zip(ids, who))); s.send(reply(0x18, seq, struct.pack(">HBB", n, b[2], 255) + b[4:4+w*n] + b"".join(struct.pack(">Q", a) for a in who)), True)
         elif kind == 0xab: pass                                          # telemetry takes no reply
         elif kind == 0x0a:

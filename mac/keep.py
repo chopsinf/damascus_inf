@@ -73,7 +73,7 @@ class Shelf:
             if not t.is_file() or t.read_bytes() != b: w.write_bytes(b); update.again(os.replace, w, t)      # never into the old file: other folders may hold it too
 class Keep:
     def __init__(s, user=None, me=31, root=ROOT):
-        s.root, s.user, s.me = Path(root), Path(user or M / 'user').resolve(), int(me); s.user.mkdir(mode=0o700, parents=True, exist_ok=True); s.f = lambda n: s.user / n; s.shelf = Shelf(root); s.p = None; s.token = ''; s.since = 0; s.falls = 0; s.next = 0; s.end = threading.Event(); s.said = read(s.f('update.say')); s.found = None; s.look = time.time() + float(os.environ.get('D1_KEEP_SOON') or random.uniform(120, 600)); s.hand = False; s.due = 0; s.warned = 0; s.told = None, 0; s.well = time.time(); s.page = update.PAGE; s.plain = s.page.startswith('http://127.0.0.1:')
+        s.root, s.user, s.me = Path(root), Path(user or M / 'user').resolve(), int(me); s.user.mkdir(mode=0o700, parents=True, exist_ok=True); s.f = lambda n: s.user / n; s.shelf = Shelf(root); s.p = None; s.token = ''; s.since = 0; s.falls = 0; s.next = 0; s.end = threading.Event(); s.said = read(s.f('update.say')); s.found = None; s.look = time.time() + float(os.environ.get('D1_KEEP_SOON') or random.uniform(120, 600)); s.hand = False; s.due = 0; s.ahead = 0; s.warned = 0; s.told = None, 0; s.well = time.time(); s.page = update.PAGE; s.plain = s.page.startswith('http://127.0.0.1:')
     def log(s, *a):
         f = s.f('keep.log')
         try:
@@ -115,10 +115,10 @@ class Keep:
         if not have and not s.hand: return      # put here by hand, out of the project
         try:
             d = update.newest(s.page, s.plain)
-            if update.version(d['version']) <= update.version(have): s.hand and s.say(f'{have} is the newest'); s.hand = False; return
+            if update.version(d['version']) <= update.version(have): s.hand and s.say(f'{have} is the newest'); s.hand = False; s.due = 0; return      # what was announced was for this one look: the next release comes by its own rules
             if d['version'] == s.bad() and not s.hand: return
-            update.get(d, s.shelf.dir / 'new.zip', s.page, None, plain=s.plain); s.found = d; s.quiet() or s.say(f'{d["version"]} is here and ' + (f'comes at {time.strftime("%H:%M", time.localtime(s.due))}, whoever plays' if s.due else 'waits until nobody is in a match'))
-        except (update.No, OSError, ValueError, KeyError) as e: (s.hand or not isinstance(e, update.No)) and s.say(f'no update: {str(e)[:120] or type(e).__name__}'); s.log('asked:', type(e).__name__, str(e)[:120]); s.hand = False
+            update.get(d, s.shelf.dir / 'new.zip', s.page, None, plain=s.plain); s.found = d; s.due = s.due and max(s.due, time.time() + 60 * s.ahead); s.quiet() or s.say(f'{d["version"]} is here and ' + (f'comes at {time.strftime("%H:%M", time.localtime(s.due))}, whoever plays' if s.due else 'waits until nobody is in a match'))
+        except (update.No, OSError, ValueError, KeyError) as e: (s.hand or not isinstance(e, update.No)) and s.say(f'no update: {str(e)[:120] or type(e).__name__}'); s.log('asked:', type(e).__name__, str(e)[:120]); s.hand = False; s.due = 0
     def change(s):
         """The old host ends, the new one gets its minute."""
         d, s.found, s.hand, s.due = s.found, None, False, 0; was = s.up(); files = [s.root / 'mac/keep.py', s.root / 'tools/update.py']; mine = [f.read_bytes() for f in files]; s.log('from', version(s.root) or 'no version', 'to', d['version']); s.stop()
@@ -147,7 +147,7 @@ class Keep:
         s.log('order:', k[:20])
         if k == 'stop': s.end.set()
         elif k == 'restart': s.stop(); s.falls = 0; s.start()
-        elif k == 'update': s.hand = True; s.look = 0; s.due = time.time() + 60 * min(60, int(more)) if more.isdigit() else 0; s.warned = 0; s.found and s.due and s.say(f'{s.found["version"]} comes at {time.strftime("%H:%M", time.localtime(s.due))}, whoever plays')
+        elif k == 'update': s.hand = True; s.look = 0; s.ahead = min(60, int(more)) if more.isdigit() else 0; s.due = time.time() + 60 * s.ahead if more.isdigit() else 0; s.warned = 0; s.found and s.due and s.say(f'{s.found["version"]} comes at {time.strftime("%H:%M", time.localtime(s.due))}, whoever plays')
         elif k == 'back': s.back()
     def turn(s):
         f = s.f('keep.do')
