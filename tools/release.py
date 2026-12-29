@@ -8,7 +8,7 @@
 What each machine needs, all in ~/.damascus_inf (nobody else may read it): release-key.json (tools/sign.py; only used through it), deploy_key (ssh, for this one repository), private.json (tools/checkzip.py list; not needed beside the project's own user folder).
 The source: a clone of the repository (then what is committed there counts), or the project folder without git (then it is written into a clone in ~/damascus-release first).
 Why the zip can be believed though GitHub built it: the run has to be the one of our own commit and our own workflow file; every text in the zip has to be the one of that commit; the DLLs that only pass calls on must hold no code; Python's files are known by their sums. d1shim.dll and damascus_inf.exe remain GitHub's word, until `rebuild` has made the same bytes."""
-import hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile, time, zipfile; from pathlib import Path
+import hashlib, importlib.util, json, os, re, shutil, struct, subprocess, sys, tempfile, time, zipfile; from pathlib import Path
 T = Path(__file__).resolve().parent; R = T.parent; sys.path.insert(0, str(T)); import update
 REPO = '/'.join(update.PAGE.split('/')[3:5]); HOME = Path.home() / '.damascus_inf'; WORK = Path(os.environ.get('D1_RELEASE_WORK') or Path.home() / 'damascus-release'); KEY = HOME / 'deploy_key'; SIGN = Path(os.environ.get('D1_SIGNKEY') or HOME / 'release-key.json'); PRIVATE = HOME / 'private.json'
 GITHUB = 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n'      # as api.github.com/meta gives it: nobody else can pretend to be GitHub
@@ -91,9 +91,15 @@ def build(version, tree=R):
     c = git(tree, 'log', '-1', '--format=%ct'); number = time.strftime('%y.%m%d.%H%M', time.gmtime(int(c))); e = dict(tidy_env(), D1_BUILD=number, D1_VERSION=version, D1_OUT=str(tree / 'out'), CARGO_BUILD_JOBS='4', PYTHONDONTWRITEBYTECODE='1'); e.pop('D1_RUN', 0); e.pop('D1_ROOT', 0); e.pop('D1_PRIVATE', 0); e.pop('D1_NO_OWNER', 0); e.pop('CARGO_TARGET_DIR', 0); (tree / 'out').mkdir(exist_ok=True)      # the number is the time of the commit: built again, it is the same
     def do(*a, **k):
         say('>', *a[1:] if a[0] == sys.executable else a); t = time.time(); q = subprocess.run(a, cwd=k.get('cwd', tree), env=dict(e, **k.get('more', {})), stdout=open(tree / 'out/log.txt', 'ab'), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-        if q.returncode: print((tree / 'out/log.txt').read_text('utf-8', 'replace')[-3000:]); stop(' '.join(map(str, a[1:])))
+        if q.returncode: k.get('quiet') or print((tree / 'out/log.txt').read_text('utf-8', 'replace')[-3000:]); stop(' '.join(map(str, a[1:])))
         say('  fine,', round(time.time() - t), 's')
-    do(sys.executable, 'tools/build.py', 'ours'); do('cargo', 'test', '--release', '--offline', cwd=tree / 'shim'); do(sys.executable, 'tools/make_release.py', more=dict(D1_NO_OWNER='1')); [do(sys.executable, f'tools/{t}.py', *([str(tree / 'out' / ZIP)] if t == 'shippedtest' else [])) for t in (*TESTS, *MORE)]
+    do(sys.executable, 'tools/build.py', 'ours'); do('cargo', 'test', '--release', '--offline', cwd=tree / 'shim'); do(sys.executable, 'tools/make_release.py', more=dict(D1_NO_OWNER='1')); bad = []
+    for t in (*TESTS, *MORE):      # all of them, so that one try shows everything that is wrong
+        if t == 'aestest' and not importlib.util.find_spec('cryptography'): say('> aestest is not run here: it compares with the library cryptography; tests() does it at home before anything is sent'); continue
+        a = (tree / 'out/log.txt').stat().st_size
+        try: do(sys.executable, f'tools/{t}.py', *([str(tree / 'out' / ZIP)] if t == 'shippedtest' else []), quiet=True)
+        except SystemExit: bad.append(t); print(f'===== {t}\n' + (tree / 'out/log.txt').read_bytes()[a:].decode('utf-8', 'replace')[-2500:], flush=True)
+    if bad: stop('not in order: ' + ', '.join(bad))
     z = tree / 'out' / ZIP; say('built', number, z.stat().st_size, 'bytes'); print(f'::notice title={ZIP}::{sha(z)}', flush=True); return z
 def fetched(commit, tag, dest):
     """Waits for the run of our commit and takes what IT says it has built."""
@@ -184,7 +190,7 @@ def star(version):
     say('star:', run(s / 'star', 'update', quiet=True) or 'does not answer now, it tries by itself'); say('star has', (s / 'version.txt').read_text().strip(), 'now; it changes when nobody is on it')
 def tests(tree):
     e = dict(tidy_env(), PYTHONIOENCODING='utf-8'); e.pop('D1_PRIVATE', 0)
-    l = [t for t in TESTS if os.name == 'nt' or t != 'checkziptest']      # that one plants python.exe: GitHub's Windows has run it
+    l = [t for t in (*TESTS, *(['aestest'] if importlib.util.find_spec('cryptography') else [])) if os.name == 'nt' or t != 'checkziptest']      # that one plants python.exe: GitHub's Windows has run it
     for t in l:
         q = subprocess.run([sys.executable, str(tree / f'tools/{t}.py')], cwd=tree, env=e, capture_output=True, text=True, encoding='utf-8', errors='replace')
         if q.returncode: stop(f'{t}: ' + (q.stdout + q.stderr)[-800:])
