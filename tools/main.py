@@ -124,6 +124,7 @@ def story():
 # ---- who this is
 def person():
     """Number, account and name of this install, made once; a newer release leaves them alone."""
+    if load(U / 'account.json') is None and not (U / 'lineup.txt').exists() and not (U / 'crew.txt').exists(): put(U / 'lineup.txt', 'both')      # somebody new has bots from the start (the user, 29 Dec 2026); who has played before keeps what they have
     for n in ('account.json', 'player.json'):
         if load(U / n) is None:
             if (U / n).exists(): os.replace(U / n, U / (n + f'.broken-{int(time.time())}'))

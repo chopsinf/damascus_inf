@@ -25,7 +25,7 @@ def unlocks(base, at, flags=FLAGS, values=()):
     end = at + 6 + 20 * old; worth = "".join(f"1{i ^ 0x8000:016b}1{v ^ 0x80000000:032b}" for i, v in values)      # behind the flags one bit, then up to 50 values (how far a quest is) in the same way: Project Tiger, d1-bap splice_values
     bits = bits[:at] + f"{len(flags):06b}" + "".join(f"1{i ^ 0x8000:016b}111" for i in flags) + bits[end:end+1] + f"{len(values):06b}" + worth + bits[end+7:]
     if CLOCK:      # as resets.py moves it, so that the game's own new day comes at noon; the clock (layout 0x80801941 field 1, Unix seconds): the vendors pick their stock by it, and the game's own release calendar runs on it. It was 0 until 27 Dec 2026. Field 0 before it is the record's key: change that and the sign-in ends with "record not found"
-        now = at - 71; assert bits[now:now+64] == "0" * 64; bits = bits[:now] + f"{int(resets.game()):064b}" + bits[now+64:]
+        now = at - 71; assert bits[now:now+64] == "0" * 64; bits = bits[:now] + f"{int(resets.sent()):064b}" + bits[now+64:]
     bits = bits.rstrip("0"); bits += "0" * (-len(bits) % 8); return bytes(int(bits[i:i+8], 2) for i in range(0, len(bits), 8)) + b"\0"
 OK_RESULT = bytes.fromhex("1800000000")               # "result: fine", shared by 504, 701 and 702
 ANSWERS = {104: 0x808018F8, 105: 0x80801702, 305: 0x808016EA, 402: 0x80801953, 403: 0x80801834, 404: 0x808018AB, 405: 0x80801719, 406: 0x80801A40, 502: 0x808017F9, 504: 0x80801845, 505: 0x80801886, 506: 0x80801736, 601: 0x808017AB,
