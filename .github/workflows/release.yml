@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Two tags, both pushed by tools/release.py from one of the owner's machines:
+#   build-v0.1.16   builds the zip out of this very source and lays it down, UNSIGNED, as a preliminary release that no player's copy looks at
+#   v0.1.16         an annotated tag whose text is latest.json, signed at home: only if the signature fits the zip that was built, the two become the release
+# The signing key is not here and must never be. The only right is GitHub's own short-lived one for this run.
+name: release
+on:
+  push:
+    tags: ['build-v*', 'v*']
+permissions: {}
+concurrency: release
+jobs:
+  build:
+    if: startsWith(github.ref_name, 'build-v')
+    runs-on: windows-2022
+    timeout-minutes: 40
+    permissions: { contents: write }      # to lay down the preliminary release; only the last step gets it
+    defaults: { run: { shell: bash } }
+    steps:
+      - name: the source of this tag
+        run: |
+          git -c core.autocrlf=false clone -q --depth 1 -b "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" src
+          test "$(git -C src rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1      # v6
+        with: { python-version: '3.14.4' }      # lies in the release: change it together with tools/python-files.json
+      - name: Rust
+        run: rustup toolchain install 1.100.1 --profile minimal --no-self-update && rustup default 1.100.1
+      - name: build, pack, test
+        working-directory: src
+        run: python tools/release.py build "${GITHUB_REF_NAME#build-v}"
+      - name: lay it down, unsigned
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: gh release create "$GITHUB_REF_NAME" src/out/damascus_inf.zip --verify-tag --prerelease --title "$GITHUB_REF_NAME, unsigned" --notes "Not for playing. It waits for its signature."
+  publish:
+    if: startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - name: the source, the signed text and the zip that was built
+        run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY" src
+          git -C src checkout -q "$GITHUB_REF_NAME"
+          git -C src tag -l --format='%(contents)' "$GITHUB_REF_NAME" > latest.json
+          gh release download "build-$GITHUB_REF_NAME" -p damascus_inf.zip
+      - name: only with the owner's signature, and only a higher version
+        run: python3 src/tools/release.py signed latest.json damascus_inf.zip "${GITHUB_REF_NAME#v}"
+      - name: publish both at once
+        run: |
+          gh release create "$GITHUB_REF_NAME" damascus_inf.zip latest.json --verify-tag --draft --title "$GITHUB_REF_NAME" --notes-file src/release-notes.md
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          gh release delete "build-$GITHUB_REF_NAME" --cleanup-tag --yes
