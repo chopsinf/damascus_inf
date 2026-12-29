@@ -27,25 +27,27 @@ for world in ('pvp_tomb', 'pvp_anomaly'):
     g.spark['at'] = time.time() + 10; g.carry(); assert there(g, f) and orders(g, f) == [0x808027E9] and g.spark['step'] == 'coming'; tells(g, 1, [HELD], 1); assert g.spark['step'] == 'coming', 'unlit: nobody has it'
     g.spark['at'] = 0; g.carry(); assert orders(g, f) == [0x80802140] and [x[0] for x in said] == [match.SPARK_COMES, match.SPARK_HERE]; tells(g, 1, [ZONE], 1); assert g.points == {0: 0, 1: 0}, 'nobody carries it'
     tells(g, 1, [HELD], 1); assert g.spark['runner'] == 1 and there(g, r0) and not there(g, r1), "team 1 runs to team 0's Rift"; assert orders(g, r0) == [0x808014E4] and struct.unpack_from('<bxxxI', g.values[r0][0][1], 0x40) == (16, 1), 'the Rift is told whose it is'; tells(g, 0, [HELD], 0); assert g.spark['runner'] == 1
-    tells(g, 1, [ZONE, DROP, BACK], 1); tells(g, 0, [ZONE], 1); assert g.points == {0: 0, 1: 800} and g.stats[1]['score'] == 800 and g.stats[3]['score'] == 0 and said.count((0, 1, None)) == 1 and g.shown == [(1, 'spark_scored', 800)], (g.points, said)
+    tells(g, 1, [ZONE, DROP, BACK], 1); tells(g, 0, [ZONE], 1); assert g.points == {0: 0, 1: 2000} and g.stats[1]['score'] == 2000 and g.stats[3]['score'] == 0 and said.count((0, 1, None)) == 1 and g.shown == [(1, 'spark_collected', 300)] + 4 * [(1, 'distance_gained', 100)] + [(1, 'spark_scored', 800), (1, 'carry_bonus', 500)], (g.points, said)
     assert 29 < g.spark['at'] - time.time() <= 30; g.spark['shut'] = (r0, 0); g.carry(); assert not there(g, r0); packed(g)
     lit(g); tells(g, 2, [HELD], 2); assert there(g, r1) and not there(g, r0); g.heard(g.seats[2], ['any_kill', 'kill', 'player_died'], bytearray(716), b''.join(bytes(g.seats[n].join[0x28:0x30]) for n in (1, 2)))
-    assert g.points[1] == 1100 and (1, 'runner_stopped', 200) in g.shown and g.tallies[1]['all']['runner stopped'] == 1; g.spark['lost'] = 0; g.carry(); assert g.spark['step'] == 'wait' and not there(g, r1) and said[-1] == (match.SPARK_LOST, 2, None)
-    lit(g); tells(g, 0, [HELD], 0); tells(g, 0, [DROP], 0); assert g.spark['step'] == 'held'; tells(g, 0, [SAID], 0); assert g.points[0] == 800, 'a goal right after "dropped" counts'; assert g.tallies[0]['all']['rift'] == 1
+    assert g.points[1] == 2300 and (1, 'runner_stopped', 200) in g.shown and g.tallies[1]['all']['runner stopped'] == 1; g.spark['lost'] = 0; g.carry(); assert g.spark['step'] == 'wait' and not there(g, r1) and said[-1] == (match.SPARK_LOST, 2, None)
+    lit(g); tells(g, 0, [HELD], 0); tells(g, 0, [DROP], 0); assert g.spark['step'] == 'held'; tells(g, 0, [SAID], 0); assert g.points[0] == 2300, 'a goal right after "dropped" counts'; assert g.tallies[0]['all']['rift'] == 1
     lit(g); tells(g, 0, [HELD], 0); k = g.spark['sensor']; v = g.values[k][0][1]; turn = g.spark['turn']; packed(g); was = g.points[0]; far = lambda a, b, n=turn: g.nearer(struct.pack('<hhh', a, b, n))
     assert k[1] == 19 and struct.unpack_from('<IIBxh', v, 0) == (1, *r1) and struct.unpack_from('<IIBxh', v, 0x84) == (1, *g.players[0][:3]) and struct.unpack_from('<hhII', v, 0x108) == (0x7FFF, turn, match.fnv('runner_progress'), match.EMPTY)
-    far(-1, -1); far(100, 100, turn - 1); far(100, 100); assert g.points[0] == was; far(81, 110); assert g.points[0] == was; far(79, 110); far(79, 110); assert g.points[0] == was + 100 and g.shown[-1] == (0, 'distance_gained', 100); far(3, 110); assert g.points[0] == was + 400, 'the last part is the goal itself'
-    tells(g, 0, [ZONE], 0); assert g.points[0] == was + 1200; far(1, 110); assert g.points[0] == was + 1200 and g.values[k][0][1][0] == 0; packed(g)
+    far(-1, -1); far(100, 100, turn - 1); far(100, 100); assert g.points[0] == was; far(78, 110); assert g.points[0] == was; far(75, 110); far(75, 110); assert g.points[0] == was + 100 and g.shown[-1] == (0, 'distance_gained', 100) and said[-1] == (match.Game.INBOUND, 0, None); far(52, 110); assert said[-1] == (match.Game.CLOSING, 0, None); far(3, 110); assert g.points[0] == was + 400
+    tells(g, 0, [ZONE], 0); assert g.points[0] == was + 1700; far(1, 110); assert g.points[0] == was + 1700 and g.values[k][0][1][0] == 0; packed(g)
     lit(g); tells(g, 3, [HELD], 3); del g.seats[3]; g.carry(); assert g.spark['step'] == 'wait', 'the runner left'
 g, _, _ = play('Clash', 'pvp_tomb'); assert not g.spark; print('rift test: pass')
 
 g, said, log = play('Supremacy', 'pvp_tomb'); C = match.CREST; g.heard(g.seats[1], ['any_kill', 'kill', 'player_died'], bytearray(716), b''.join(bytes(g.seats[n].join[0x28:0x30]) for n in (0, 1))); assert g.points == {0: 0, 1: 0} and g.stats[0]['kills'] == 1, 'a kill alone is worth nothing'
 tells(g, 0, [C], 0); assert g.points == {0: 1, 1: 0} and g.stats[0]['score'] == 1; tells(g, 1, [match.CREST_SAVED], 0); assert g.points == {0: 1, 1: 0}, 'a saved one is worth nothing'; tells(g, 0, [C], 3); tells(g, 3, [C], 0); assert g.points == {0: 2, 1: 1} and g.shown.count((0, 'crest_collected', 1)) == 2
+was = dict(g.points); tells(g, 0, [C], 0, 1, 0); assert g.points[0] == was[0] + 2 and g.shown[-2:] == [(0, 'crest_collected', 1), (0, 'kill_credit', 1)], 'one\'s own kill: both points'; tells(g, 2, [C], 0, 1, 2); assert g.points[0] == was[0] + 4 and g.shown[-2:] == [(2, 'crest_collected', 1), (0, 'kill_credit', 1)] and g.stats[0]['credits'] == 2 and g.stats[2].get('credits') is None and g.points[1] == was[1], 'a friend picks it up'
+tells(g, 0, [C], 3, 1, 0); assert g.points[0] == was[0] + 5, 'a kill of their own side gives nobody a credit'; packed(g)
 g, _, _ = play('Clash', 'pvp_tomb'); tells(g, 0, [C], 0); assert g.points[0] == 0; print('supremacy test: pass')
 
 g, said, log = play('Zone Control', 'pvp_anomaly'); assert len(g.zones) == 3 and all(there(g, z) for z in g.zones); take = lambda n, i: tells(g, n, ['pvp_dominion_zone_captured', f'pvp_zone_captured_{"abc"[i]}'], n)
-take(0, 0); take(0, 1); assert g.points[0] == 0; g.holding(); assert g.points[0] == 20; g.holding(); assert g.points[0] == 20, 'every five seconds'; take(0, 2); assert g.points[0] == 320 and said[-1] == (match.ALL_ZONES, None, 0); take(0, 2); assert g.points[0] == 320
-take(1, 1); take(0, 1); assert g.points[0] == 620, 'all three once more'; g.held_at = 0; g.holding(); assert g.points == {0: 650, 1: 0}; packed(g); print('zone control test: pass')
+take(0, 0); take(0, 1); assert g.points[0] == 0; g.holding(); assert g.points[0] == 20; g.holding(); assert g.points[0] == 20, 'every five seconds'; take(0, 2); assert g.points[0] == 20 and said[-1] == (match.ALL_ZONES, None, 0); take(0, 2); assert g.points[0] == 20
+take(1, 1); take(0, 1); assert g.points[0] == 20, 'no 300 for all three'; g.held_at = 0; g.holding(); assert g.points == {0: 50, 1: 0}; packed(g); print('zone control test: pass')
 
 def late(places, down=(), asleep=False):
     g, said, log = play('Elimination', 'pvp_anomaly'); g.round_since = time.time() - 121; g.here = set(range(4)); g.down = set(down); g.round(); assert g.over
@@ -89,6 +91,6 @@ print('bots test: pass')
 import collections, types
 cell = lambda p: types.SimpleNamespace(p=p); b = types.SimpleNamespace(crates=types.SimpleNamespace(spark=lambda n: ((0, 0, 0), 'take')), n=1, no={}, count=collections.Counter(), g=types.SimpleNamespace(cells={5: cell((1, 0, 0)), 6: cell((9, 0, 0))}, good={5, 6}, near=lambda p, r: 5))
 assert player.Player.rifting(b, 10, (8, 0, 0)) == ((0, 0, 0), 5, 'take'); b.g.good = {6}; assert player.Player.rifting(b, 10, (8, 0, 0)) is None and b.no; assert player.Player.rifting(b, 11, (8, 0, 0)) is None
-m = dict(all={'rift': 2, 'runner stopped': 1, 'own runner': 3, 'crest': 4}, most={}, won=False, mode='Rift', kills=9)
+m = dict(all={'rift': 2, 'runner stopped': 1, 'own runner': 3, 'crest': 6, 'credit': 4}, most={}, won=False, mode='Rift', kills=9)
 assert [jobs.goal(n, x, m) for n, x in (('Rift Ignited', 'Ignite the enemy Rift.'), ('Runner Stopped', 'Stop an opposing Runner in a Rift match.'), ('Kills with Active Runner', 'Defeat opposing Guardians while your team has an active Runner in the Rift playlist.'))] == [2, 1, 3]
 assert jobs.goal('Kill Credits', 'Defeat opposing Guardians and collect their Crests, or have an ally collect them.', {**m, 'mode': 'Supremacy'}) == 4; print('bounties test: pass')

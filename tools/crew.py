@@ -8,7 +8,7 @@ Try it beside a running game, from a terminal: crew.py PERSON=1 BOTS=3 [SECS=900
 import ctypes, json, os, queue, re, subprocess, sys, threading, time, urllib.request; from ctypes import wintypes as w; from pathlib import Path
 FIRST = (2, 3, 4, 5, 6); MORE = (20, 21, 22, 23, 24, 25); MOST = len(FIRST) + len(MORE)      # with one person twelve, a full match of six against six. D1_MORE (tests): five wanted, and six more by themselves for such a list, as in bots.py
 EACH, FREE = 1.1, 3.0                                           # GB counted for a copy (measured 28 Dec 2026 with three in a Clash match: asks for 0.83 to 0.98, in memory 0.9 while loading, 0.13 to 0.25 while playing), and GB that must stay free for the person's game and the PC
-TOOLS = 'crew bots regroup roster people faces together player squad paths memory ground known netpack words team mood wits'.split()      # the programs this needs, and what of server/data beside the server's own: for the packing of a release, and tools/crewtest.py plays with these alone
+TOOLS = 'crew bots regroup roster people faces together player squad paths memory ground known netpack words team mood wits medic afoot'.split()      # the programs this needs, and what of server/data beside the server's own: for the packing of a release, and tools/crewtest.py plays with these alone
 DATA = ('ground.bin', 'zones', 'places.json', 'names.json', 'roster.json', 'faces.json', 'rift.json')
 HIDDEN, LOW = 0x08000000, 0x4000                                # no console window; below normal priority: the person's own game comes first
 KEEP = ('D1_NET', 'D1_HOSTNET', 'D1_MAP', 'D1_MATCH', 'D1_MORE', 'D1_PARTY', 'D1_PARTY_FILE', 'D1_CORES', 'D1_PEOPLE', 'D1_LIVE_BASE', 'D1_WITS', 'D1_TEAMPLAY', 'D1_CHAT', 'D1_ROAM', 'D1_GROUP', 'D1_CHEAP', 'D1_SCENE', 'D1_AWAIT', 'D1_WAITS')      # the last four: the savings of copies without a picture, to be turned off on somebody's PC without a new version. Everything else D1_.. is the person's own: codes, presses, folders
@@ -274,7 +274,7 @@ class Serve:
                                                 D1_WITH=','.join(map(str, (1, *sorted({s.person, *range(2, 12), *range(26, 32), *MORE} - {1})))))      # 1 first: test players come to people and make no group of their own (server/activity.py, without D1_PARTY)
         try: e['D1_PLAYER'] = str(json.loads((u / 'player.json').read_text(encoding='utf-8')).get('name', ''))
         except (OSError, ValueError): pass
-        return e
+        e.update({k: os.environ[k] for k in ('D1_CLOCK', 'D1_AHEAD') if k in os.environ}); return e      # a clock asked for (tests) comes through. Until 29 Dec 2026 both were dropped here without a word, and a test of days to come had shown the page without any clock
     def start(s, c):
         n = c.n; c.began = time.time(); net = os.environ.get('D1_NET', '0')
         if s.t.taken(f'127.0.{net}.{n}'): raise OSError(f'the place of test player {n} is taken: is another copy of this program running?')
@@ -354,8 +354,17 @@ class Serve:
         elif s.changed and now - s.changed > 3 and (not fight or any(n not in s.playing for n in fight)): why = 'others'
         else: why = ''
         if not why: return
-        s.quiet(); f = open(s.root / 'logs' / 'crew' / 'heads.txt', 'w'); s.head = subprocess.Popen([sys.executable, *ISO, str(s.root / 'tools' / 'player.py'), 'COPIES=' + ','.join(map(str, all_)), 'SECS=9999999'], cwd=s.root, env=s.environ(), stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, creationflags=HIDDEN); f.close()
+        s.quiet(); s.shelve(); f = open(s.root / 'logs' / 'crew' / 'heads.txt', 'w'); s.head = subprocess.Popen([sys.executable, *ISO, str(s.root / 'tools' / 'player.py'), 'COPIES=' + ','.join(map(str, all_)), 'SECS=9999999'], cwd=s.root, env=s.environ(), stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, creationflags=HIDDEN); f.close()
         s.heads.start(); s.playing, s.changed = all_, 0; s.say(f'heads for {all_}: {why}')
+    def shelve(s, most=12):
+        """What the last heads wrote (why somebody was not helped up, what they learned) stays for a while as heads-DATE.txt: the last dozen, 3 MB at most each."""
+        d = s.root / 'logs' / 'crew'; f = d / 'heads.txt'
+        try:
+            if f.stat().st_size > 2000: os.replace(f, d / time.strftime('heads-%Y%m%d-%H%M%S.txt', time.localtime(f.stat().st_mtime)))
+            for x in sorted(d.glob('heads-2*.txt'))[:-most]: x.unlink()
+            for x in d.glob('heads-2*.txt'):
+                if x.stat().st_size > 3 << 20: b = x.read_bytes(); x.write_bytes(b[-(3 << 20):])
+        except OSError: pass
     def quiet(s):
         if s.head and s.head.poll() is None: s.head.kill(); s.head.wait()
         s.head = None

@@ -143,11 +143,11 @@ SEEN = {"Primary Kills": "0xa0ad4e14", "Special Kills": "0x097bc9f5", "Special W
         "Auto Rifle Kills": "0xd0945716", "Hand Cannon Kills": "0x2d48c7c1", "Pulse Rifle Kills": "0x4fc93b16", "Scout Rifle Kills": "0x10657965", "Shotgun Kills": "0x461f4620", "Sniper Rifle Kills": "0xf56f6e6e", "Fusion Rifle Kills": "0x421ef1ad", "Sidearm Kills": "0xcc4f434d",
         "Guardian Kills": "0x73a708f3", "Arc Ability Kills": "0x77679197", "Solar Ability Kills": "0xc4956342", "Void Ability Kills": "0x38c771fb", "Blink Strike Kill": "0xb0dc6519", "Shoulder Charge Kill": "0x1e4a15c7", "Scorch Kill": "0xd6e5b280", "Smoke Kill": "0x290f1f22"}
 # name of a goal -> what the console's report of a kill calls it (match.py tally): the game's own table of kills (tag 0x81656529), its labels found by Project Tiger (d1-oracle incident_defs.rs); checked against 2,946 kills of ours, no contradiction. Fusion rifle, sidearm and sword: not one in our logs yet
-MELEE = ("0x1389b1ca", "0x1de23d6a", "0x9afdf531")      # melee; the throwing knife and Shadow strike have numbers of their own
+MELEE = ("0x1389b1ca", "0x1de23d6a", "0xfb76245a")      # melee; the throwing knife and Thunderstrike have numbers of their own
 def goal(name, text, m):
     """What one finished match adds to a goal, by its name on the card and the words above it. None: not counted here yet."""
     n = plain(name, text, m); return rough(name, text, m) if n is None else n
-SUPER = {"Arc Blade Multikill": "0x7225dcf5", "Golden Gun Multikill": "0x3f134b50", "Fist of Havoc Multikill": "0x805960da", "Hammer of Sol Multikill": "0x5b090dce", "Stormtrance Multikill": "0xfb76245a", "Nova Bomb Multikill": "0x9a695cc1", "Radiance Multikill": "0x5568fd9d"}
+SUPER = {"Arc Blade Multikill": "0x9afdf531", "Golden Gun Multikill": "0x3f134b50", "Fist of Havoc Multikill": "0x805960da", "Hammer of Sol Multikill": "0x5b090dce", "Stormtrance Multikill": "0x49bb9cd7", "Nova Bomb Multikill": "0x9a695cc1", "Radiance Multikill": "0x5568fd9d"}
 WORD = {"Throwing Knife Precision Kill": "knife, precise", "Shadowshot Kills": "void super", "Disintegrate Kill": "void melee", "Energy Drain Kill": "void melee", "Sunstrike Kill": "solar melee", "Thunderstrike Kill": "arc melee", "Buffed Kills": "buffed_kill", "Crossfire": "flanked_kill",
         "Kills with Teammates Alive": "all up", "Proximity Kills": "one up", "Relic Salvaged": "relic", "Probes Deployed": "probe", "Probe Disabled": "disabled", "Kills with 2+ Control Zones": "two zones", "Rift Ignited": "rift", "Runner Stopped": "runner stopped", "Runner Defense Kill": "own runner", "Kills with Active Runner": "own runner"}
 def rough(name, text, m):
@@ -180,10 +180,10 @@ def rough(name, text, m):
 ONE_LIFE = {"Kills in One Life": "kill", "Heavy Kills in One Life": "0xe73c1b15", "Precision Kills in One Life": "0xd05b479a"}
 def plain(name, text, m):
     import match
-    A, M, won, mode = m.get("all", {}), m.get("most", {}), m["won"], match.base(m["mode"]); x = re.search(MODES, text); n = lambda w: A.get(w, 0); raw = m["mode"].lower().replace(" ", "_"); is_ = lambda w: w.lower().replace(" ", "_") in (mode, raw) or (w, mode) in (("Elimination", "trials"), ("Supremacy", "clash"), ("Crimson Doubles", "doubles"))      # Clash stands where Supremacy was on the director (the user, 25 Dec 2026), so Shaxx's Supremacy quest and bounty go on there
+    A, M, won, mode = m.get("all", {}), m.get("most", {}), m["won"], match.base(m["mode"]); x = re.search(MODES, text); n = lambda w: A.get(w, 0); raw = m["mode"].lower().replace(" ", "_"); is_ = lambda w: w.lower().replace(" ", "_") in (mode, raw) or (w, mode) in (("Elimination", "trials"), ("Crimson Doubles", "doubles"))
     if text.startswith("Win one game in three"): return int(won and is_(name))
     if "Trials of Osiris" in text and mode != "trials" or x and not is_(x[1]): return 0
-    if name in ("Kill Credits", "Crests Denied"): return 0 if mode not in ("clash", "supremacy", "supremacy_rumble") else (n("crest") or m.get("kills", 0)) if name[0] == "K" else (n("denied") or n("avenged"))      # where no crest was ever picked up a kill is one, and one denied is a teammate avenged. OURS
+    if name in ("Kill Credits", "Crests Denied"): return n("credit" if name[0] == "K" else "denied")      # "Count of kills that result in a seized Crest" (the game's own words for the column), and friends' crests. Clash counted here too while it stood in Supremacy's place on the director (25 to 29 Dec 2026)
     if name in ONE_LIFE and (y := re.search(r"\d+", text)): return int(M.get(ONE_LIFE[name], 0) >= int(y[0]))      # "3 .. in one life" is one thing to do: one kill was enough until 27 Dec 2026, and "Get 2 Heavy .." counted as the Vanguard's
     if re.search(r"Fireteam|eatured|Daily|weekly|Iron Banner|round|[Tt]eammate (ability|precision|assist)|both your teammates|near at least|damaged by|while an allied", text) and name != "Assists": return None
     if re.match(r"Get (\d+|a) ", text) and "uardian" not in text and "Crucible" not in text: return 0      # the Vanguard's: not in the Crucible

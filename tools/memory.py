@@ -5,13 +5,14 @@ A file of short lines that only grows (user/bots/MAP.mem), written from what the
   K x y z           one of us killed from here     k x y z   the same for a kill
   P x y z           a person fought us from here, as the one they fought saw it
   O team lives x y z   where a life's first way led, 12 s after its beginning
+  R how x y z d h s n   a try to help a friend up who lay there, by one d metres away and h above him, s seconds long, n of them known: 1 he stood up, 0 nothing happened, -1 killed at it, -2 driven off (medic.py)
 It decides where somebody goes and by which way, never how he aims or moves. It goes slowly: a place has to be good or bad several times before that counts, old matches fade."""
 import os, sys, math, time, random, types, collections, threading
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); C, H = 5.0, 3.5; FADE, MOST, SURE = .88, 40, 4.0; TAIL = 4 << 20; W = {'D': 1.0, 'd': .22, 'K': 1.0, 'k': .22}
 def zone(p): return (math.floor(p[0] / C), math.floor(p[1] / C), math.floor(p[2] / H))
 class Memory:
     def __init__(s, name, folder=None):
-        s.name, s.file, s.lock = name, os.path.join(folder or os.environ.get('BOT_MEMORY') or os.path.join(R, 'user', 'bots'), name + '.mem'), threading.Lock(); s.began = False; s.seen = -1; s.read()
+        s.name, s.file, s.lock = name, os.path.join(folder or os.environ.get('BOT_MEMORY') or os.path.join(R, 'user', 'bots'), name + '.mem'), threading.Lock(); s.began = False; s.seen = -1; s.rez = collections.deque(maxlen=300); s.read()
     def read(s):
         """What somebody wrote since the last look (the other players' program does too). Only that: a match is kept as its counts per zone."""
         try: n = os.path.getsize(s.file)
@@ -39,6 +40,7 @@ class Memory:
                 continue
             m = s.M[-1]; m.any = True; k = w[0]
             if k in ('K', 'k', 'D', 'd', 'P') and len(v) == 3: m.c[k, zone(v)] += 1
+            elif k == 'R' and len(v) == 8: s.rez.append(v)
             elif k == 'O' and len(v) == 5: m.o.append((int(v[0]), zone(v[2:])))
         s.M = s.M[-MOST - 1:]; M = [m for m in s.M if m.any][-MOST:]; old = M[:-1]
         if s.past is None or s.past[0] != len(s.M) or s.past[1] != len(old): s.past = (len(s.M), len(old), s.sum(old, 1))      # the matches before this one change no more

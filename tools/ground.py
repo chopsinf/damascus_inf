@@ -6,6 +6,7 @@ Cells of 1 m; joined where somebody went, and between neighbours of the same hei
 ground.py MAP [TRACK..]: says what is known."""
 import sys, os, re, glob, json, math, heapq, collections
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); C = 1.0; SAME = 1.1
+GATE = 15.0      # a link longer than this is no jump: a teleporter or a launcher that carries one there (server/data/gates.json, tools/net.py)
 KILL = re.compile(r'kill|(^|[._])s?kv(_|$)|death|laserbrain')
 def zones(name):
     try:
@@ -26,7 +27,7 @@ class Cell:
     def __init__(s, p, n=1, out=None, leap=None): s.p, s.n, s.out, s.leap, s.bad = p, n, set() if out is None else out, {} if leap is None else leap, 0
 class Ground:
     def __init__(s, name):
-        s.name, s.z, s.cells, s.col, s.good, s.walk = name, zones(name), {}, collections.defaultdict(list), set(), set(); s.starts = []; s.next = 0; s.refused = 0; s.failed = collections.Counter()      # (cell, cell) -> how often a bot tried that step in vain
+        s.name, s.z, s.cells, s.col, s.good, s.walk, s.isle = name, zones(name), {}, collections.defaultdict(list), set(), set(), set(); s.starts = []; s.next = 0; s.refused = 0; s.failed = collections.Counter()      # (cell, cell) -> how often a bot tried that step in vain
     def at(s, q, make=False, reach=SAME):
         k = (math.floor(q[0] / C), math.floor(q[1] / C)); b = min(s.col.get(k, ()), key=lambda i: abs(s.cells[i].p[2] - q[2]), default=None)
         if b is not None and abs(s.cells[b].p[2] - q[2]) < reach: return b
@@ -111,11 +112,11 @@ class Ground:
         n = s.cells; fwd = {i: [j for j in (*c.out, *(k for k in c.leap if s.can(i, k)))] for i, c in n.items()}; back = collections.defaultdict(list)
         for i, l in fwd.items():
             for j in l: back[j].append(i)
-        def flood(a, g):
+        def flood(a, g, only=n):
             seen, q = {a}, [a]
             while q:
                 for j in g[q.pop()]:
-                    if j not in seen: seen.add(j); q.append(j)
+                    if j not in seen and j in only: seen.add(j); q.append(j)
             return seen
         left, s.good = set(n), set()
         for a in sorted(n, key=lambda i: -n[i].n)[:40]:                                    # the largest part from which one gets everywhere and back
@@ -124,14 +125,26 @@ class Ground:
             if len(g) > len(s.good): s.good = g
             if len(s.good) * 2 > len(n): break
         s.walk = flood(next(iter(s.good)), back) if s.good else set()                      # and the places one can only leave, such as a start room above a drop: ground too, but never a goal
+        rest = set(n) - s.walk; s.isle = set(); seen = set()                               # islands: parts with ways of their own and none known to the rest. Whoever comes to life there is not to stand still (Crossroads, 29 Dec 2026)
+        for a in sorted(rest, key=lambda i: -n[i].n)[:400]:
+            if a in seen: continue
+            g = flood(a, fwd, rest) & flood(a, back, rest); seen |= g
+            if len(g) > 60: s.isle |= g
         return s
     def can(s, i, j):
         """A jump or drop a bot can copy: any way down, up to 2.2 m up, not too far."""
-        a, b = s.cells[i], s.cells[j]; d = math.dist(a.p[:2], b.p[:2]); up = b.p[2] - a.p[2]; return d < (4.5 if up > .5 else 6.5) and -9 < up < (2.8 if a.leap.get(j, (0,))[0] >= 2.5 else 2.2)      # higher than 2.2 only where somebody was seen to do it
+        a, b = s.cells[i], s.cells[j]; d = math.dist(a.p[:2], b.p[:2]); up = b.p[2] - a.p[2]; return d > GATE or d < (4.5 if up > .5 else 6.5) and -9 < up < (2.8 if a.leap.get(j, (0,))[0] >= 2.5 else 2.2)      # higher than 2.2 only where somebody was seen to do it
+    through = None
+    def gates(s):
+        """[(where one goes in, where one comes out)]"""
+        if s.through is None: s.through = [(c.p, s.cells[j].p) for c in s.cells.values() for j in c.leap if j in s.cells and math.dist(c.p, s.cells[j].p) > GATE]
+        return s.through
     def way(s, a, b, avoid=None, most=6000):
         """Cells from a to b, each step one somebody made. avoid(point) -> metres added."""
-        if a not in s.walk or b not in s.good: return None
-        q, D, F, goal = [(0, a)], {a: 0}, {}, s.cells[b].p; done = set(); most *= 3 if s.lane else 1
+        on = s.walk
+        if a in s.isle and b in s.isle: on = s.isle
+        elif a not in s.walk or b not in s.good: return None
+        q, D, F, goal = [(0, a)], {a: 0}, {}, s.cells[b].p; done = set(); most = max(most * (3 if s.lane else 1), 2 * len(s.walk)); G = [(math.dist(o, goal) + 12, i) for i, o in s.gates()]; left = (lambda p: min(math.dist(p, goal), *(math.dist(p, i) + k for k, i in G))) if G else lambda p: math.dist(p, goal)
         while q and most:
             _, i = heapq.heappop(q); most -= 1
             if i == b:
@@ -141,18 +154,18 @@ class Ground:
             if i in done: continue
             done.add(i); c = s.cells[i]
             for j in (*c.out, *c.leap):
-                if j not in s.walk or j in c.leap and j not in c.out and not s.can(i, j): continue
+                if j not in on or j in c.leap and j not in c.out and not s.can(i, j): continue
                 if s.failed[i, j] > 1: continue
-                e = s.cells[j]; k = D[i] + math.dist(c.p, e.p) * (1 + .5 / e.n ** .5) * s.off(j) + e.bad * 4 + (3 if j not in c.out else 0) + (avoid(e.p) if avoid else 0)
-                if k < D.get(j, 1e9): D[j] = k; F[j] = i; heapq.heappush(q, (k + math.dist(e.p, goal), j))
+                e = s.cells[j]; k = D[i] + (12 if math.dist(c.p, e.p) > GATE else math.dist(c.p, e.p)) * (1 + .5 / e.n ** .5) * s.off(j) + e.bad * 4 + (3 if j not in c.out else 0) + (avoid(e.p) if avoid else 0)
+                if k < D.get(j, 1e9): D[j] = k; F[j] = i; heapq.heappush(q, (k + left(e.p), j))
     def near(s, q, r=3):
         """The good cell next to a point, on its floor."""
-        x, y = math.floor(q[0] / C), math.floor(q[1] / C); c = [j for dx in range(-r, r + 1) for dy in range(-r, r + 1) for j in s.col.get((x + dx, y + dy), ()) if j in s.walk and abs(s.cells[j].p[2] - q[2]) < 1.6]
+        x, y = math.floor(q[0] / C), math.floor(q[1] / C); c = [j for dx in range(-r, r + 1) for dy in range(-r, r + 1) for j in s.col.get((x + dx, y + dy), ()) if (j in s.walk or j in s.isle) and abs(s.cells[j].p[2] - q[2]) < 1.6]
         return min(c, key=lambda j: math.dist(s.cells[j].p, q), default=None)
     def firm(s, q, r=.75):
         """May a foot be put here? A walked cell within r metres, at this height give or take a step."""
         x, y = math.floor(q[0] / C), math.floor(q[1] / C)
-        return any(j in s.walk and math.dist(s.cells[j].p[:2], q[:2]) < r + .35 and abs(s.cells[j].p[2] - q[2]) < 1.0 for dx in (-1, 0, 1) for dy in (-1, 0, 1) for j in s.col.get((x + dx, y + dy), ()))
+        return any((j in s.walk or j in s.isle) and math.dist(s.cells[j].p[:2], q[:2]) < r + .35 and abs(s.cells[j].p[2] - q[2]) < 1.0 for dx in (-1, 0, 1) for dy in (-1, 0, 1) for j in s.col.get((x + dx, y + dy), ()))
 def lives(rows, gap=.6, cut=1.5):
     """One player's rows into lives: a gap or a jump of 12 m ends one; the last moments before the end do not count."""
     l = []; one = []
@@ -179,7 +192,7 @@ def from_record(f):
 def load(name, tracks=()):
     """What is known of a map. Worked out once and kept in two small files (tools/known.py); KNOWN=0: anew from the recordings each time."""
     if tracks or os.environ.get('KNOWN') == '0' or os.environ.get('MERGE') == '0': return fresh(name, tracks)
-    import known; return known.load(name)
+    import known, afoot; return afoot.recall(known.load(name))
 def fresh(name, tracks=()):
     g = Ground(name); recs = sorted(glob.glob(os.path.join(R, 'logs', 'you', name + '-*.rec')))
     for f in recs: [g.learn(l) for l in from_record(f)]

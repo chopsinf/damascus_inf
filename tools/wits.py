@@ -1,24 +1,35 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """What a strong player decides, apart from how he aims and walks. Only sums, nothing of the game: player.py asks. Reasons, from 969 deaths and 1928 fights of bots on 26 and 27 Dec 2026 (tracks joined with the servers' logs): with one more
 of us than of them near, 39 % died in the next 10 s, with one less 63 %; half of all died with no friend within 15 m; avenged in 5 s: 27 % with a friend near, 12 % without. Under half health against somebody nearly whole: 73 % died within 5 s.
-D1_WITS=0 (default): off. 1: all of it, both sides. t0, t1: that side only. Names pick single ones, also for one side, a minus takes one out: pair,odds   t1:cover   1,-spend
+D1_WITS: medic,brave (default): only how to help a friend up; the rest is not proven in the game. skill: each life everybody thinks of as much as his skill does, all but odds. 0: nothing. 1: all of it, both sides. t0, t1: that side only. Names pick single ones, also for one side, a minus takes one out: pair,odds   t1:cover   1,-spend
  pair    go about in threes, a few metres apart, a person first
  odds    count who is near on both sides: out of a fight that is being lost, no chase alone into several, stay when he has one hit left
  cover   hidden from everybody known, on one's own floor, near, and stay in it until whole
  rescue  when to help a friend up: there when the time is up, not into the enemies, in lists where they come back by themselves only next door
  spend   grenade after a weak one, super when we are fewer, neither from too near
-In the make-believe game (arena.py, 27 Dec 2026, rounds of 3 against 3 on nine maps) all of it won 373 of 660 rounds, without odds 269 of 467, odds alone 179 of 348: nothing shown for odds. In 6 against 6 it changed nothing. In the real game: not measured yet.
+ fist    a punch ends it with somebody hurt; at somebody whole one shoots first
+ lull    reload when it is quiet; while one of them is about only when it is nearly empty
+ medic   helping a friend up, all of it: medic.py (in place of rescue and of what was there before)
+ brave   hurt, but a friend near can be helped up where none of them known can see: help rather than sit in cover; for a person from further away. 55 of 100 possible ones helped up instead of 45, rounds 53.3 +-1.5 of 100 (1100 rounds against the same without it)
+ hold    in rounds, when we are fewer and two of them are about, or I am hurt: let them come, near a friend, instead of looking for them
+MEASURED
+Tried and taken out again, each over 230 to 1900 rounds against the same without it: shooting at whom a friend shoots at (42 %, worse), out of cover another way (46), looking where they must be by now (50), breaking off early (50), a jump only at 6 to 15 m (50), waiting for the others before a corner
+(50), hearing where shots come from (46 and 48), leaving a fight in which his gun reaches further (51). fist, lull, the condition of hold, tie and several of those are rules of Project Tiger's bots (docs/research/bot-guardian-research/hill-climbing.md, GPL-2.0-or-later; the rules and numbers, no code).
 Project Tiger's numbers were used for cover, supers' nearest distance and the last one's revive (server/tools/bots/{coverscore,supers,team}.py, GPL-2.0-or-later)."""
-import math, os
-NAMES = ('pair', 'odds', 'cover', 'rescue', 'spend'); NEAR = 18; REVIVE = 7.0; NEAREST = dict(sunbreaker=5, nightstalker=7)
-def on(team, text=None):
+import math, os, random
+NAMES = ('pair', 'odds', 'cover', 'rescue', 'spend', 'fist', 'lull', 'hold', 'medic', 'brave'); GOOD = tuple(x for x in NAMES if x not in ('odds', 'brave')); SURE = {1: .1, 2: .35, 3: .65, 4: .9, 5: 1}; NEAR = 18; REVIVE = 7.0; ROUND = 120; NEAREST = dict(sunbreaker=5, nightstalker=7)
+def known(skill, rng):
+    """What somebody of that skill thinks of in this life: a beginner seldom, a good one nearly always. So the levels differ by more than their hands."""
+    i = min(4, max(1, int(skill))); a, b = SURE[i], SURE[i + 1]; p = a + (b - a) * min(1, max(0, skill - i)); return {x for x in GOOD if rng.random() < p} | {'medic', 'brave'}      # how to help a friend up is known to everybody
+def on(team, text=None, skill=3, rng=None):
     """Which of them this side uses."""
     o = set()
-    for x in (os.environ.get('D1_WITS', '0') if text is None else text).replace(' ', '').split(','):
+    for x in (os.environ.get('D1_WITS', 'medic,brave') if text is None else text).replace(' ', '').split(','):
         side, _, x = x.rpartition(':')
         if x in ('t0', 't1'): side, x = x, '1'
         if side and side != f't{team}': continue
         if x == '1': o |= set(NAMES)
+        elif x == 'skill': o |= known(skill, rng or random)
         elif x[:1] == '-': o.discard(x[1:])
         elif x in NAMES: o.add(x)
     return o
@@ -53,3 +64,9 @@ def super_now(kind, d, ours, theirs):
     """Not from too near; and in a team that has become the smaller one a super is for now, not for the next round."""
     return d >= NEAREST.get(kind, 0), theirs > ours
 def after_him(his, thrown): return his < 1.1 and thrown > 6                           # he is weak and behind something: a grenade
+def fewer(ours, theirs, rounds, near=9, hurt=True):
+    """Is it time to let them come? near: how many of them are known within 30 m of one of us; hurt: am I?"""
+    return rounds and theirs > ours and (near >= 2 or hurt)
+def leave_for(left, way):
+    """When to set off for the middle, seconds before the time is up: the way there and a little, between 15 and 50."""
+    return left < min(50, max(15, way / 4.5 + 8))

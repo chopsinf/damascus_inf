@@ -78,7 +78,7 @@ def board():
     g, (a, b) = game('Control', 2); names(g, a, ['pvp_dominion_zone_captured', 'pvp_zone_captured_a'], b); names(g, a, ['pvp_dominion_zone_captured', 'pvp_zone_captured_b'], b); g.score(); p, t = row(g, 1); assert p[40] == 2 and t[3] == 2 and row(g, 0)[0][40] == 0 and p[20] == g.stats[1]['score']
     g, (a, b) = game('Zone Control', 2); names(g, a, ['pvp_dominion_zone_captured', 'pvp_zone_captured_c'], b); p, t = row(g, 1); assert p[38] == 1 and t[1] == 1 and len(t) == 3
     g, l = game('Skirmish', 4); names(g, l[0], ['resurrection_ally'], l[2]); p, t = row(g, 2); assert p[40] == 1 and row(g, 0)[0][40] == 0, 'the helper has it'
-    g, (a, b) = game('Salvage', 2); g.salvage(); g.dig['at'] = 0; g.salvage(); names(g, a, ['pvp_salvage_zone_captured'], b); names(g, a, ['pvp_salvage_probe_canceled'], a); names(g, a, ['pvp_salvage_zone_captured'], a); g.dig['at'] = 0; g.salvage(); assert row(g, 1)[0][40:42] == (1, 0) and row(g, 0)[0][40:42] == (1, 1) and row(g, 0)[1][3] == 1 and row(g, 1)[1][3] == 0
+    g, (a, b) = game('Salvage', 2); g.salvage(); g.dig['at'] = 0; g.salvage(); names(g, a, ['pvp_salvage_zone_captured'], b); names(g, a, ['pvp_salvage_probe_canceled'], a); g.dig['at'] = 0; g.salvage(); names(g, a, ['pvp_salvage_zone_captured'], a); g.dig['at'] = 0; g.salvage(); assert row(g, 1)[0][40:42] == (1, 0) and row(g, 0)[0][40:42] == (1, 1) and row(g, 0)[1][3] == 1 and row(g, 1)[1][3] == 0
     g, (a, b) = game('Supremacy', 2); g.crest(a, [match.CREST]); g.crest(a, [match.CREST_SAVED]); assert row(g, 0)[0][40:42] == (1, 1)
     g, (a, b) = game('Rift', 2, 'pvp_rooftops'); assert g.spark; g.spark.update(step='there'); names(g, a, [match.HELD]); assert row(g, 0)[0][40:42] == (0, 1); names(g, a, [match.DUNKS[0]]); p, t = row(g, 0); assert p[40:42] == (1, 1) and t[3:5] == (1, 1)
     g, l = game('Elimination', 4); assert len(row(g, 0)[0]) == 47 and len(row(g, 0)[1]) == 12
@@ -105,8 +105,8 @@ def mercy():
 def status():
     """Who has the objective, in Salvage and Rift."""
     def line(g): v = g.values[g.board][0][1]; schema.encode(*g.values[g.board][0]); n = struct.unpack_from('<i', v, 0x4D18)[0]; return [(struct.unpack_from('<I', v, 0x4D1C + 16 * i)[0], bytes(v[0x4D20 + 16 * i:0x4D28 + 16 * i]), struct.unpack_from('<b', v, 0x4D28 + 16 * i)[0]) for i in range(n)]
-    g, (a, b) = game('Salvage', 2); g.salvage(); g.dig['at'] = 0; g.salvage(); g.score(); assert line(g) == []; names(g, a, ['pvp_salvage_zone_captured'], b); assert line(g) == [(match.fnv('domination'), bytes(8), 17)]; names(g, a, ['pvp_salvage_probe_canceled'], a); assert line(g) == []
-    names(g, a, ['pvp_salvage_zone_captured'], a); g.dig['at'] = 0; g.salvage(); assert line(g) == []
+    g, (a, b) = game('Salvage', 2); g.salvage(); g.dig['at'] = 0; g.salvage(); g.score(); assert line(g) == []; names(g, a, ['pvp_salvage_zone_captured'], b); assert line(g) == [], 'no such line in any match of 2016'; names(g, a, ['pvp_salvage_probe_canceled'], a); assert line(g) == []
+    g.dig['at'] = 0; g.salvage(); names(g, a, ['pvp_salvage_zone_captured'], a); g.dig['at'] = 0; g.salvage(); assert line(g) == []
     g, (a, b) = game('Rift', 2, 'pvp_rooftops'); g.spark.update(step='there'); names(g, b, [match.HELD]); g.spark['lost'] = 0; g.carry(); assert line(g) == [], 'the Spark is lost'
     g, (a, b) = game('Rift', 2, 'pvp_rooftops'); g.spark.update(step='there'); names(g, b, [match.HELD]); assert line(g) == [(0xC5C1D655, bytes(b.join[0x28:0x30][::-1]), 17)]; names(g, b, [match.DUNKS[0]]); assert line(g) == []
     g, _ = game('Clash', 2); g.score(); assert line(g) == []
@@ -117,7 +117,7 @@ def neutral():
     names(g, a, ['0x712f1e9c', '0xd7c4ad9b'], a); assert g.points == {0: 25, 1: 75} and g.held_bonus(1) == 0 and not g.owner, (g.points, g.owner); names(g, a, ['0x712f1e9c', '0xd7c4ad9b'], a); assert g.points[0] == 25, 'once'
     names(g, a, ['pvp_dominion_zone_captured', 'pvp_zone_captured_b'], a); assert g.points == {0: 100, 1: 75} and g.stats[0]['score'] == 100 and row(g, 0)[1][3] == 1
     names(g, a, ['pvp_dominion_zone_captured', 'pvp_zone_captured_b'], b); assert g.points[1] == 175, 'never told that it was down: both at the capture, as before'
-    said = []; g, (a, b) = game('Zone Control', 2); g.popup = lambda n, what, p: said.append((n, what, p)); [names(g, a, ['pvp_dominion_zone_captured', 'pvp_zone_captured_' + x], b) for x in 'abc']; assert (1, 'all_zones', 300) in said and g.points[1] == 300; names(g, a, ['0xd7c4ad98'], a); g.holding(); assert g.points[1] == 320 and None not in g.points
+    said = []; g, (a, b) = game('Zone Control', 2); g.popup = lambda n, what, p: said.append((n, what, p)); [names(g, a, ['pvp_dominion_zone_captured', 'pvp_zone_captured_' + x], b) for x in 'abc']; assert g.points[1] == 0; names(g, a, ['0xd7c4ad98'], a); g.holding(); assert (1, 'held 2', 20) in said and g.points[1] == 20 and None not in g.points
 @test
 def own_way():
     """A Warlock's own return, if the console says so itself: one line, at once; and still one if it does not."""

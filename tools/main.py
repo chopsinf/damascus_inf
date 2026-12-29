@@ -213,6 +213,7 @@ def play(who, me, party, join=''):
     out = R / 'logs' / 'run.txt'; shown = False; hang = Hang()
     try:
         with open(out, 'w', encoding='utf-8') as h: q = subprocess.Popen([sys.executable, str(R / 'tools' / 'run.py'), '259200'], cwd=R, env=e, stdin=subprocess.DEVNULL, stdout=h, stderr=subprocess.STDOUT, creationflags=HIDDEN)
+        if (U / 'record-my-walks.txt').exists() and (R / 'tools' / 'record.py').exists(): subprocess.Popen([sys.executable, '-I', str(R / 'tools' / 'record.py'), 'OWN=1', f'COPY={me}'], cwd=R, env=e, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=HIDDEN | 0x4000)      # only for whoever puts this file there: their own walks, for the bots to learn from; stays on this PC
         while q.poll() is None:
             time.sleep(.25)
             if not shown and (h := window()): shown = True; say('RUNNING', h)

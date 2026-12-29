@@ -1,17 +1,21 @@
-**Bots that differ like people do, and more modes on the Crucible page.**
+**Every mode compared with footage of the real game, bots that help each other up, and no more bots standing still.**
 
-**New**
-- New players have bots from the start. You can turn them off above LAUNCH. Whoever has played before keeps their setting.
-- Every bot has a skill of its own. There is no difficulty to set any more.
-- The Crucible page has three more places, where the classic modes used to be: Supremacy, Skirmish and Rift.
+**Bots**
+- They revive much more: a hurt bot now goes to a teammate who is down instead of waiting in cover, as long as no enemy it knows of can see the spot.
+- They know a way from every spawn point on all 31 maps. On 14 maps some places were missing before. Crossroads is back in the map rotation.
+- Salvage: they go for the relic.
+
+**Modes**
+- After a match: 7 seconds, then 45 seconds for the pages with your rewards, as in the original.
+- Supremacy: two points for each crest, one for whoever takes it and one for whoever made the kill. The "Kill Credit" column is filled.
+- Elimination and Trials: each round begins with who is in the lead.
+- Kill streaks of 5, 10 and 15 give points.
+- A kill with a super is called by its name, for example "Nova Bomb +25".
+- Zone Control: points for every zone your team holds. The 300 extra for all three zones were not in the original and are gone.
+- Control: every player at a flag is paid for it, and the team gets the sum.
+- Rift: whoever carries the Spark has 75 seconds and gets points on the way, and its missing announcements are there.
+- Salvage: the points of every player at the relic count for the team, and the next relic appears at another place.
+- Special ammo crates stand on the map from the start, closed, and show their timer when you are near.
 
 **Fixed**
-- **Control, Clash, Salvage and Rumble were closed since the weekly reset on 29 December. They are open again.**
-- Two weapon keys pressed quickly one after the other right after the Ghost: the last one counts.
-- A match result is told again when a game is not connected at that moment, so a win on a Trials card no longer gets lost. It never counts for two characters.
-- A Trials match that began before the weekly reset no longer starts the new card with a loss.
-- Hosting without a server, "Enemy team": the match no longer waits for a friend who stays in orbit.
-
-**Good to know**
-- Crossroads is out of the map rotation for now: bots get stuck in its east.
-- Skirmish with bots needs 0.1.19 on the PC that brings the bots.
+- The Crucible page stays open through the weekly change of modes, and the vendors follow the real date again.

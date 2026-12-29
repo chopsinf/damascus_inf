@@ -13,11 +13,6 @@ AHEAD = float(os.environ.get("D1_AHEAD") or 0)      # tests only: the server's c
 def game(now=None): now = time.time() + AHEAD if now is None else now; return now - shift(now)
 def day(now=None): return int((game(now) - OLD) // DAY)
 def week(now=None): return int((game(now) - TUESDAY - OLD) // WEEK) + 1      # + 1: the cards of the days before this file bear the same number
-OPEN = 2973      # the week of 22 to 29 December 2026: played in every day, with the whole Crucible page open
-def sent(now=None):
-    """The clock as the game is told it: the right day of the week and the right hour, but always in a week in which the Crucible page is known to be open. With the real date the game shut every list on it at the reset of
-    29 December 2026 (seen at once after noon; a day or two hours earlier it was open). The vendors repeat that week's stock until the rule behind it is found."""
-    return game(now) - WEEK * max(0, week(now) - OPEN)
 def after(now=None, daily=False):
     """The next new day, or the next Tuesday, in real time."""
     n, first = (DAY, OLD) if daily else (WEEK, TUESDAY + OLD); g = game(now); t = g - (g - first) % n + n; return next(x for x in (t + 3600, t + 7200) if x - shift(x) == t)

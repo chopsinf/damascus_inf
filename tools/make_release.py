@@ -35,7 +35,7 @@ You do not want that? Make a file app\\user\\logs.txt with the word no in it: no
 Free software, GPL-2.0-or-later, the source is in app\\source. The game belongs to Bungie; nothing of it is in here.
 '''
 STORY = os.environ.get('D1_PACK_STORY') == '1'      # the missions' scripts (2 MB) go along when a mission runs from beginning to end (28 Dec 2026: none does yet); also in make_kit.py
-VERSION = os.environ.get('D1_VERSION') or '0.1.20'      # one higher for every release: people's copies only take a higher one
+VERSION = os.environ.get('D1_VERSION') or '0.1.21'      # one higher for every release: people's copies only take a higher one
 def tools():
     """Names under tools/, and those that are named but not there."""
     got, todo, T = set(), list(START), R / 'tools'; todo += [f'{m.split(".")[0]}.py' for f in cz.MAC if f.endswith('.py') for m in make_python.needs((R / 'mac' / f).read_text(encoding='utf-8'))]      # a star (mac/) needs its own: starkeys.py, together.py

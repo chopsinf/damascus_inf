@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent)); from shapes import SHA
 R = Path(os.environ.get('D1_ROOT') or Path(__file__).resolve().parent.parent).resolve()      # D1_ROOT: the project, when this file is tried out from a copy elsewhere
 
 # ---- names of files. What is in server/data has to be named here: a new file there stops the packing until somebody has decided
-DATA = set('CREDITS.md activities.tsv bundles.tsv endgame.txt faces.json fields.tsv gear.json guns.json incidents.tsv items.tsv jobs-base.json locked-dyes.tsv matchmaking.json modes.json names.json options.json ornaments.tsv places.json pools.json presets.json quality.json rewards.json '
+DATA = set('CREDITS.md activities.tsv bundles.tsv endgame.txt faces.json fields.tsv gates.json gear.json guns.json incidents.tsv items.tsv jobs-base.json locked-dyes.tsv matchmaking.json modes.json names.json options.json ornaments.tsv places.json pools.json presets.json quality.json rewards.json '
            'ground.bin rift.json rolls.json roster.json schemas.tsv scripts.zip slice-sets.tsv steps.tsv tower.tsv trees.tsv worlds.tsv geared unarmed zones paths'.split())
 GAMES = set('catalogue.json flavour.json jobs.json icons.bin icons.json drip.json banners.bin'.split())      # pictures and texts of the game: whoever has the game can make them, nobody gets them from us
 PATHS = ('.nav', '.net', '.leap', '.starts', '.bad', '.txt')                                                # of server/data/paths; .you, .lanes and .falls are a person's own ways

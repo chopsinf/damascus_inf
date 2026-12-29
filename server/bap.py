@@ -15,7 +15,8 @@ NAMES = {0x1e: "greeting", 0x19: "login", 0x79: "register for updates", 0x12e: "
 # Unlock flags, as positions in this build's own flag table (at most 50). The first eight are what maps and modes ask for, 98 being the Crucible's place in the
 # director; 2815 stands for a passage to the Trials of Osiris; 5642 opens the maps only PlayStation had (Sector 618, Icarus: `rule 149` on the live link shows what an activity asks for). The rest is the list the reference project uses for its test accounts; 2539 strikes, 2549 Moon to Reef, 3558 Moon, 3587 Venus.
 # Never 308 and 3391: both are bans, and closed the Tower and the Lighthouse (Project Tiger's docs/UNLOCK-FLAGS.md; served here until 26 Dec 2026). 305 and 3389 close the patrols, for which there is nothing here.
-FLAGS = (98, 5642, 2815, 2480, 2497, 4998, 2311, 419, 440, 834, 2668, 5021, 5998, 6029, 305, 433, 2539, 2549, 2669, 2670, 3389, 3520, 3527, 3531, 3533, 3534, 3535, 3536, 3544, 3558, 3568, 3587, 3594, 3595)
+# 5810 is Control's place on the Crucible page. The game gives and takes it by itself, a week each in turn with Clash (table 0x80a63adc, new every Tuesday), and every list on our page goes by it (shim/src/director.rs DOOR): so it is always given.
+FLAGS = (98, 5642, 2815, 5810, 2480, 2497, 4998, 2311, 419, 440, 834, 2668, 5021, 5998, 6029, 305, 433, 2539, 2549, 2669, 2670, 3389, 3520, 3527, 3531, 3533, 3534, 3535, 3536, 3544, 3558, 3568, 3587, 3594, 3595)
 BASE_503 = "180000000d1000000000000010000000000000000bfffffffffffffffc0000000000000002095806 2f8134f81a3f81b8f8342f8a6cf8d3ff939df976ef978df0220000000100"
 BASE_205 = "1bfffffffffffffffc0000000000000002095806 2f8134f81a3f81b8f8342f8a6cf8d3ff939df976ef978df0220000000100"
 CLOCK = os.environ.get("D1_CLOCK") != "0"      # on for people; tools/env.sh turns it off for copies nobody sits at (the Trials page at weekends gets in the way of their clicks). It needs director.rs of 27 Dec 2026, 07:00: by the clock the playlist above changes, all five are Trials there
@@ -25,7 +26,7 @@ def unlocks(base, at, flags=FLAGS, values=()):
     end = at + 6 + 20 * old; worth = "".join(f"1{i ^ 0x8000:016b}1{v ^ 0x80000000:032b}" for i, v in values)      # behind the flags one bit, then up to 50 values (how far a quest is) in the same way: Project Tiger, d1-bap splice_values
     bits = bits[:at] + f"{len(flags):06b}" + "".join(f"1{i ^ 0x8000:016b}111" for i in flags) + bits[end:end+1] + f"{len(values):06b}" + worth + bits[end+7:]
     if CLOCK:      # as resets.py moves it, so that the game's own new day comes at noon; the clock (layout 0x80801941 field 1, Unix seconds): the vendors pick their stock by it, and the game's own release calendar runs on it. It was 0 until 27 Dec 2026. Field 0 before it is the record's key: change that and the sign-in ends with "record not found"
-        now = at - 71; assert bits[now:now+64] == "0" * 64; bits = bits[:now] + f"{int(resets.sent()):064b}" + bits[now+64:]
+        now = at - 71; assert bits[now:now+64] == "0" * 64; bits = bits[:now] + f"{int(resets.game()):064b}" + bits[now+64:]
     bits = bits.rstrip("0"); bits += "0" * (-len(bits) % 8); return bytes(int(bits[i:i+8], 2) for i in range(0, len(bits), 8)) + b"\0"
 OK_RESULT = bytes.fromhex("1800000000")               # "result: fine", shared by 504, 701 and 702
 ANSWERS = {104: 0x808018F8, 105: 0x80801702, 305: 0x808016EA, 402: 0x80801953, 403: 0x80801834, 404: 0x808018AB, 405: 0x80801719, 406: 0x80801A40, 502: 0x808017F9, 504: 0x80801845, 505: 0x80801886, 506: 0x80801736, 601: 0x808017AB,
@@ -41,6 +42,9 @@ def world(n, more=(), values=()):
         import schema
         return schema.encode(ANSWERS[n], bytearray(schema.SIZE[ANSWERS[n]][0]), set())      # "fine", everything else empty
 
+def date(p):
+    """What clock stands in a 503 or 205 as it goes out, read back from it, for the log: "Tue 2027-01-05 09:05", the game's own time (its day begins at 9:00)."""
+    v = int.from_bytes(p, "big"); n = len(p) * 8; k = 301 - 71 if p[:1] == bytes.fromhex(BASE_503[:2]) else 141 - 71; t = v >> n - k - 64 & (1 << 64) - 1; return time.strftime("%a %Y-%m-%d %H:%M", time.gmtime(t)) if t else "none"
 def frame(mode, p): return struct.pack(">BBI", 1, mode, len(p)) + p
 def reply(kind, seq, body=b"", status=200): return struct.pack(">HIH", kind, seq, status) + body
 def login_reply(seq, seed, key):
@@ -216,7 +220,7 @@ class Talk:
             s.log("   " + ", ".join(f"{x.hex()} is {a:#x}" for x, a in zip(ids, who))); s.send(reply(0x18, seq, struct.pack(">HBB", n, b[2], 255) + b[4:4+w*n] + b"".join(struct.pack(">Q", a) for a in who)), True)
         elif kind == 0xab: pass                                          # telemetry takes no reply
         elif kind == 0x0a:
-            other = False; n = struct.unpack_from(">H", b)[0]; import career, jobs; r = world(n, wanted(s.player), jobs.early(s.player))
+            other = False; n = struct.unpack_from(">H", b)[0]; import career, jobs; r = world(n, wanted(s.player), jobs.early(s.player)); r and n in (503, 205) and s.log(f"   the date the game gets: {date(r)}")
             if n == 206:   # fetch family: family + 1 (4 bits), account (64 bits)
                 v = int.from_bytes(wire[2:11], "big"); f, root = (v >> 68) - 1, v >> 4 & (1 << 64) - 1; other = root != near.MINE; d = near.delivery(f, root) if other else s.player.delivery(f)
                 s.log(f"   wants family {f} of {root:#x}: {'delivered with the reply' if d else 'nothing to give'}"); r = objects.fetch_reply(d)

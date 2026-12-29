@@ -86,7 +86,7 @@ def freeze(g):
     q = [round(x * 100) for c in C for x in c.p]; fine = any(a / 100 != x for a, x in zip(q, (x for c in C for x in c.p)))
     add('d' if fine else 'i', [x for c in C for x in c.p] if fine else q); add('I', [c.n for c in C]); add('B', [len(c.out) for c in C]); add('H' if g.next < 65536 else 'I', [j for c in C for j in c.out])
     L = [(i, j, *v) for i, c in enumerate(C) for j, v in c.leap.items()]; add('I', [x for l in L for x in l[:2]]); add('d', [x for l in L for x in l[2:]])
-    lv = g.level if g.level is not None else (); add('B', [(i in g.good) + 2 * (i in g.walk) + 4 * (i in lv) for i in range(g.next)]); add('I', list(g.lane or ())); add('d', list((g.lane or {}).values()))
+    lv = g.level if g.level is not None else (); add('B', [(i in g.good) + 2 * (i in g.walk) + 4 * (i in lv) + 8 * (i in g.isle) for i in range(g.next)]); add('I', list(g.lane or ())); add('d', list((g.lane or {}).values()))
     return zlib.compress(b''.join(o), 6)
 NONE = {}
 def thaw(g, b, learn=False):
@@ -99,7 +99,7 @@ def thaw(g, b, learn=False):
     for i, j, a, c in zip(l[::2], l[1::2], v[::2], v[1::2]):
         if cells[i].leap is NONE: cells[i].leap = {}
         cells[i].leap[j] = (a, c)
-    g.next = len(cells); g.good = {i for i, f in enumerate(F) if f & 1}; g.walk = {i for i, f in enumerate(F) if f & 2}; g.level = None if learn else {i for i, f in enumerate(F) if f & 4}; g.lane = dict(zip(li, lv)) if li else g.lane; return g
+    g.next = len(cells); g.good = {i for i, f in enumerate(F) if f & 1}; g.walk = {i for i, f in enumerate(F) if f & 2}; g.isle = {i for i, f in enumerate(F) if f & 8}; g.level = None if learn else {i for i, f in enumerate(F) if f & 4}; g.lane = dict(zip(li, lv)) if li else g.lane; return g
 def base(name): c = [crc(os.path.join(R, *p)) for p in (('tools', 'ground.py'), ('server', 'data', 'paths', name + '.net'), ('server', 'data', 'zones', name + '.json'))]; c[1] = c[1] or netpack.check(name); return c      # another way of learning, another net: from the start
 def load(name, folder=None, recs=None, say=None):
     """The same ground as ground.fresh(name)."""

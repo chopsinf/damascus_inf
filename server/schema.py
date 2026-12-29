@@ -79,6 +79,12 @@ def kill(b):
         except (Unknown, KeyError): continue
         if (n + 7) // 8 != len(b) or int.from_bytes(b, "big") & (1 << 8 * len(b) - n) - 1: continue
         who = lambda o: bytes(m[o:o+8]) if any(m[o:o+8]) else None; at = rows_ - 8; return who(0x74), who(0xA4), [(m[rows_ + 56 * i], bytes(m[rows_ + 56 * i + 8:rows_ + 56 * i + 16])) for i in range(min(9, m[at]))]
+def fell(b):
+    """Where it happened, out of the same body: (x, y, z) of the map, or None."""
+    for t in (0x80803021, 0x80803023):
+        try: m, _, n = decode(t, b)
+        except (Unknown, KeyError): continue
+        if (n + 7) // 8 == len(b) and any(m[0x20:0x2C]): return struct.unpack_from("<3f", m, 0x20)
 SENSES = {1: 0x80800357, 2: 0x808005D9, 3: 0x80800830, 4: 0x80800387, 8: 0x80802068, 12: 0x80802C30, 14: 0x80802884, 19: 0x80800F32, 22: 0x80803167, 24: 0x8080048A, 25: 0x808010CB, 26: 0x808029A9, 27: 0x8080077E, 28: 0x808005C3, 37: 0x8080228D, 39: 0x80802B18, 63: 0x8080315E}   # kind of record -> what a console reports of it
 def senses(b, seen):
     """Message 6: what a console reports of the map's records. seen: {(group, kind, number): image}, updated. -> [(key, image)]; stops at the first kind it cannot read."""

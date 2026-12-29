@@ -22,7 +22,6 @@
 "points": {
 "zone_captured": 0,
 "zone_held": 10,
-"all_zones": 300,
 "revive": 50
 }
 },
@@ -120,7 +119,8 @@
 "time": 600,
 "rounds": null,
 "points": {
-"crest_collected": 1
+"crest_collected": 1,
+"kill_credit": 1
 }
 },
 "supremacy_rumble": {
@@ -130,7 +130,8 @@
 "time": 600,
 "rounds": null,
 "points": {
-"crest_collected": 1
+"crest_collected": 1,
+"kill_credit": 1
 }
 },
 "elimination": {
