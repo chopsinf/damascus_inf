@@ -129,7 +129,7 @@ pub unsafe fn install() {
         assert!(!s.step(None, || Some(true), 6100)); assert!(s.step(None, || Some(true), 6250)); assert!(!s.step(None, || Some(false), 6600)); assert!(!s.step(None, || panic!("nothing is wanted: the body must not be looked at"), 7100)); assert!(!s.step(Some(true), || None, 8000)); }
     /// A page as the game leaves it: there, then given back. The room behind it is kept empty, otherwise another test's memory may lie there (seen on GitHub's machine, 29 Dec 2026).
     unsafe fn page() -> usize { let p = VirtualAlloc(std::ptr::null_mut(), 0x50000, 0x2000, 4); assert!(!p.is_null()); VirtualAlloc(p, 0x4000, 0x1000, 4) as usize }
-    unsafe fn gone(p: usize) { extern "system" { fn VirtualFree(p: P, n: usize, t: u32) -> i32; } assert!(VirtualFree(p as P, 0, 0x8000) != 0); }
+    unsafe fn gone(p: usize) { extern "system" { fn VirtualFree(p: P, n: usize, t: u32) -> i32; } assert!(VirtualFree(p as P, 0x4000, 0x4000) != 0); }      // emptied, but the place stays taken: given back, another test's memory could lie there at once (GitHub, 29 Dec 2026)
     #[test] fn reading_where_nothing_is() { unsafe { for a in [0, 8, 0xffff, usize::MAX, usize::MAX - 3, 0x7fff_ffff_0000, 0x8000_0000_0000] { assert_eq!((get::<u32>(a), get::<[u8; 0xc0]>(a)), (None, None)); }
         let p = page(); *((p + 16) as *mut u32) = 7; assert_eq!((get::<u32>(p + 16), get::<u32>(p + 0x3ffc), get::<usize>(p + 0x3ffc)), (Some(7), Some(0), None)); gone(p); assert_eq!(get::<u32>(p + 16), None); } }
     #[test] fn rows_of_a_table() { unsafe { let p = page(); let at = p + 0x2000; let put = |n: usize, v: usize| *((at + n * 0x20 + 8) as *mut usize) = v; put(0, 0x1000); put(1, at + 0x20); put(2, usize::MAX); put(3, 0);
