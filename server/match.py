@@ -165,7 +165,7 @@ NEUTRAL = "0xd7c4ad98", "0xd7c4ad9b", "0xd7c4ad9a"      # "Zone A Neutralized", 
 def popups():
     """What stands beside points in the feed: {name: event number}, by the hashes of the names."""
     want = {0xB00DB2B1: "kill", 0x439E3886: "0xd05b479a", 0x93DD19B6: "0x1389b1ca", 0x7099985C: "0x2454d47c", 0x4B127A91: "0x7225dcf5", 0xF546EA71: "0xe73c1b15", 0xDD604508: "assist", 0x79903BEE: "revive", 0x71AE2BE4: "zone 0", 0x98C5EE1D: "zone 1", 0x9FA9B482: "zone 2",
-            0xE2476691: "neutral 0", 0x4B27ABA6: "neutral 1", 0x6DAD155F: "neutral 2", 0x0DA909B3: "zone_captured", 0x60BB99FC: "probe_canceled", 0x1CC59D87: "relic_salvaged", 0xE8C43109: "probe_defense", 0xE6283FD7: "probe_assault", 0x09E5C43F: "spark_collected", 0x4160F406: "carry_bonus", 0xBF46C284: "first_place", 0xE7B65A0E: "bonus 1", 0xE7B65A0D: "bonus 2", 0xE7B65A0C: "bonus 3", 0x133C4D15: "spark_scored", 0x00D24CC7: "spark_runner", 0x0D2D314C: "distance_gained", 0x8C3C38E8: "runner_stopped", 0x33529B89: "crest_collected", 0x0FD2DD5A: "kill_credit", 0xB8F29C23: "streak 5", 0xB8F29C20: "streak 10", 0xB8F29C21: "streak 15", 0x1323CD33: "0x1de23d6a", 0x81F22484: "0x9a695cc1", 0xA8FB02FF: "0x3f134b50", 0xB311C32F: "0x805960da", 0x74AC2B31: "0x5b090dce", 0xABDFC832: "0x9afdf531", 0x9FB26F7E: "0x49bb9cd7", 0x4CCE94AE: "0xbbf2f2c5", 0x7BB73887: "0xfb76245a", 0x00EB9A43: "held 1", 0x00EB9A40: "held 2", 0x00EB9A41: "held 3"}; o = {}
+            0xE2476691: "neutral 0", 0x4B27ABA6: "neutral 1", 0x6DAD155F: "neutral 2", 0x0DA909B3: "zone_captured", 0x60BB99FC: "probe_canceled", 0x1CC59D87: "relic_salvaged", 0xE8C43109: "probe_defense", 0xE6283FD7: "probe_assault", 0x09E5C43F: "spark_collected", 0x4160F406: "carry_bonus", 0xC7A39D7E: "self_resurrect", 0xBF46C284: "first_place", 0xE7B65A0E: "bonus 1", 0xE7B65A0D: "bonus 2", 0xE7B65A0C: "bonus 3", 0x133C4D15: "spark_scored", 0x00D24CC7: "spark_runner", 0x0D2D314C: "distance_gained", 0x8C3C38E8: "runner_stopped", 0x33529B89: "crest_collected", 0x0FD2DD5A: "kill_credit", 0xB8F29C23: "streak 5", 0xB8F29C20: "streak 10", 0xB8F29C21: "streak 15", 0x1323CD33: "0x1de23d6a", 0x81F22484: "0x9a695cc1", 0xA8FB02FF: "0x3f134b50", 0xB311C32F: "0x805960da", 0x74AC2B31: "0x5b090dce", 0xABDFC832: "0x9afdf531", 0x9FB26F7E: "0x49bb9cd7", 0x4CCE94AE: "0xbbf2f2c5", 0x7BB73887: "0xfb76245a", 0x00EB9A43: "held 1", 0x00EB9A40: "held 2", 0x00EB9A41: "held 3"}; o = {}
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "incidents.tsv"), encoding="utf-8") as f:
         for l in f:
             r = l.split("\t")
@@ -189,7 +189,7 @@ class Game:
         life = next(r for r in recs if r[1] == LIFETIME); s.group = life[0]; s.life = life[:3]; mine = lambda k: sorted(r[:3] for r in recs if r[0] == s.group and r[1] == k)
         s.players, s.board, s.timer = mine(PLAYER), (mine(BOARD) or [None])[0], (mine(TIMER) or [None])[0]; s.points, s.stats, s.told = {}, {}, {}; s.placed, s.on, s.bench_time = {}, set(), 0; s.world = world; s.special, s.heavy = crates(recs, world); s.due, s.standing, s.coming = {}, set(), set(); s.roster, s.spare = 0, 6000; s.held = {}; s.gone = {}      # gone: account -> what somebody who left had by then
         s.rules = {0xEFE064B1: False, **({fnv("d1_hands"): 1} if world.startswith("pvp_") else {}), **({fnv("d1_spawn"): int(time.time()) & 0xFFFFFF} if not rule.get("rounds") and not rule.get("bare") and rule.get("ammo") != "no special" else {}), **({0x1965982F: SHOWN, 0xF51735EB: False} if rule.get("rounds") else {})}      # the first: "no special ammo after a death" is off, as before February 2017 (Project Tiger, docs/activity/pvp/special-ammo.md)      # the board's time; and: do not keep the bodies of the living when all start again
-        z = named(recs, world); s.zones = [z[x] for x in (f"dominion.zones[{i}]" for i in range(3)) if x in z] if "zone_captured" in rule["points"] and "relic_salvaged" not in rule["points"] else []; s.goal = z.get("dominion.player_objective") if s.zones else None; s.owner = {}; s.dig = {**{x: z.get("salvage." + x) for x in ("capture_zone", "probe")}, "relics": [z.get(f"salvage.relics[{i}]") for i in range(7)], "sides": [z.get(f"pvp_controller.team_filters[{i}]") for i in range(2)]} if "relic_salvaged" in rule["points"] and "salvage.capture_zone" in z else None      # Control: the three flags, and whose each is
+        z = named(recs, world); s.zones = [z[x] for x in (f"dominion.zones[{i}]" for i in range(3)) if x in z] if "zone_captured" in rule["points"] and "relic_salvaged" not in rule["points"] else []; s.goal = z.get("dominion.player_objective") if s.zones else None; s.owner = {}; s.dig = {**{x: z.get("salvage." + x) for x in ("capture_zone", "probe")}, "relics": [z.get(f"salvage.relics[{i}]") for i in range(7)], "sieve": z.get("salvage.probe_interaction_filter")} if "relic_salvaged" in rule["points"] and "salvage.capture_zone" in z else None      # Control: the three flags, and whose each is
         s.tie = [z[x] for n in ("elimination.", "elimination_mangle.") for x in (n + "tiebreaker", n + "tiebreaker_distance") if x in z] if rule.get("rounds") else []; s.over = 0      # overtime: the zone in the middle and its mark; since when
         s.spark = sparks(recs, world) if "spark_scored" in rule["points"] and rule["teams"] == 2 else None
         # Lord Shaxx: one of the map's things too. Without him no line of the announcer is heard, in any mode (26 Dec 2026, measured with D1_WAV). ..._dor, _fwc and _nmo are the factions' announcers.
@@ -222,6 +222,7 @@ class Game:
         for k, m in new:
             if k[1] == OBJECT and s.phase == PLAY and k in s.placed and k not in s.coming and k in s.special + s.heavy and host.seat == s.holder and m[4] == 0 and m[0] == s.placed[k] & 255 and k in s.standing:
                 s.standing.discard(k); s.empty = s.empty | {k}; w = k in s.special; again = s.rule.get("special_again", 45 if s.rule.get("rounds") else SPECIAL[1]) if w else s.rule.get("again", HEAVY[1]); again and s.due.__setitem__(k, time.time() + again); s.log(f"   GAME: {'special' if w else 'heavy'} ammo {k[2]} was taken")
+            elif k[1] == OBJECT and s.phase == PLAY and k in s.rides and k in s.standing and host.seat == s.holder and m[4] == 0 and m[0] == s.placed[k] & 255: s.wrecked(k)
             elif k[1] == OBJECT and m[4] and m[0] == s.placed.get(k, 0) & 255: s.standing.add(k)      # the one that is there now, not the shut one before it
             if k[1] == 19 and s.spark and k == s.spark.get("sensor"): s.nearer(m)
             if k[1] in (OBJECT, 24, 28, 19) and host.shown.get(k) != bytes(m):
@@ -452,7 +453,7 @@ class Game:
             s.phase == PLAY and s.dig and s.salvage()
             s.phase == PLAY and s.spark and s.carry()
             s.phase == PLAY and s.owner and s.rule["points"].get("zone_held") and s.holding()
-            if s.phase == PLAY: s.crates_due(); s.warn(); s.finale()
+            if s.phase == PLAY: s.crates_due(); s.__dict__.get("wrecks") and s.rides_due(); s.warn(); s.finale()
             if s.phase == PLAY and s.began: import career; career.live(s, s.log)
             t = time.time() - s.since; here = [h for h in s.seats.values() if h.playing]
             if s.phase == COUNTDOWN and t >= SIDE_AFTER and "side" not in s.told and s.rule["teams"] and len({h.team for h in s.seats.values()}) == 2: s.told["side"] = 1; s.tell(SIDE, team=0)      # after the mode's name
@@ -490,6 +491,7 @@ class Game:
             if w in names and "kill" not in names:
                 with s.lock: s.did([host.seat], w)
         with s.lock:
+            if OWN_WAY in names and s.phase == PLAY and s.rule["points"].get("player_kill") and not s.rule.get("rounds") and not s.rule.get("bare"): s.pay(host.seat, "self_resurrect", 25 * s.times()); s.score()      # "Self-Resurrect +25" (youtube qZGb1xJbcAM, Rumble, 6:51 on the clock); nothing in Inferno
             if OWN_WAY in names and s.rule.get("rounds") and not s.__dict__.get("step", (0, 0))[0]: s.log(f"   GAME: seat {host.seat} says so itself: {names}"); s.__dict__.setdefault("helped", {})[host.seat] = time.time(); s.comeback(host.seat)      # at once, and the look of rise() finds it done
             if "player_spawned" in names: s.__dict__.setdefault("here", set()).add(host.seat)
             if "player_spawned" in names or "player_resurrected" in names: s.__dict__["recount"] = time.time() + .4      # its own record says "up" only from now on
@@ -540,15 +542,21 @@ class Game:
         d, now = s.dig, time.time(); z = d["capture_zone"]
         if "at" not in d: d["at"], d["step"] = s.began + s.FIRST, "wait"
         if d.get("back") and now >= d["back"]: d["back"] = 0; d["step"] == "probe" and s.probe(d["team"])
+        d.get("step") == "probe" and s.sieve(d["team"])      # somebody came or left
         if now < d["at"]: return
         if d["step"] == "wait":
             n = next(i for i in sorted(range(7), key=lambda i: ((i * 5 + int(s.born * 10)) % 7 + 7 * d.setdefault("done", []).count(i)) if i != d.get("spot") else 99)); d["done"].append(n); d["spot"] = n; d["step"] = "ring"; d["at"] = 1e18
             d["relics"][n] and s.place(d["relics"][n]); s.place(z, spot=n); s.log(f"   GAME: zone {z[2]} place {n} is nobody's"); s.tell(NEW_RELIC)
         elif d["step"] == "probe":
             d["step"] = "wait"; s.log(f"   GAME: the relic is salvaged, zone {z[2]} is gone"); s.tell(SALVAGED, team=d["team"]); x = s.__dict__.setdefault("relics", {}); x[d["team"]] = x.get(d["team"], 0) + 1; s.each([n for n, h in s.seats.items() if h.team == d["team"]], "relic_salvaged"); s.did([n for n, h in s.seats.items() if h.team == d["team"]], "relic"); s.place(d["probe"], False); d["relics"][d["spot"]] and s.place(d["relics"][d["spot"]], False); d["at"] = now + s.NEXT
+    def sieve(s, team):
+        """Who may press at the probe: the players of the other team, by name, in the filter the map has for it (salvage.probe_interaction_filter; it lets nobody through until it is filled. An entry names one player, 0x808005F2: Ad Astra). Its own team sees no prompt."""
+        l = [s.players[n] for n, h in sorted(s.seats.items()) if h.team != team][:8]; v = bytearray(400); put(v, 0, "I", len(l))
+        for i, k in enumerate(l): put(v, 16 + 48 * i, "I", 0x808005F2); put(v, 32 + 48 * i, "b3xIBxh", 0, *k[:3])
+        k = s.dig["sieve"]; k and s.values.get(k, ((0, b""),))[0] != (0x80800750, v) and s.set(k, (0x80800750, v))
     def probe(s, team):
-        """Their probe stands there. Everybody but them may use it; "only the others" (mode 1 with the others' filter) let nobody, and with this one the owners can press too: the filters match nobody here, so dug() puts an own cancel right (26 Dec 2026)."""
-        d = s.dig; own = d["sides"][team] if team in (0, 1) else None; s.place(d["probe"], spot=d["spot"], orders=[command("use", *(own or (EMPTY, 255, -1)), 2)] + ([command("team", team), command("wait", max(1, round(d["at"] - time.time())), s.stamp())] if team in (0, 1) else []))      # whose it is and how long it works: a blue shield for its owners, a red cross for the others, 0:45 beside it (29 Dec 2026; until then everybody saw the cross)
+        """Their probe stands there: a blue shield for its owners, a red cross for the others. The clock beside it is the probe's own, no order changes it (its file holds the number: shim/src/falloff.rs)."""
+        d = s.dig; s.sieve(team); s.place(d["probe"], spot=d["spot"], orders=[command("use", *(d["sieve"] or (EMPTY, 255, -1)), 1 if d["sieve"] else 2)] + ([command("team", team)] if team in (0, 1) else []))
     def dug(s, host, names, raw):
         with s.lock:
             d = s.dig; who = s.named_in(host, raw); team = s.seats[who[0]].team; z = d["capture_zone"]; s.log(f"   GAME: salvage, by {who}: {names}; message {bytes(raw or b'').hex()}")
@@ -654,6 +662,7 @@ class Game:
     SUPERS = "0x9a695cc1", "0x3f134b50", "0x805960da", "0x5b090dce", "0x9afdf531", "0x49bb9cd7", "0xbbf2f2c5"      # Nova Bomb, Golden Gun, Fist of Havoc, Hammer of Sol, Arc Blade, Stormtrance (arc lightning), Shadowshot
     def worth(s, names):
         """[what a kill has beside "Kill", points]. A super is called by its name: "Nova Bomb +25" (Clash of 30 Apr 2016, youtube 1NzEBVcAKD8, 5:34; until 29 Dec 2026 it said "Super"). 0xfb76245a, arc without a super and without the melee's own number, is "Thunderstrike +10" (Iron Banner Clash of February 2016, CGG9zXEQE3U, 7:35). Radiance is no super kill for the game."""
+        if s.rule.get("bare"): return []      # Inferno: a kill is 100 and nothing else, no streak (its line stands in the feed), nothing for the leader, "Assisted .." without points: Inferno Clash of 26 June 2016, youtube JSnmzC7Y3kA, over at 7500 to 7000 with nothing but round hundreds on the way
         return [(next((x for x in s.SUPERS if x in names), w) if w == "0x7225dcf5" else w, p) for w, p in s.WORTH if w in names]
     WORTH = (("0xd05b479a", 10), ("0x1de23d6a", 10), ("0xfb76245a", 10), ("0x1389b1ca", 10), ("0x2454d47c", 10), ("0xe73c1b15", 15), ("0x7225dcf5", 25))
     def times(s): return 10 if s.rule["points"].get("player_kill", 0) >= 1000 else 1
@@ -663,7 +672,7 @@ class Game:
     STREAK = {5: 25, 10: 50, 15: 100}      # "5 Kill Streak +25": the game's own table 0x80b1a06e (0xa4b4092c, 0x90f182e3, 0x299290be, the same in all modes, ten times that in Mayhem); seen in Clash of April 2016, youtube 1NzEBVcAKD8, 1:34. Missing until 29 Dec 2026
     def streak(s, n):
         """The fifth, tenth and fifteenth kill without dying."""
-        k = s.__dict__.get("tallies", {}).get(n, {}).get("life", {}).get("kill", 0); p = s.STREAK.get(k, 0) * s.times(); s.popup(n, f"streak {k}", p); return p
+        k = s.__dict__.get("tallies", {}).get(n, {}).get("life", {}).get("kill", 0); p = 0 if s.rule.get("bare") else s.STREAK.get(k, 0) * s.times(); s.popup(n, f"streak {k}", p); return p
     NEAR = 3      # metres from a probe: as far as one can stand to deploy or disable it before September 2016 (Bungie's notes for update 2.4.0: from 3 to 5)
     def earned(s, killer, victim, names, image=None):
         """The score lines of a kill besides streak(), one by one as the game shows them: [(line, points)]: "Kill +100", "1x Zone Control +50", "First Place Kill +50", "Melee +10", "Probe Defense +25" (youtube MPcDC1-33NM, 17 May 2016, 1:21 and 3:42; 6pqRHG1Td4s, 24 Jan 2016). Ten times that in Mayhem. Nothing in modes with rounds."""
@@ -673,7 +682,7 @@ class Game:
         return [("kill", p)] + ([(f"bonus {min(3, sum(o == team for o in s.owner.values()))}", held * x)] if held else []) + ([("first_place", 50 * x)] if s.leads(victim) and s.rule.get("size") != 2 else []) + [(n, q * x) for n, q in s.worth(names)] + ([("spark_runner", 50 * x)] if s.spark and s.spark.get("step") == "held" and s.spark["runner"] == killer else []) + ([(w, 25 * x)] if w else [])
     def leads(s, n):
         """Has this player more points than anybody else in the match? A kill of them is worth 50 more (925e52df in the game's own table; 0 in Doubles)."""
-        l = sorted((v["score"] for v in s.stats.values()), reverse=True); return len(l) > 1 and s.stats[n]["score"] == l[0] > l[1]
+        l = sorted((v["score"] for v in s.stats.values()), reverse=True); return not s.rule.get("bare") and len(l) > 1 and s.stats[n]["score"] == l[0] > l[1]
     def at_probe(s, team, image):
         """Did the victim fall beside a working probe? "Probe Defense" beside one's own, "Probe Assault" beside theirs."""
         at = s.fell_at(image); d = s.dig
@@ -685,7 +694,7 @@ class Game:
         if image is None or len(image) < 0xD8: return None
         return schema.fell(bytes(image[0xD8:0xD8 + struct.unpack_from("<I", image, 0xD4)[0]]))
     def award(s, n, what):
-        s.pay(n, what, 0 if s.rule.get("rounds") else s.rule["points"].get(what, 0))
+        s.pay(n, what, 0 if s.rule.get("rounds") or what == "assist" and s.rule.get("bare") else s.rule["points"].get(what, 0))
     def pay(s, n, what, p):
         if p: s.stats[n]["score"] += p; s.points[s.seats[n].team] = s.points.get(s.seats[n].team, 0) + p; s.popup(n, what, p)
     def held_bonus(s, team): return (0, 50, 100, 200)[min(3, sum(o == team for o in s.owner.values()))]      # Control: a kill counts more with every zone held (Prima's guide and the Destiny wiki: 100, 150, 200, 300)
@@ -909,6 +918,26 @@ class Game:
         if team is not None: kind, more = kind if kind != 0x80800C87 else 0x80800DD4, [(0x18, "b", TEAM0 + team)]
         for h in [h for n, h in list(s.seats.items()) if to is None or n in to]: h.say(18, 0x8080097D, event(number, near.HOST_ID, s.told["events"], kind, more))
     COMING = 15                                         # seconds before a crate opens in which everybody sees where, with a clock; counted in videos of 2016
+    rides = {}      # Combined Arms: record of a vehicle that is there -> (kind, which)
+    RIDES = {"interceptors": (60, 1668, 2063), "pikes": (30, 697, 645), "turrets": (0, 0, 0)}; CALLED = 10      # seconds until the next one (interceptor_respawn_time 372df1d9, pike_respawn_time 5677846b in the game's own table; nothing is known for turrets: they do not come back), "Inbound!", "Online!" or "Deployed!", and how long before it that is said (youtube MUsLRMoDqcs, Oct 2016, 10:15 and 10:05, 8:23 and 8:13 on the clock)
+    def garage(s):
+        """Combined Arms: what one drives stands there from the start (the same video, 11:58 on the clock): at each side one Interceptor and two Pikes, and the map's turrets."""
+        s.rides, s.wrecks = {}, []
+        if "Combined Arms" not in str(s.rule.get("name")): return
+        s.garages = named(s.recs, s.world)
+        for x, k in s.garages.items():
+            w, _, i = x.partition("["); kind = w.removesuffix("_init")
+            if kind in s.RIDES and not w.endswith("_respawn"): i = int(i[:-1]); s.rides[k] = (kind, i); s.place(k, spot=i)
+        s.log(f"   GAME: {len(s.rides)} vehicles and turrets")
+    def wrecked(s, k):
+        kind, i = s.rides.pop(k); s.standing.discard(k); t = s.RIDES[kind][0]; s.log(f"   GAME: {kind} {i} is gone"); t and s.wrecks.append([time.time() + t, kind, i, False])
+    def rides_due(s):
+        now = time.time(); say = set()
+        for w in list(s.wrecks):
+            t, kind, i, told = w; _, inbound, there = s.RIDES[kind]
+            if now >= t: s.wrecks.remove(w); k = s.garages.get(f"{kind}_respawn[{i}]"); k and (s.rides.__setitem__(k, (kind, i)), s.place(k, spot=i), say.add(there))
+            elif now >= t - s.CALLED and not told: w[3] = True; say.add(inbound)
+        for e in sorted(say): s.tell(e)
     def crates_due(s):
         """The crates whose time has come. First they stand there shut, with their clock running, then they open: put down anew, for one that had a clock stays an outline of light and then nothing at all."""
         now = time.time(); heavy = set(); called = s.__dict__.setdefault("called", set()); end = s.began + s.rule["time"] - 1 if s.began and s.rule["time"] and not s.rule.get("rounds") else 1e18      # nobody is called to a crate that opens when all is over (a match of five minutes)
@@ -949,7 +978,7 @@ class Game:
         if t and t > 65 and time.time() - s.began >= t - 60 or goal and max(s.points.values(), default=0) >= .8 * goal: s.music(s.FINALE)
     def stock(s):
         """When each ammo crate comes. In rounds: 30 seconds in, 45 after a pickup. Heavy in one round of a match alone, the first after a team has won three (Destinypedia, players' guides of 2015), 17 s into it (the game's own table 0x80B1A06E; clock 1:43 in Elimination of 11 May 2016)."""
-        a = s.rule["ammo"]; t = time.time(); rounds = s.rule.get("rounds")
+        a = s.rule["ammo"]; t = time.time(); rounds = s.rule.get("rounds"); s.garage()
         if a in ("all", "no heavy"): s.due.update((k, t + s.rule.get("special", 30 if rounds else SPECIAL[0])) for k in s.special)
         big = not rounds or max(s.points.values(), default=0) >= 3 and not s.__dict__.get("heavy_round")
         big = big and s.rule.get("heavy_times", 1) > 0      # Inferno has none

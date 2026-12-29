@@ -87,6 +87,15 @@ with tempfile.TemporaryDirectory() as t:
         assert fin(b, r + 60, here) is None and fin(b, r + 100, here)[0] == at and fin(b, r + 100, (30, 35, 3)) is None and fin(b, r + 114, (30, 35, 3)), 'whoever has further to go goes sooner'
         add('MATCH: x world pvp_tomb', '   GAME: Clash, teams: 2, to 10000 points', '   GAME: phase 3 (PLAY)'); assert not s.rounds and s.overtime(time.time()) is None and fin(b, r + 119, here) is None
     finally: squad.logs, player.R = keep
+for world in ('pvp_moonbase', 'pvp_marsbattle', 'pvp_cosmobattle'):      # Combined Arms: what one drives is there from the start and comes back
+    g, said, log = play('Combined Arms', world); n = match.named(g.recs, world); a, p = n['interceptors_init[1]'], n['pikes_init[3]']
+    assert len(g.rides) == (9 if world == 'pvp_moonbase' else 8) and there(g, a) and struct.unpack_from('<I', g.values[p][0][1], 4)[0] == 3 and not g.placed.get(n['pikes_respawn[3]']); packed(g)
+    g.wrecked(a); g.wrecked(p); g.rides_due(); assert not said and len(g.wrecks) == 2
+    for w in g.wrecks: w[0] -= 25
+    g.rides_due(); g.rides_due(); assert [x[0] for x in said] == [697]
+    for w in g.wrecks: w[0] -= 30
+    g.rides_due(); assert [x[0] for x in said] == [697, 645, 1668] and there(g, n['pikes_respawn[3]']) and n['pikes_respawn[3]'] in g.rides; g.wrecks[0][0] = 0; g.rides_due(); assert said[-1][0] == 2063 and not g.wrecks
+g, said, log = play('Control', 'pvp_moonbase'); assert not g.rides
 print('bots test: pass')
 import collections, types
 cell = lambda p: types.SimpleNamespace(p=p); b = types.SimpleNamespace(crates=types.SimpleNamespace(spark=lambda n: ((0, 0, 0), 'take')), n=1, no={}, count=collections.Counter(), g=types.SimpleNamespace(cells={5: cell((1, 0, 0)), 6: cell((9, 0, 0))}, good={5, 6}, near=lambda p, r: 5))

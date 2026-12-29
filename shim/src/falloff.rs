@@ -9,6 +9,8 @@ use super::*; use std::sync::atomic::{AtomicU64, AtomicUsize};
 const RULE: u32 = april::fnv(b"d1_hands");
 /// The table of all hand cannons' stats, and the three kinds of bullets they fire. Sidearms stand in the same table, in rows of their own, and fire others.
 const TABLE: u32 = 0x80aa_2d40; const BULLETS: [(u32, usize); 3] = [(0x80a6_a41f, 0x5ef8), (0x80a6_a425, 0x7938), (0x80a7_e3a7, 0x5ef8)];
+/// The Salvage probe on every map: the clock beside its mark runs down from this number, whatever the server says. 45 seconds until update 2.4.0 (September 2016), 30 since.
+const PROBE: (u32, usize) = (0x80ad_20f0, 0x814);
 type Row = (usize, Vec<f32>, Vec<f32>);      // where in the file; today; April 2016
 /// By the range stat, 0 to 100 in steps of ten: where the damage begins to fall and where it ends falling; the same for the help in aiming, from the hip and through the sights.
 fn table() -> Vec<Row> { let aim = [17.0, 17.5, 18.0, 18.5, 19.0, 19.5, 20.0, 21.0, 22.0, 23.0, 24.0f32];
@@ -23,12 +25,12 @@ unsafe fn r<T: Copy>(p: usize) -> Option<T> { if p > 0x10000 && scan::readable(p
 pub unsafe fn file(b: usize, tag: u32) -> Option<usize> { let p = r::<usize>(r::<usize>(b + 0x186_d528)?)? + 64 * (tag >> 13 & 0xffff) as usize; let e = r::<usize>(p + 0x10).filter(|x| *x != 0)? + (tag & 0x1fff) as usize * r::<u32>(p + 0x30)? as usize; Some(e.wrapping_sub(r::<usize>(e + 8)? & r::<i32>(p + 0x34)? as isize as usize)) }
 unsafe fn read(a: usize, n: usize) -> Option<Vec<f32>> { if a > 0x10000 && scan::readable(a, 4 * n) { Some((0..n).map(|i| ((a + 4 * i) as *const f32).read_unaligned()).collect()) } else { None } }
 /// 0: as the server says; 1: always today's numbers; 2: always April's (`falloff` on the live link, D1_FALLOFF; only for tests).
-static FORCE: AtomicU32 = AtomicU32::new(u32::MAX); static SAID: [AtomicU32; 4] = [const { AtomicU32::new(0) }; 4]; static AT: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4]; static NEXT: AtomicU64 = AtomicU64::new(0);
+static FORCE: AtomicU32 = AtomicU32::new(u32::MAX); static SAID: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5]; static AT: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5]; static NEXT: AtomicU64 = AtomicU64::new(0);
 unsafe fn wanted(b: usize) -> bool { let f = FORCE.load(Relaxed); match if f == u32::MAX { let f = env("D1_FALLOFF").and_then(|x| x.parse().ok()).unwrap_or(0); FORCE.store(f, Relaxed); f } else { f } { 1 => false, 2 => true, _ => gamelog::latest().starts_with("activity:in_world") && april::rule(b, RULE) == Some(1) } }
 /// Once in a while, from the world's own steps: every file has the numbers that belong here. Also in orbit and everywhere else, so that they go back after a match however it ended, and a file that was loaded again in the meantime is seen.
 pub unsafe fn step() {
     let t = GetTickCount64(); if t < NEXT.load(Relaxed) { return } NEXT.store(t + 250, Relaxed); let b = GetModuleHandleW(std::ptr::null()) as usize; let april = wanted(b);
-    static FILES: std::sync::OnceLock<Vec<(u32, Vec<Row>)>> = std::sync::OnceLock::new(); let files = FILES.get_or_init(|| std::iter::once((TABLE, table())).chain(BULLETS.iter().map(|&(t, at)| (t, vec![bullet(t, at)]))).collect());
+    static FILES: std::sync::OnceLock<Vec<(u32, Vec<Row>)>> = std::sync::OnceLock::new(); let files = FILES.get_or_init(|| std::iter::once((TABLE, table())).chain(BULLETS.iter().map(|&(t, at)| (t, vec![bullet(t, at)]))).chain([(PROBE.0, vec![(PROBE.1, vec![30.0], vec![45.0])])]).collect());
     for (i, (tag, rows)) in files.iter().enumerate() {
         let said = |n: u32, w: &str| if SAID[i].swap(n, Relaxed) != n { l!("FALLOFF {tag:08x}: {w}"); };
         let Some(a) = file(b, *tag) else { continue }; let Some(have) = rows.iter().map(|x| read(a + x.0, x.1.len())).collect::<Option<Vec<_>>>() else { said(3, "not in memory"); continue };
@@ -38,7 +40,7 @@ pub unsafe fn step() {
                 AT[i].store(a, Relaxed); if ok { said(if april { 2 } else { 1 }, if april { "as in April 2016" } else { "as in this build" }) } else { said(5, "cannot be written") } } }
     } }
 /// `falloff [0|1|2]`: what stands where (0 nothing seen, 1 today's, 2 April's, 3 not loaded, 4 unknown numbers, 5 not writable).
-pub unsafe fn told(set: Option<u32>) -> String { if let Some(f) = set { FORCE.store(f, Relaxed); NEXT.store(0, Relaxed); } let b = GetModuleHandleW(std::ptr::null()) as usize; format!("rule {:?} want {} {}", april::rule(b, RULE), wanted(b), (0..4).map(|i| format!("{}@{:x}", SAID[i].load(Relaxed), AT[i].load(Relaxed))).collect::<Vec<_>>().join(" ")) }
+pub unsafe fn told(set: Option<u32>) -> String { if let Some(f) = set { FORCE.store(f, Relaxed); NEXT.store(0, Relaxed); } let b = GetModuleHandleW(std::ptr::null()) as usize; format!("rule {:?} want {} {}", april::rule(b, RULE), wanted(b), (0..5).map(|i| format!("{}@{:x}", SAID[i].load(Relaxed), AT[i].load(Relaxed))).collect::<Vec<_>>().join(" ")) }
 #[cfg(test)] mod tests { use super::*;
     fn at(least: f32, line: f32, knee: f32, start: f32, end: f32, d: f32) -> f32 { let t = ((d - start) / (end - start)).clamp(0.0, 1.0); least + (1.0 - least) * if t < knee { 1.0 + line * t } else { 0.0 } }
     #[test] fn only_known_numbers_are_changed() { let (a, b, c) = (vec![1.0f32, 0.0], vec![2.0f32, 0.0], vec![1.0f32, 3.0]); assert_eq!([stands(&[a.clone()], &[&a], &[&b]), stands(&[b.clone()], &[&a], &[&b]), stands(&[c], &[&a], &[&b]), stands(&[], &[&a], &[&b])], [Some(true), Some(false), None, None]); }
