@@ -31,6 +31,7 @@ def listed():
 def people(m, count, at):
     """A list of identities (machine, player, account, character, session player; 8 bytes each)."""
     return [bytes(m[at+40*i:at+40*i+40]) for i in range(max(0, min(struct.unpack_from("<i", m, count)[0], 20)))]
+MIX = {"Inferno 6v6": (411, 412), "Inferno 3v3": (418, 419, 423), "Freelance 6v6": (400, 401, 408), "Freelance 3v3": (407, 410, 416)}      # lists that are no mode of their own: one of these for each match, by their texts in the game ("A mix of Inferno Control and Inferno Clash."). Until 29 Dec 2026 such a list was played as Skirmish by its bare name, Inferno with heavy ammo and all
 class Match:
     """What the game asked for: activity (the mode) and, in a private match, the map, which is an activity of its own."""
     def __init__(s, body, log):
@@ -38,6 +39,8 @@ class Match:
         n = struct.unpack_from(">H", body, 0x203)[0]; m, _, _ = schema.decode(REQUEST, body[0x205:0x205+n]); s.mode, _, s.map = struct.unpack_from("<hhh", m, 0xe)
         s.expected = people(m, 0x698, 0x6a0)                                                                               # everybody in the session: a seat is held for each
         s.chosen = bytes(m[0xc:0x98]); n = struct.unpack_from("<i", m, 0x14)[0]; s.options = dict(struct.unpack_from("<hh", m, 0x18 + 4 * i) for i in range(max(0, min(n, 32))))   # mode, map and the options of a private match
+        mix = MIX.get(ACTIVITIES.get(s.mode, {}).get("name"))
+        if mix: log(f"   MATCH: {ACTIVITIES[s.mode]['name']} ({s.mode}) is a mix"); s.mode = int(os.environ.get("D1_MIX") or random.choice(mix)); s.chosen = s.chosen[:2] + struct.pack("<h", s.mode) + s.chosen[4:]      # D1_MIX=412: always that one, for a test
         if s.map <= 0 and ACTIVITIES.get(s.mode, {}).get("world") not in WORLDS:                                         # a playlist: the server picks the map from the mode's pool (D1_MAP=131 always that one)
             s.map = listed() or int(os.environ.get("D1_MAP") or random.choice(pool(ACTIVITIES.get(s.mode, {}).get("name")))); s.chosen = s.chosen[:6] + struct.pack("<h", s.map) + s.chosen[8:]
         a = ACTIVITIES.get(s.map if s.map > 0 else s.mode, {}); s.index = s.map if s.map > 0 else s.mode; w = WORLDS.get(a.get("world"), None); s.world = w

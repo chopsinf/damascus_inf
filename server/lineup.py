@@ -4,7 +4,7 @@ The person: copy 1, or copy 7 while the first PC only stands in with bots (STAND
 import os, time
 import near
 WAYS = ("both", "enemy", "mine", "off"); KEPT = [0.0, ""]; BIG = {0x40cb1b93, 0x8431e527}      # with D1_MORE: Clash and Control six against six, everything else three against three
-ROOMY = BIG | {0x8e631e45, 0x24a4f762, 0xe732d0e4, 0xd7bece61, 0x1bea1631}; SMALL = ("Skirmish", "Elimination", "Salvage", "Doubles", "Trials")      # with a party: the lists with room for six a side (Rift, Supremacy, Zone Control, Mayhem Clash and Combined Arms too, server/data/modes.json); of the private matches all but these
+ROOMY = BIG | {0x8e631e45, 0x24a4f762, 0xe732d0e4, 0xd7bece61, 0x1bea1631, 0xf8a55282, 0xaf90f1eb}; SMALL = ("Skirmish", "Elimination", "Salvage", "Doubles", "Trials")      # with a party: the lists with room for six a side (Rift, Supremacy, Zone Control, Mayhem Clash and Combined Arms too, server/data/modes.json); of the private matches all but these
 STANDS_IN = bool(os.environ.get("STAND_IN")); FIXED = int(os.environ.get("D1_PERSON") or (7 if STANDS_IN else 1)); FRIENDS = 0 if STANDS_IN else int(os.environ.get("D1_FRIENDS", 0) or 0); GUESTS = near.PEOPLE      # twelve people with the host; 12 to 17 are test copies, 20 to 25 the six bots more
 BOTS = [int(x) for x in os.environ["D1_BOTS"].split(",")] if os.environ.get("D1_BOTS") else [1, 2, 3, 4, 5] if STANDS_IN else [2, 3, 4, 5, 6]
 MORE = tuple(range(20, 26)); FULL = bool(os.environ.get("D1_MORE")); BOTS += MORE if FULL or near.PARTY else ()      # six more for the 6v6 lists; tools/bots.py starts them when the person searches one

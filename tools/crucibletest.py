@@ -108,8 +108,38 @@ def status():
     g, (a, b) = game('Salvage', 2); g.salvage(); g.dig['at'] = 0; g.salvage(); g.score(); assert line(g) == []; names(g, a, ['pvp_salvage_zone_captured'], b); assert line(g) == [], 'no such line in any match of 2016'; names(g, a, ['pvp_salvage_probe_canceled'], a); assert line(g) == []
     g.dig['at'] = 0; g.salvage(); names(g, a, ['pvp_salvage_zone_captured'], a); g.dig['at'] = 0; g.salvage(); assert line(g) == []
     g, (a, b) = game('Rift', 2, 'pvp_rooftops'); g.spark.update(step='there'); names(g, b, [match.HELD]); g.spark['lost'] = 0; g.carry(); assert line(g) == [], 'the Spark is lost'
-    g, (a, b) = game('Rift', 2, 'pvp_rooftops'); g.spark.update(step='there'); names(g, b, [match.HELD]); assert line(g) == [(0xC5C1D655, bytes(b.join[0x28:0x30][::-1]), 17)]; names(g, b, [match.DUNKS[0]]); assert line(g) == []
+    g, (a, b) = game('Rift', 2, 'pvp_rooftops'); g.spark.update(step='there'); names(g, b, [match.HELD]); assert g.spark['step'] == 'held' and line(g) == []; names(g, b, [match.DUNKS[0]]); assert line(g) == []
     g, _ = game('Clash', 2); g.score(); assert line(g) == []
+@test
+def through():
+    """The relic is salvaged when the probe says so: its clock stands still while somebody is disabling it."""
+    def set_up(): g, (a, b) = game('Salvage', 2); g.salvage(); g.dig['at'] = 0; g.salvage(); names(g, a, ['pvp_salvage_zone_captured'], a); return g, a
+    g, a = set_up(); g.dig['at'] = time.time() - 1; g.salvage(); assert g.dig['step'] == 'probe', 'its clock was held up'; names(g, a, ['pvp_salvage_probe_complete'], a); g.salvage(); assert g.dig['step'] == 'wait'
+    g, a = set_up(); names(g, a, ['pvp_salvage_probe_complete'], a); g.salvage(); assert g.dig['step'] == 'probe', 'a console with 30 s'; g.dig['at'] = time.time() - 1; g.salvage(); assert g.dig['step'] == 'wait'
+    g, a = set_up(); g.dig['at'] = time.time() - g.HELD_UP - 1; g.salvage(); assert g.dig['step'] == 'wait', 'nobody told'
+    def left(who, n=3):      # somebody leaves when the probe has 5 s to go
+        g, h = game('Salvage', n); g.salvage(); g.dig['at'] = 0; g.salvage(); names(g, h[0], ['pvp_salvage_zone_captured'], h[1]); g.dig['at'] = time.time() + 5; k = g.placed[g.dig['probe']]; g.leave(h[who]); g.salvage(); return g, h, g.placed[g.dig['probe']] - k
+    g, h, again = left(1); assert not again and g.dig['at'] < time.time() + 6, 'whoever took it leaves: the same probe goes on'
+    names(g, h[0], ['pvp_salvage_probe_complete'], h[1]); g.salvage(); assert g.dig['step'] == 'probe' and g.dig['said'], 'told, though the one it speaks of has left'; g.dig['at'] = time.time() - 1; g.salvage(); assert g.dig['step'] == 'wait'
+    g, h, again = left(0); assert g.holder == 1 and again == 1 and 44 < g.dig['at'] - time.time() < 46, 'the console that runs it leaves: a new probe, a new clock'
+    g.dig['at'] = time.time() - g.HELD_UP + 2; g.salvage(); assert g.dig['step'] == 'probe'; g.dig['at'] -= 3; g.salvage(); assert g.dig['step'] == 'wait' and g.relics == {g.dig['team']: 1}, 'and if that one never tells either, it is over all the same, once'
+@test
+def panel():
+    """The panel at the upper left: the record "hud", exactly as the game wants it for Salvage and Rift."""
+    def read(g):
+        tag, v = g.values[g.hud][0]; schema.encode(tag, v); assert tag == 0x808023BA and len(v) == 128 and schema.decode(tag, schema.encode(tag, v))[0] == bytes(v), 'comes out as it went in'
+        n, m = struct.unpack_from('<i', v, 4)[0], struct.unpack_from('<i', v, 0x48)[0]; return [struct.unpack_from('<If', v, 8 + 8 * i) for i in range(n)], [struct.unpack_from('<IIbxh', v, 0x4C + 12 * i) for i in range(m)]
+    none = (match.EMPTY, -1, -1); g, (a, b) = game('Salvage', 2); assert g.hud[1] == 8; zone, probe = g.dig['capture_zone'], g.dig['probe']
+    both = [(0x4A1C42D6, *zone), (0x1EB385B5, *probe)]; show = lambda: (g.panel(), read(g))[1]; assert show() == ([(0xDA0B1813, 0)], both), 'nothing yet'
+    g.salvage(); g.dig['at'] = 0; g.salvage(); assert show()[1] == both, 'a relic to take'
+    names(g, a, ['pvp_salvage_zone_captured'], a); assert show()[1] == both, 'the probe works'; k = g.changed; g.panel(); assert g.changed == k, 'said once'
+    names(g, b, ['pvp_salvage_probe_canceled'], b); assert show()[0] == [(0xDA0B1813, 2)] and show()[1] == both; g.outcome = (2, 0); assert show()[0] == [(0xDA0B1813, 0)], 'after a while nothing'
+    g, (a, b) = game('Rift', 2, 'pvp_rooftops'); show = lambda: (g.panel(), read(g))[1]; g.spark.update(step='there'); assert show()[1] == [(0xFDED3C08, *none), (0x1FA31381, *g.spark['flag'])]
+    names(g, b, [match.HELD]); g.spark['gained'] = 3; n, t = show(); assert n == [(0x34F78D5B, 4), (0x22F8282B, 3), (0xABFAC328, 0)] and t == [(0xFDED3C08, *g.players[g.spark['runner']]), (0x1FA31381, *none)]
+    names(g, b, [match.DUNKS[0]]); assert show()[0][2] == (0xABFAC328, 1); g, _ = game('Control', 2); g.panel(); assert g.hud not in g.values, 'Control needs none'
+    for name in ('Salvage', 'Rift'):      # a whole match by its own clock, with the look round the map before it
+        g, _ = game(name, 2, 'pvp_rooftops'); g.phase = match.PREGAME; g.ended = g.toured = time.time() - 99; g.tick(); assert g.hud in g.values
+        for p in (match.COUNTDOWN, match.PLAY, match.RESULTS, match.POSTGAME): g.go(p); g.tick(); g.tick(); read(g)
 @test
 def neutral():
     """An enemy flag that is down is nobody's until somebody takes it, and is paid once."""

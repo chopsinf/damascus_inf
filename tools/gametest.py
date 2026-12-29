@@ -78,7 +78,7 @@ g, (a, b) = pair('Control'); assert len(g.zones) == 3 and all(there(g, z) for z 
 g.heard(a, ['pvp_dominion_zone_captured', 'pvp_zone_captured_a'], b'x', said(a, b)); assert g.points == {0: 0, 1: 75} and g.owner[g.zones[0]] == 1 and g.held_bonus(1) == 50
 g.heard(a, ['pvp_dominion_zone_captured', 'pvp_zone_captured_a'], b'x', said(a, a)); assert g.points == {0: 100, 1: 75} and g.owner[g.zones[0]] == 0
 g, (a, b) = pair('Inferno Salvage'); z, p = g.dig['capture_zone'], g.dig['probe']; assert not g.zones; g.salvage(); assert z not in g.placed; g.dig['at'] = 0; g.salvage(); assert there(g, z) and g.dig['step'] == 'ring'
-g.heard(a, ['pvp_salvage_zone_captured'], b'x', said(a, b)); assert g.points == {0: 0, 1: 100} and g.dig['step'] == 'probe' and there(g, p) and not there(g, z)
+g.heard(a, ['pvp_salvage_zone_captured'], b'x', said(a, b)); assert g.points == {0: 0, 1: 100} and g.dig['step'] == 'probe' and there(g, p) and there(g, z); g.dig['fade'] = 1; g.salvage(); assert not there(g, z)
 v = g.values[g.dig['sieve']][0]; k = next(g.players[n] for n, h in g.seats.items() if h.team == 0); assert v[0] == 0x80800750 and v[1][0] == 1 and struct.unpack_from('<I', v[1], 16)[0] == 0x808005F2 and struct.unpack_from('<IBxh', v[1], 36) == tuple(k[:3]), 'only the other team may press at a probe'
 g.heard(a, ['pvp_salvage_probe_canceled'], b'x', said(a, b)); assert g.points == {0: 0, 1: 100} and g.dig['step'] == 'probe' and not there(g, p); g.dig['back'] = 1; g.salvage(); assert there(g, p), 'their own probe goes on'
 g.heard(a, ['pvp_salvage_probe_canceled'], b'x', said(a, a)); assert g.points == {0: 150, 1: 100} and not there(g, z) and not there(g, p) and g.dig['step'] == 'wait' and 24 < g.dig['at'] - time.time() < 26, 'disabled: the relic is lost, the next one comes elsewhere'; was = g.dig['spot']; g.dig['at'] = 0; g.salvage(); assert there(g, z) and g.dig['spot'] != was
@@ -128,6 +128,12 @@ g, said = small('Elimination', {}, 4); g.won = 0; g.down = {0, 1, 2, 3}; g.round
 keep = os.environ.pop('D1_MATCH'); R = match.rules; at = lambda n, *k: tuple(R(n).get(x) for x in k)
 assert at('Mayhem Clash', 'score', 'time', 'teams', 'heavy', 'special') == (110000, 420, 2, 90, 30) and R('Mayhem Rumble')['points'] == {'player_kill': 1000, 'assist': 250} and R('Mayhem Rumble')['teams'] == 0
 assert at('Inferno Rumble', 'score', 'time', 'heavy_times') == (1500, 480, 0) and at('Inferno Control', 'score', 'special_again') == (15000, 120) and R('Inferno Control')['points'] == R('Control')['points'] == R('Iron Banner Control')['points']
+def asked(mode):      # what a console asks for, and what it is told
+    m = bytearray(schema.SIZE[host.REQUEST][0]); struct.pack_into('<hhh', m, 0xe, mode, 0, -1); p = schema.encode(host.REQUEST, m); x = host.Match(bytes(0x203) + struct.pack('>H', len(p)) + p, lambda *a: None); w = x.state()
+    assert struct.unpack_from('<h', w, 0x5f6)[0] == struct.unpack_from('<h', w, 0x682)[0] == x.mode and struct.unpack_from('<h', w, 0x5fa)[0] == x.map; return host.ACTIVITIES[x.mode]['name'], x.map
+names = lambda mode: {asked(mode)[0] for _ in range(60)}; INFERNO = {'Inferno Skirmish', 'Inferno Salvage', 'Inferno Elimination'}
+assert names(363) == names(122) == {'Inferno Control', 'Inferno Clash'} and names(362) == INFERNO and names(365) == {'Control', 'Clash', 'Rift'} and names(364) == {'Skirmish', 'Salvage', 'Elimination'} and names(359) == {'Doubles'}, 'lists that are a mix'
+assert all(R(n)['bare'] and R(n)['heavy_times'] == 0 for n in INFERNO | names(363)) and all(m in host.pool('Rift') for n, m in (asked(365) for _ in range(60)) if n == 'Rift')
 assert R('Crimson Doubles')['rounds'] and R('Inferno Elimination')['bare'] and not R('Elimination').get('bare') and R('Zone Control')['points']['zone_captured'] == 0
 assert R('Elimination', {11: 2, 12: 3})['rounds'] == dict(wins_needed=7, time_limit_s=180, respawn=False) and R('Elimination', {12: 1})['rounds']['time_limit_s'] == 120 and R('Elimination')['rounds']['wins_needed'] == 5
 assert (lambda r: (r['time'], r['special'], r['heavy']))(R('Clash', {13: 0})) == (300, 30, 180) and R('Clash', {13: 5})['heavy_times'] == 5 and R('Mayhem Clash', {15: 1})['special_again'] == 30

@@ -182,7 +182,7 @@ def sparks(recs, world):
     return dict(flag=k[0], rifts=k[1:], sensor=next((x for x in [(w["group"], 19, w["names"].get("singularity.flag_distance_sensor"))] if x in have), None)) if k and all(x in have for x in k) else None
 class Game:
     """One match, shared by every console in it. Seats: number -> connection (host.Host)."""
-    tie, over, spark = (), 0, None      # also for a match that was running when this file was loaded again
+    hud, outcome = None, (0, 0); tie, over, spark = (), 0, None      # also for a match that was running when this file was loaded again
     holder, words, empty = None, 1, frozenset()      # the seat whose console runs the map's own things, the number of its grant, and the crates it told are emptied
     def __init__(s, recs, areas, rule, log, world=""):
         s.recs, s.areas, s.rule, s.log, s.seats, s.lock = recs, areas, rule, log, {}, threading.RLock(); s.born = s.since = time.time(); s.phase = PREGAME; s.began = None; s.values, s.changed = {}, 0
@@ -191,7 +191,7 @@ class Game:
         s.rules = {0xEFE064B1: False, **({fnv("d1_hands"): 1} if world.startswith("pvp_") else {}), **({fnv("d1_spawn"): int(time.time()) & 0xFFFFFF} if not rule.get("rounds") and not rule.get("bare") and rule.get("ammo") != "no special" else {}), **({0x1965982F: SHOWN, 0xF51735EB: False} if rule.get("rounds") else {})}      # the first: "no special ammo after a death" is off, as before February 2017 (Project Tiger, docs/activity/pvp/special-ammo.md)      # the board's time; and: do not keep the bodies of the living when all start again
         z = named(recs, world); s.zones = [z[x] for x in (f"dominion.zones[{i}]" for i in range(3)) if x in z] if "zone_captured" in rule["points"] and "relic_salvaged" not in rule["points"] else []; s.goal = z.get("dominion.player_objective") if s.zones else None; s.owner = {}; s.dig = {**{x: z.get("salvage." + x) for x in ("capture_zone", "probe")}, "relics": [z.get(f"salvage.relics[{i}]") for i in range(7)], "sieve": z.get("salvage.probe_interaction_filter")} if "relic_salvaged" in rule["points"] and "salvage.capture_zone" in z else None      # Control: the three flags, and whose each is
         s.tie = [z[x] for n in ("elimination.", "elimination_mangle.") for x in (n + "tiebreaker", n + "tiebreaker_distance") if x in z] if rule.get("rounds") else []; s.over = 0      # overtime: the zone in the middle and its mark; since when
-        s.spark = sparks(recs, world) if "spark_scored" in rule["points"] and rule["teams"] == 2 else None
+        s.spark = sparks(recs, world) if "spark_scored" in rule["points"] and rule["teams"] == 2 else None; s.hud = (mine(8) or [None])[0]
         # Lord Shaxx: one of the map's things too. Without him no line of the announcer is heard, in any mode (26 Dec 2026, measured with D1_WAV). ..._dor, _fwc and _nmo are the factions' announcers.
         s.shaxx = z.get("pvp_controller.pvp_announcer_shaxx"); s.shaxx and s.place(s.shaxx); s.song = z.get("pvp_music.pvp_music_sequence")
         s.set(s.life, lifetime(PREGAME))
@@ -348,15 +348,11 @@ class Game:
             if what == "won" and s.__dict__.get("won") in s.points: i = sorted(s.points).index(s.won); put(v, 0x4A14 + 56 * i + 4, "i", 12); put(v, 0x4A14 + 56 * i + 8 + 4 * k, "f", x)
             if what == "stat": [put(v, 0x10 + 0x4A0 * i + 0xC, "i", 64) or put(v, 0x10 + 0x4A0 * i + 0x10 + 4 * k, "f", x) for i in range(len(seats))]
             if what == "all": put(v, 0x4CB4, "i", 24); put(v, 0x4CB8 + 4 * k, "f", x)
-        for i, (name, team, who) in enumerate(s.__dict__.get("lines_") or s.status()): put(v, 0x4D18, "i", i + 1); at = 0x4D1C + 16 * i; put(v, at, "I", name); v[at+4:at+12] = who; put(v, at + 12, "b", TEAM0 + team if team >= 0 else -1)
+        # the line above the score that says who has the objective, two at most (+0x4D18; layout: Project Tiger, served-images-reader-audit.md): only for tests. The matches of 2016 looked at do not show it: not "Salvage Bonus!" while a probe works (youtube 6pqRHG1Td4s, 1:12 to 1:54), not "Your team has the Light!" while somebody carries the Spark (hu9OfQsD3aQ, 8 July 2016, 2:10 to 5:35; 6NhjfXCwlK4), so both are out since 29 Dec 2026
+        for i, (name, team, who) in enumerate(s.__dict__.get("lines_") or ()): put(v, 0x4D18, "i", i + 1); at = 0x4D1C + 16 * i; put(v, at, "I", name); v[at+4:at+12] = who; put(v, at + 12, "b", TEAM0 + team if team >= 0 else -1)
         put(v, 0x4D3C, "I", EMPTY if not rounds else ROUND_VIEW if s.phase < RESULTS else MATCH_VIEW)      # which of the board's views; modes without rounds have one without a name
         if s.began: put(v, 0x4D40, "i4xQ", int((time.time() - s.began) * TICKS), near.HOST_ID)
         s.set(s.board, (0x808008D0, v)); s.phase == PLAY and s.lead()
-    def status(s):
-        """The line under the score that says who has the objective: [(its name, team, player)], two at most. Only Rift: "Salvage Bonus!" (domination) stands in the game's texts, but in no match of 2016 while a probe works (youtube 6pqRHG1Td4s, 1:12 to 1:54), so it is out since 29 Dec 2026. The game picks them for "you", "yours" and "theirs" (exe: the board's record +0x4D18; layout: Project Tiger, served-images-reader-audit.md)."""
-        if s.phase != PLAY: return []
-        if s.spark and s.spark.get("step") == "held" and s.spark["runner"] in s.seats: h = s.seats[s.spark["runner"]]; return [(0xC5C1D655, h.team, bytes(h.join[0x28:0x30][::-1]))]
-        return []
     MERCY_LEFT = 10; MERCY_AT = {"supremacy": (.5, .16)}      # of the points it takes: one team has so many, the other no more than so many; everywhere else (.6, .2) (the game's own table 0x80b1a06e)
     def nearly(s):
         """Victory imminent, once; and the mercy rule: one team has 60 % of the points it takes, the other not more than 20 % (MERCY_AT), and the clock is set to ten seconds, after which it is over (the game's own table 0x80b1a06e; the ten seconds: Bungie's notes for update 2.0.0, destiny.bungie.org/patchnotes/24, which also silence "imminent" in the last half minute)."""
@@ -452,6 +448,7 @@ class Game:
             s.phase == PLAY and s.hand()
             s.phase == PLAY and s.dig and s.salvage()
             s.phase == PLAY and s.spark and s.carry()
+            s.panel()
             s.phase == PLAY and s.owner and s.rule["points"].get("zone_held") and s.holding()
             if s.phase == PLAY: s.crates_due(); s.__dict__.get("wrecks") and s.rides_due(); s.warn(); s.finale()
             if s.phase == PLAY and s.began: import career; career.live(s, s.log)
@@ -482,7 +479,7 @@ class Game:
         if "cinematic_finished" in names and host.seat in s.__dict__.get("watching", {}): s.__dict__.setdefault("watched", {}).setdefault(host.seat, time.time())
         if s.phase != PLAY or s.__dict__.get("step", (0, 0))[0] > 1: return
         if s.tie and "pvp_dominion_zone_captured" in names: s.clinched(host, raw or image)
-        if s.dig and ("pvp_salvage_zone_captured" in names or "pvp_salvage_probe_canceled" in names): s.dug(host, names, raw or image)
+        if s.dig and ("pvp_salvage_zone_captured" in names or "pvp_salvage_probe_canceled" in names or "pvp_salvage_probe_complete" in names): s.dug(host, names, raw or image)
         if s.spark: s.sparked(host, names, raw or image)
         if (CREST in names or CREST_SAVED in names) and "crest_collected" in s.rule["points"]: s.crest(host, names, raw or image)
         if s.zones and (i := next((i for i, x in enumerate(NEUTRAL) if x in names), None)) is not None and i < len(s.zones): s.neutral(host, i, raw or image)
@@ -518,6 +515,8 @@ class Game:
             if "resurrection_ally" in names or "pvp_score_revive" in names:      # told by the console of the one who was REVIVED; the helper is the other name (Project Tiger, death-and-kill-witness.md). Until 27 Dec 2026 the revived one got it
                 for n in [n for n in order if n != host.seat][:1]: s.stats[n]["revives"] = s.stats[n].get("revives", 0) + 1; s.award(n, "revive"); s.__dict__.setdefault("helped", {})[host.seat] = time.time(); s.log(f"   GAME: seat {n} revived seat {host.seat}")
             if died or kill or "assist_damage" in names or "resurrection_ally" in names or "pvp_score_revive" in names: s.score(); s.log(f"   GAME: {s.points} {s.stats}")
+    FADE = 1.2      # seconds that the ring outlasts its capture (ours): with a moment of neither ring nor probe the panel takes the probe for a new relic and says so for its first five seconds
+    HELD_UP = 30      # seconds more than its time that a probe may take because somebody was disabling it; our own number, only for when no console tells of it
     FIRST, PROBE, NEXT = 15, 45, 25      # Salvage: seconds until the first relic, that a probe works, until the next relic: what they were before September 2016 (Bungie's notes for update 2.4.0, destiny.bungie.org/patchnotes/49)
     def rise(s, n):
         """Somebody who was down stands again. With a helper it is a plain revive, and the helper's event may come a moment later: so look then."""
@@ -537,10 +536,25 @@ class Game:
         """Points of an objective: each of these gets them, and the team as many times (Salvage of 2016: two in the ring +200, three +300; a relic +600, a probe disabled +450: youtube 6pqRHG1Td4s and lLjTctMNnsg)."""
         for n in seats: s.pay(n, name, s.rule["points"].get(name, 0))
         s.score(); s.log(f"   GAME: {s.points} {s.stats}")
+    ENDED = 5      # seconds that the panel shows how a relic or a run ended (from the films; the game has no number for it)
+    def panel(s, how=0):
+        """The panel at the upper left in Salvage and Rift: "Relic available", "Defend the probe! 0:43", "Defend the runner". The game draws it from one record, the only one of kind 8 ("hud"): up to eight numbers with names (+4) and up to four of the map's things with names (+0x48), and only if they are exactly these, in this order (exe+6EFD60; Salvage: exe+6F0C50, Rift: exe+6F00B0). Clock, team and who stands there it takes from the things themselves. Control needs none of it. Until 29 Dec 2026 nothing was sent, so the panel stayed empty.
+        how: it just ended. 1 the relic is salvaged, the Spark is in the Rift; 2 the probe is disabled, the runner is stopped."""
+        if s.hud is None or not (s.dig or s.spark): return
+        now = time.time(); d = s.dig or s.spark; step = d.get("step") if s.phase == PLAY else None
+        if how: s.outcome = (how, now + s.ENDED)
+        how = s.outcome[0] if s.outcome[1] > now and step in ("wait", None) else 0
+        if s.dig: n = [(0xDA0B1813, how)]; t = [(0x4A1C42D6, d["capture_zone"]), (0x1EB385B5, d["probe"])]      # both all the time: the panel sees by itself which of them is there. Named only while they were, "New relic available" stood red over an enemy probe for its first five seconds
+        else: n = [(0x34F78D5B, s.STEPS), (0x22F8282B, d.get("gained", 0) if step == "held" else 0), (0xABFAC328, how)]; t = [(0xFDED3C08, s.players[d["runner"]] if step == "held" and d["runner"] in s.seats else None), (0x1FA31381, d["flag"] if step in ("coming", "there") else None)]
+        v = bytearray(128); v[0] = 1; put(v, 4, "i", len(n)); put(v, 0x48, "i", len(t)); put(v, 0x7C, "I", EMPTY)
+        for i, x in enumerate(n): put(v, 8 + 8 * i, "If", *x)
+        for i, (x, k) in enumerate(t): put(v, 0x4C + 12 * i, "IIbxh", x, *(k[:3] if k else (EMPTY, -1, -1)))
+        if s.values.get(s.hud, ((0, b""),))[0] != (0x808023BA, v): s.set(s.hud, (0x808023BA, v))
     def salvage(s):
         """One relic at a time, at one of the map's seven places: a ring to take, then a probe that works for a while, unless the others switch it off."""
         d, now = s.dig, time.time(); z = d["capture_zone"]
         if "at" not in d: d["at"], d["step"] = s.began + s.FIRST, "wait"
+        if d.get("fade") and now >= d["fade"]: d["fade"] = 0; s.place(z, False)
         if d.get("back") and now >= d["back"]: d["back"] = 0; d["step"] == "probe" and s.probe(d["team"])
         d.get("step") == "probe" and s.sieve(d["team"])      # somebody came or left
         if now < d["at"]: return
@@ -548,7 +562,8 @@ class Game:
             n = next(i for i in sorted(range(7), key=lambda i: ((i * 5 + int(s.born * 10)) % 7 + 7 * d.setdefault("done", []).count(i)) if i != d.get("spot") else 99)); d["done"].append(n); d["spot"] = n; d["step"] = "ring"; d["at"] = 1e18
             d["relics"][n] and s.place(d["relics"][n]); s.place(z, spot=n); s.log(f"   GAME: zone {z[2]} place {n} is nobody's"); s.tell(NEW_RELIC)
         elif d["step"] == "probe":
-            d["step"] = "wait"; s.log(f"   GAME: the relic is salvaged, zone {z[2]} is gone"); s.tell(SALVAGED, team=d["team"]); x = s.__dict__.setdefault("relics", {}); x[d["team"]] = x.get(d["team"], 0) + 1; s.each([n for n, h in s.seats.items() if h.team == d["team"]], "relic_salvaged"); s.did([n for n, h in s.seats.items() if h.team == d["team"]], "relic"); s.place(d["probe"], False); d["relics"][d["spot"]] and s.place(d["relics"][d["spot"]], False); d["at"] = now + s.NEXT
+            if not d.get("said", True) and now < d["at"] + s.HELD_UP: return      # the probe's own clock decides, this one only if nobody tells
+            d["step"] = "wait"; s.panel(1); s.log(f"   GAME: the relic is salvaged, zone {z[2]} is gone"); s.tell(SALVAGED, team=d["team"]); x = s.__dict__.setdefault("relics", {}); x[d["team"]] = x.get(d["team"], 0) + 1; s.each([n for n, h in s.seats.items() if h.team == d["team"]], "relic_salvaged"); s.did([n for n, h in s.seats.items() if h.team == d["team"]], "relic"); s.place(d["probe"], False); d["relics"][d["spot"]] and s.place(d["relics"][d["spot"]], False); d["at"] = now + s.NEXT
     def sieve(s, team):
         """Who may press at the probe: the players of the other team, by name, in the filter the map has for it (salvage.probe_interaction_filter; it lets nobody through until it is filled. An entry names one player, 0x808005F2: Ad Astra). Its own team sees no prompt."""
         l = [s.players[n] for n, h in sorted(s.seats.items()) if h.team != team][:8]; v = bytearray(400); put(v, 0, "I", len(l))
@@ -556,13 +571,15 @@ class Game:
         k = s.dig["sieve"]; k and s.values.get(k, ((0, b""),))[0] != (0x80800750, v) and s.set(k, (0x80800750, v))
     def probe(s, team):
         """Their probe stands there: a blue shield for its owners, a red cross for the others. The clock beside it is the probe's own, no order changes it (its file holds the number: shim/src/falloff.rs)."""
-        d = s.dig; s.sieve(team); s.place(d["probe"], spot=d["spot"], orders=[command("use", *(d["sieve"] or (EMPTY, 255, -1)), 1 if d["sieve"] else 2)] + ([command("team", team)] if team in (0, 1) else []))
+        d = s.dig; s.sieve(team); d["at"], d["said"] = time.time() + s.PROBE, False      # one that is put down anew, because the console that ran it has left, starts at 0:45 again
+        s.place(d["probe"], spot=d["spot"], orders=[command("use", *(d["sieve"] or (EMPTY, 255, -1)), 1 if d["sieve"] else 2)] + ([command("team", team)] if team in (0, 1) else []))
     def dug(s, host, names, raw):
         with s.lock:
             d = s.dig; who = s.named_in(host, raw); team = s.seats[who[0]].team; z = d["capture_zone"]; s.log(f"   GAME: salvage, by {who}: {names}; message {bytes(raw or b'').hex()}")
-            if "pvp_salvage_zone_captured" in names and d.get("step") == "ring": d["team"], d["step"], d["at"] = team, "probe", time.time() + s.PROBE; s.place(z, False); s.probe(team); s.log(f"   GAME: zone {z[2]} place {d['spot']} is team {team}'s"); s.mark(who[:1], "deploys"); s.each([n for n in who if s.seats[n].team == team], "zone_captured"); s.did(who[:1], "probe")
+            if "pvp_salvage_zone_captured" in names and d.get("step") == "ring": d["team"], d["step"], d["fade"] = team, "probe", time.time() + s.FADE; s.probe(team); s.log(f"   GAME: zone {z[2]} place {d['spot']} is team {team}'s"); s.mark(who[:1], "deploys"); s.each([n for n in who if s.seats[n].team == team], "zone_captured"); s.did(who[:1], "probe")
+            elif "pvp_salvage_probe_complete" in names and d.get("step") == "probe" and host.seat == s.holder: d["said"] = True; d["at"] = time.time() if time.time() > d["at"] - 3 else d["at"]      # its clock is through; it stands still while somebody is disabling it (youtube 6pqRHG1Td4s: 0:43 at 6:39 and at 6:37). A console with 30 seconds in the file says it too early
             elif "pvp_salvage_probe_canceled" in names and d.get("step") == "probe" and team == d["team"]: s.place(d["probe"], False); d["back"] = time.time() + .5; s.log("   GAME: their own probe, it goes on")
-            elif "pvp_salvage_probe_canceled" in names and d.get("step") == "probe": d["back"] = 0; d["step"], d["at"] = "wait", time.time() + s.NEXT; s.place(d["probe"], False); d["relics"][d["spot"]] and s.place(d["relics"][d["spot"]], False); s.log(f"   GAME: the probe is disabled, zone {z[2]} is gone"); s.mark(who[:1], "cancels"); s.each([n for n, h in s.seats.items() if h.team == team], "probe_canceled"); s.did(who[:1], "disabled")      # the relic is lost: the next one comes at another place 25 s later (6pqRHG1Td4s, 6:33 to 6:08 on the clock; lLjTctMNnsg twice)
+            elif "pvp_salvage_probe_canceled" in names and d.get("step") == "probe": d["back"] = 0; d["step"], d["at"] = "wait", time.time() + s.NEXT; s.place(d["probe"], False); d["relics"][d["spot"]] and s.place(d["relics"][d["spot"]], False); s.panel(2); s.log(f"   GAME: the probe is disabled, zone {z[2]} is gone"); s.mark(who[:1], "cancels"); s.each([n for n, h in s.seats.items() if h.team == team], "probe_canceled"); s.did(who[:1], "disabled")      # the relic is lost: the next one comes at another place 25 s later (6pqRHG1Td4s, 6:33 to 6:08 on the clock; lLjTctMNnsg twice)
     SPARK, SPARK_AGAIN, HELD_MOST = 25, 30, 75      # Rift: seconds until the first Spark, and until the next one after a goal or a drop (the game's own table 0x80b1a06e, 7a7268d8 and 38586275); so long a runner has: "Runner Progress .. 1:15" (youtube yGfGiGCgVIE, 1:00 and 3:52; 120 of our own until 29 Dec 2026)
     INBOUND, CLOSING = 2224, 2841      # " is inbound!" with the first dot, " is closing in!" with the second (youtube yGfGiGCgVIE, 5:35 and 5:33 on the clock); no console of ours ever said them by itself
     STEPS, STEP, STOPPED = 4, 100, 200      # Rift: "Distance Gained +100" for each of four dots: equal parts of the way that end some 6 m before the Rift, read off the metres beside its mark (youtube 6NhjfXCwlK4, May 2016 or later, 8:27 to 8:40 and 10:00 to 10:13: from 82 m none at 64, one at 58 and 46, two at 38, three from 25, the fourth before the goal), "Runner Stopped +200" on top of the kill (the same video; both numbers stand in the mode's table 0x80b1a06e)
@@ -591,7 +608,7 @@ class Game:
         if d["step"] == "wait" and now >= d["at"] - s.COMING: d["step"] = "coming"; s.place(f, orders=[command("wait", max(1, d["at"] - now), s.stamp())]); s.tell(SPARK_COMES)
         elif d["step"] == "coming" and now >= d["at"]: d["step"] = "there"; s.place(f, orders=[command("use", EMPTY, 255, -1, 2)]); s.tell(SPARK_HERE); s.log("   GAME: the Spark is there")
         elif d["step"] == "held" and (d["runner"] not in s.seats or now >= d["lost"]):
-            s.log("   GAME: the Spark is lost"); s.measure(False); d["runner"] in s.seats and s.tell(SPARK_LOST, d["runner"]); s.place(d["rift"], False); s.place(f, False); d["step"], d["at"] = "wait", now + s.SPARK_AGAIN; s.score()
+            s.log("   GAME: the Spark is lost"); s.measure(False); d["runner"] in s.seats and s.tell(SPARK_LOST, d["runner"]); s.place(d["rift"], False); s.place(f, False); d["step"], d["at"] = "wait", now + s.SPARK_AGAIN; s.panel(2); s.score()
     def sparked(s, host, names, raw):
         """What the consoles tell of the Spark: who took it, that it is gone, that it is in the Rift. "Gone" may come with the goal itself, so it waits a second for that."""
         with s.lock:
@@ -604,7 +621,7 @@ class Game:
                 s.place(d["rift"], orders=[command("team", d["rifts"].index(d["rift"]))]); s.measure(); s.pay(who, "spark_collected", s.COLLECTED); s.mark([who], "runs"); s.did([who], "spark"); s.score(); s.log(f"   GAME: the Spark is seat {who}'s, to rift {d['rifts'].index(d['rift'])}")
             elif d.get("step") != "held": return
             elif any(n in names for n in DUNKS):
-                r, got = d["runner"], d.get("gained", 0); d["step"], d["at"], d["shut"] = "wait", now + s.SPARK_AGAIN, (d["rift"], now + 3); s.place(d["flag"], False); s.measure(False); s.did([r], "rift")
+                r, got = d["runner"], d.get("gained", 0); d["step"], d["at"], d["shut"] = "wait", now + s.SPARK_AGAIN, (d["rift"], now + 3); s.place(d["flag"], False); s.measure(False); s.did([r], "rift"); s.panel(1)
                 if r in s.seats: s.log(f"   GAME: the Spark is in the Rift, by seat {r}"); INCIDENTS[IGNITED] in names or s.tell(IGNITED, r); s.mark([r], "goals"); [s.pay(r, "distance_gained", s.STEP) for _ in range(s.STEPS - got)]; s.award(r, "spark_scored"); s.pay(r, "carry_bonus", s.CARRIED * (s.STEPS + 1)); s.score(); s.log(f"   GAME: {s.points} {s.stats}")
                 else: s.log("   GAME: the Spark is lost")
             elif any(n in names for n in BLOWN): d["lost"] = min(d["lost"], now + 1)
@@ -930,12 +947,12 @@ class Game:
             if kind in s.RIDES and not w.endswith("_respawn"): i = int(i[:-1]); s.rides[k] = (kind, i); s.place(k, spot=i)
         s.log(f"   GAME: {len(s.rides)} vehicles and turrets")
     def wrecked(s, k):
-        kind, i = s.rides.pop(k); s.standing.discard(k); t = s.RIDES[kind][0]; s.log(f"   GAME: {kind} {i} is gone"); t and s.wrecks.append([time.time() + t, kind, i, False])
+        kind, i = s.rides.pop(k); s.standing.discard(k); s.empty = s.empty | {k}; t = s.RIDES[kind][0]; s.log(f"   GAME: {kind} {i} is gone"); t and s.wrecks.append([time.time() + t, kind, i, False])
     def rides_due(s):
         now = time.time(); say = set()
         for w in list(s.wrecks):
             t, kind, i, told = w; _, inbound, there = s.RIDES[kind]
-            if now >= t: s.wrecks.remove(w); k = s.garages.get(f"{kind}_respawn[{i}]"); k and (s.rides.__setitem__(k, (kind, i)), s.place(k, spot=i), say.add(there))
+            if now >= t: s.wrecks.remove(w); k = s.garages.get(f"{kind}_respawn[{i}]"); k and (s.rides.__setitem__(k, (kind, i)), s.__setattr__('empty', s.empty - {k}), s.place(k, spot=i), say.add(there))
             elif now >= t - s.CALLED and not told: w[3] = True; say.add(inbound)
         for e in sorted(say): s.tell(e)
     def crates_due(s):
