@@ -89,11 +89,15 @@ unsafe fn listen(b: usize) {
 }
 /// The look round the map stayed black in some matches, up to ten seconds with nothing but the map's name (the user's "dark screen"). Two films meet when the world appears: the ship's flight ends with "stay black", the map's film begins
 /// with "let there be light". Mostly in this order; when the map's film is a tenth of a second ahead, black wins until its end. So an order to go dark (exe+0x53a7d0, whoever gives it) is not heard while that same darkness has only just begun to lift.
+/// Until 29 Dec 2026 that meant "more than 60 % of it are left". In the first match after a start the pictures take long and the order came 0.4 s after the light, with a quarter left (D1_FADELOG, shoot-190016): black for ten seconds in every film of a first match. So the time counts as well: an order to be dark at once is not heard for `SOON` after the light began, however far it has come.
+static LIT: std::sync::Mutex<Vec<(u32, std::time::Instant)>> = std::sync::Mutex::new(vec![]);
+const SOON: f32 = 1.5;
+fn lit(id: u32) -> Option<f32> { LIT.try_lock().ok().and_then(|v| v.iter().find(|x| x.0 == id).map(|x| x.1.elapsed().as_secs_f32())) }
 static ONWARD: AtomicUsize = AtomicUsize::new(0);
 unsafe extern "system" fn darken(m: usize, id: *const u32, colour: usize, secs: f32, late: f32) {
     let b = GetModuleHandleW(std::ptr::null()) as usize; let l = *((b + 0x19e9a48) as *const usize); let n = (*(l as *const i32)).clamp(0, 16) as usize;
-    if (0..n).any(|i| { let e = l + 0x10 + i * 48; *(e as *const u32) == *id && *((e + 4) as *const u8) == 0 && *((e + 8) as *const f32) > 0.6 }) { let mut s = [0usize; 8]; let k = RtlCaptureStackBackTrace(1, 8, s.as_mut_ptr(), std::ptr::null_mut()) as usize;
-        l!("FADES: a late order to go dark ({secs:.2} s) is not heard, the light has just come; from {}", s[..k].iter().map(|x| format!("{:x}", x.wrapping_sub(b))).collect::<Vec<_>>().join(" ")); return }
+    let since = lit(*id); if secs < 0.05 && since.is_some_and(|x| x < SOON) || (0..n).any(|i| { let e = l + 0x10 + i * 48; *(e as *const u32) == *id && *((e + 4) as *const u8) == 0 && *((e + 8) as *const f32) > 0.6 }) { let mut s = [0usize; 8]; let k = RtlCaptureStackBackTrace(1, 8, s.as_mut_ptr(), std::ptr::null_mut()) as usize;
+        l!("FADES: a late order to go dark ({secs:.2} s) is not heard, the light came {:.2} s ago; from {}", since.unwrap_or(-1.0), s[..k].iter().map(|x| format!("{:x}", x.wrapping_sub(b))).collect::<Vec<_>>().join(" ")); return }
     let real: unsafe extern "system" fn(usize, *const u32, usize, f32, f32) = std::mem::transmute(ONWARD.load(Relaxed)); real(m, id, colour, secs, late)
 }
 /// Into orbit after a match the planet stood there for a quarter of a second, bright, then black again, then the real beginning (the user's "blue artifact", 26 Dec 2026). The match's darkness (2028e118) lifts in half a second under the
@@ -102,6 +106,7 @@ static UPWARD: AtomicUsize = AtomicUsize::new(0);
 unsafe extern "system" fn lighten(m: usize, id: *const u32, colour: usize, secs: f32, late: f32) {
     static MORE: std::sync::OnceLock<f32> = std::sync::OnceLock::new(); let more = *MORE.get_or_init(|| env("D1_ORBIT").and_then(|x| x.parse().ok()).unwrap_or(0.8));
     let s = *((GetModuleHandleW(std::ptr::null()) as usize + 0x19e0d30) as *const usize); let hold = *id == 0x2028e118 && s != 0 && *((s + 0x84) as *const u32) == 0x21; if hold { l!("FADES: into orbit, the light comes {more:.2} s later"); }
+    if let Ok(mut v) = LIT.try_lock() { v.retain(|x| x.0 != *id && x.1.elapsed().as_secs() < 60); v.push((*id, std::time::Instant::now())); }
     let real: unsafe extern "system" fn(usize, *const u32, usize, f32, f32) = std::mem::transmute(UPWARD.load(Relaxed)); real(m, id, colour, secs, if hold { late + more } else { late })
 }
 /// Puts `darken` before the function: its first 15 bytes (whole instructions that do not care where they stand) move to a place of their own, from where it goes on.

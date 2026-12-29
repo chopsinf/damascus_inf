@@ -213,7 +213,7 @@ class Crates:
                 elif m[13]: s.zones.get(g, {}).pop(int(m[13]), None)
                 elif m[14]: s.team.setdefault(g, {})[int(m[14])] = int(m[15])
                 elif m[6]: s.mode[g] = int(m[6])
-                elif m[9]: s.seats.setdefault(g, {})[int(m[7])] = int(m[9], 16) + 1; s.now = g if f'd1{m[9]}00000001' in s.own else s.now
+                elif m[9]: s.seats.setdefault(g, {})[int(m[7])] = s.whose(g, int(m[9], 16) + 1); s.now = g if f'd1{m[9]}00000001' in s.own else s.now
                 elif m[8]: g == s.now and not first and s.fell and s.fell(*(s.seats.get(g, {}).get(int(m[i])) for i in (7, 8)))
                 elif m[16]: g == s.now and not first and s.fell and s.fell(None, s.seats.get(g, {}).get(int(m[16])), True)
                 elif g not in s.sets: continue
@@ -224,6 +224,9 @@ class Crates:
                     q = s.places(s.sets[g][0]).get(int(m[4]))
                     if q: s.sets[g][1 + (m[5] == 'is coming')][m[3] == 'heavy', int(m[4])] = tuple(q)
                     if m[5] == 'is there': s.sets[g][2].pop((m[3] == 'heavy', int(m[4])), None)
+    def whose(s, g, n):
+        """Which copy has this account. The one that holds the match signs in with the first account, whatever its number (d1000000..), so in its own log that is itself. Until 29 Dec 2026 a test player that held the match was in no team for itself, took its team's flags for the enemy's and stood on them for up to two minutes."""
+        k = os.path.basename(g).split('-')[0]; return int(k) if n == 1 and k.isdigit() and int(k) in s.copies else n
     @staticmethod
     def stage(was, word):
         """The heavy ammo: ('open' from the moment its marks show, 'taken' from the first crate opened, None: none there; how often it came)."""

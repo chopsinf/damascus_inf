@@ -117,6 +117,8 @@ def through():
     g, a = set_up(); g.dig['at'] = time.time() - 1; g.salvage(); assert g.dig['step'] == 'probe', 'its clock was held up'; names(g, a, ['pvp_salvage_probe_complete'], a); g.salvage(); assert g.dig['step'] == 'wait'
     g, a = set_up(); names(g, a, ['pvp_salvage_probe_complete'], a); g.salvage(); assert g.dig['step'] == 'probe', 'a console with 30 s'; g.dig['at'] = time.time() - 1; g.salvage(); assert g.dig['step'] == 'wait'
     g, a = set_up(); g.dig['at'] = time.time() - g.HELD_UP - 1; g.salvage(); assert g.dig['step'] == 'wait', 'nobody told'
+    for n in range(3):      # any console may be the one that tells, and only one does: seats 3, 5 and 1 told of the probes while seat 0 ran the map and said nothing (shoot-170205 and shoot-174416, 29 Dec 2026). Believed only from the holder, each of these relics came 30 s late
+        g, h = game('Salvage', 3); g.salvage(); g.dig['at'] = 0; g.salvage(); names(g, h[0], ['pvp_salvage_zone_captured'], h[1]); g.dig['at'] = time.time() - 1; names(g, h[n], ['pvp_salvage_probe_complete'], h[n]); g.salvage(); assert g.holder == 0 and g.dig['step'] == 'wait', f'seat {n} tells'
     def left(who, n=3):      # somebody leaves when the probe has 5 s to go
         g, h = game('Salvage', n); g.salvage(); g.dig['at'] = 0; g.salvage(); names(g, h[0], ['pvp_salvage_zone_captured'], h[1]); g.dig['at'] = time.time() + 5; k = g.placed[g.dig['probe']]; g.leave(h[who]); g.salvage(); return g, h, g.placed[g.dig['probe']] - k
     g, h, again = left(1); assert not again and g.dig['at'] < time.time() + 6, 'whoever took it leaves: the same probe goes on'
