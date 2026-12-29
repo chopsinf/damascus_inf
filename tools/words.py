@@ -24,7 +24,7 @@ class Words:
         threading.Thread(target=go, daemon=True).start()
     def listen(s, n, f, now):
         """New lines at bot n (user N/chat.txt) that a team mate wrote. -> [(name, order or None, text)]; what was there before the first look does not count."""
-        try: t = os.path.getmtime(f)
+        try: t = os.stat(f); t = t.st_mtime_ns, t.st_size      # the time alone is not enough: two lines within one tick of the clock have the same (seen on GitHub's machine, 29 Dec 2026)
         except OSError: s.read.setdefault(n, (0, 0)); return []
         if n in s.read and s.read[n][0] == t: return []
         try:

@@ -13,6 +13,7 @@ T = Path(__file__).resolve().parent; R = T.parent; sys.path.insert(0, str(T)); i
 REPO = '/'.join(update.PAGE.split('/')[3:5]); HOME = Path.home() / '.damascus_inf'; WORK = Path(os.environ.get('D1_RELEASE_WORK') or Path.home() / 'damascus-release'); KEY = HOME / 'deploy_key'; SIGN = Path(os.environ.get('D1_SIGNKEY') or HOME / 'release-key.json'); PRIVATE = HOME / 'private.json'
 GITHUB = 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n'      # as api.github.com/meta gives it: nobody else can pretend to be GitHub
 TESTS = ('checkziptest', 'updatetest', 'releasetest'); MORE = 'shippedtest aestest baptest botstest bridgetest chattest clocktest crucibletest errortest feeltest fireteamtest gamefilestest gametest groundtest helptest knocktest knowntest lineuptest logboxtest losttest modestest moodtest nativetest netpacktest pipetest resetstest seattest skytest squadtest teamtest worntest'.split()      # MORE: on the machine that builds. The other tests need the game, or an account
+OTHER = ('aestest', 'baptest')      # compare our ciphers with those of the library cryptography
 ZIP = 'damascus_inf.zip'; PASSES = ('kernelx', 'd1ntx', 'etwplus', 'acphal', 'd1vcx11')
 SOURCE = ('shim/src/*', 'shim/gcn/*', 'shim/exports/*.def', 'shim/Cargo.toml', 'shim/Cargo.lock', 'shim/build.rs', 'shim/vendor/**/*', 'launcher/src/*', 'launcher/Cargo.toml', 'launcher/Cargo.lock', 'server/*.py', 'start/*.json', '.github/workflows/*.yml')
 def stop(t): sys.exit(f'*** STOPPED: {t}')
@@ -95,7 +96,7 @@ def build(version, tree=R):
         say('  fine,', round(time.time() - t), 's')
     do(sys.executable, 'tools/build.py', 'ours'); do('cargo', 'test', '--release', '--offline', cwd=tree / 'shim'); do(sys.executable, 'tools/make_release.py', more=dict(D1_NO_OWNER='1')); bad = []
     for t in (*TESTS, *MORE):      # all of them, so that one try shows everything that is wrong
-        if t == 'aestest' and not importlib.util.find_spec('cryptography'): say('> aestest is not run here: it compares with the library cryptography; tests() does it at home before anything is sent'); continue
+        if t in OTHER and not importlib.util.find_spec('cryptography'): say(f'> {t} is not run here: it compares with the library cryptography; tests() does it at home before anything is sent'); continue
         a = (tree / 'out/log.txt').stat().st_size
         try: do(sys.executable, f'tools/{t}.py', *([str(tree / 'out' / ZIP)] if t == 'shippedtest' else []), quiet=True)
         except SystemExit: bad.append(t); print(f'===== {t}\n' + (tree / 'out/log.txt').read_bytes()[a:].decode('utf-8', 'replace')[-2500:], flush=True)
@@ -190,7 +191,7 @@ def star(version):
     say('star:', run(s / 'star', 'update', quiet=True) or 'does not answer now, it tries by itself'); say('star has', (s / 'version.txt').read_text().strip(), 'now; it changes when nobody is on it')
 def tests(tree):
     e = dict(tidy_env(), PYTHONIOENCODING='utf-8'); e.pop('D1_PRIVATE', 0)
-    l = [t for t in (*TESTS, *(['aestest'] if importlib.util.find_spec('cryptography') else [])) if os.name == 'nt' or t != 'checkziptest']      # that one plants python.exe: GitHub's Windows has run it
+    l = [t for t in (*TESTS, *(OTHER if importlib.util.find_spec('cryptography') else [])) if os.name == 'nt' or t != 'checkziptest']      # that one plants python.exe: GitHub's Windows has run it
     for t in l:
         q = subprocess.run([sys.executable, str(tree / f'tools/{t}.py')], cwd=tree, env=e, capture_output=True, text=True, encoding='utf-8', errors='replace')
         if q.returncode: stop(f'{t}: ' + (q.stdout + q.stderr)[-800:])
