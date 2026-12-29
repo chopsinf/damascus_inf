@@ -796,13 +796,13 @@ class Player(threading.Thread):
         """Another match, perhaps on the same map: the flag he was on the way to and the time he had walked are of the last one."""
         m = getattr(s.crates, 'match', None)
         if m != s.match_: s.match_ = m; s.flag = s.toward = None
-    def otherwise(s, now): return not s.fight or bool(s.will and now <= s.will[1]) or s.mad is not None and s.mad in s.sides[s.team].seen      # an order of a person, or he hunts somebody: then search() asks for no flag
+    def otherwise(s, now): w = s.will; return not s.fight or bool(w and now <= w[1]) or s.mad is not None and s.mad in s.sides[s.team].seen      # an order of a person, or he hunts somebody: then search() asks for no flag
     @staticmethod
     def in_it(p, q): return math.dist(p[:2], q[:2]) < 3.5 and abs(p[2] - q[2]) < 2.5
     def bound(s, now, k, q, F):
         """Which of the flags a person (seat k, at q) is taking: the one he stands in, or the one he is clearly on his way to: within 40 m, and in the last two seconds or so he ran 5 m or more and 7 of 10 metres of that brought him nearer to it. It counts for 1.5 s more, for a bend in the way. The bots of the team keep his steps together (Crates), so that all judge alike. -> number or None"""
         c = vars(s.crates).setdefault('steps', {}); l, was = c.get(k, ((), (None, 0)))      # never changed, only replaced: the bots are threads
-        if l and not (0 <= now - l[-1][0] < 1.5 and dist(l[-1][1], q) < 2 + 12 * (now - l[-1][0])): l, was = (), (None, 0)      # not looked at for a while, or he fell and is back elsewhere
+        if l and not (-1 < now - l[-1][0] < 1.5 and dist(l[-1][1], q) < 2 + 12 * abs(now - l[-1][0])): l, was = (), (None, 0)      # not looked at for a while, or he fell and is back elsewhere. A bit before the last step: another bot of the team, whose turn began later, was quicker to write
         if not l or now - l[-1][0] > .2: l = (*l[-11:], (now, tuple(q)))
         old = next((p for t, p in l if 1.2 < now - t < 2.6), q); far = dist(old, q)
         if far > 5:
