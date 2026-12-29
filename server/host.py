@@ -17,6 +17,7 @@ def pool(mode, now=None):
     """The maps of a mode (data/pools.json). Trials has one a week, from Friday on; all others draw at random."""
     import json
     with open(os.path.join(HERE, "data", "pools.json"), encoding="utf-8") as f: p = json.load(f)
+    if mode == "Trials of Osiris" and p.get("until", [0, 0])[1] > (now or time.time()): return [p["until"][0]]      # a map until a certain moment (the user, 29 Dec 2026: Black Shield until Friday, 8 January, noon)
     if mode == "Trials of Osiris": l = p[mode]; return [l[int(((now or time.time()) - 86400) // 604800) % len(l)]]
     l = p.get(mode) or p["year2"]; knows = lambda m: os.path.exists(f := os.path.join(HERE, "data", "paths", ACTIVITIES[m]["world"] + ".nav")) and os.path.getsize(f) > 300000      # the test players find their way on maps they have learnt (tools/tour_maps.sh)
     return [m for m in l if knows(m)] or l
