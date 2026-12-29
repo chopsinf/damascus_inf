@@ -87,19 +87,23 @@ def checkout(version, notes, dry, last, seen_):
     (C / 'release-notes.md').write_bytes(n.read_bytes().replace(b'\r\n', b'\n')); looked(C, last, seen_); git(C, 'add', '-A'); git(C, 'diff', '--cached', '--quiet', quiet=True) is None and git(C, 'commit', '-q', '-m', f'v{version}'); return C
 
 # ---- building, on GitHub's runner or on a PC of our own
+def why(t):
+    """On GitHub the log is for people who are signed in; a note at the run can be read by everybody, and by fetched()."""
+    if not os.environ.get('GITHUB_ACTIONS'): return
+    l = t.splitlines(); at = sorted({j for i, x in enumerate(l) if re.match(r'error|thread .* panicked|.*(FAIL|Error:)', x) for j in range(i, min(i + 9, len(l)))}); t = '\n'.join([l[i] for i in at][:90] or l[-40:])[:3500]; print('::error title=why::' + t.replace('%', '%25').replace('\r', '').replace('\n', '%0A'), flush=True)
 def build(version, tree=R):
     """Everything from the source alone, and all tests that need no game -> out/damascus_inf.zip"""
     c = git(tree, 'log', '-1', '--format=%ct'); number = time.strftime('%y.%m%d.%H%M', time.gmtime(int(c))); e = dict(tidy_env(), D1_BUILD=number, D1_VERSION=version, D1_OUT=str(tree / 'out'), CARGO_BUILD_JOBS='4', PYTHONDONTWRITEBYTECODE='1'); e.pop('D1_RUN', 0); e.pop('D1_ROOT', 0); e.pop('D1_PRIVATE', 0); e.pop('D1_NO_OWNER', 0); e.pop('CARGO_TARGET_DIR', 0); (tree / 'out').mkdir(exist_ok=True)      # the number is the time of the commit: built again, it is the same
     def do(*a, **k):
         say('>', *a[1:] if a[0] == sys.executable else a); t = time.time(); q = subprocess.run(a, cwd=k.get('cwd', tree), env=dict(e, **k.get('more', {})), stdout=open(tree / 'out/log.txt', 'ab'), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-        if q.returncode: k.get('quiet') or print((tree / 'out/log.txt').read_text('utf-8', 'replace')[-3000:]); stop(' '.join(map(str, a[1:])))
+        if q.returncode: k.get('quiet') or (print((tree / 'out/log.txt').read_text('utf-8', 'replace')[-3000:]), why((tree / 'out/log.txt').read_text('utf-8', 'replace'))); stop(' '.join(map(str, a[1:])))
         say('  fine,', round(time.time() - t), 's')
     do(sys.executable, 'tools/build.py', 'ours'); do('cargo', 'test', '--release', '--offline', cwd=tree / 'shim'); do(sys.executable, 'tools/make_release.py', more=dict(D1_NO_OWNER='1')); bad = []
     for t in (*TESTS, *MORE):      # all of them, so that one try shows everything that is wrong
         if t in OTHER and not importlib.util.find_spec('cryptography'): say(f'> {t} is not run here: it compares with the library cryptography; tests() does it at home before anything is sent'); continue
         a = (tree / 'out/log.txt').stat().st_size
         try: do(sys.executable, f'tools/{t}.py', *([str(tree / 'out' / ZIP)] if t == 'shippedtest' else []), quiet=True)
-        except SystemExit: bad.append(t); print(f'===== {t}\n' + (tree / 'out/log.txt').read_bytes()[a:].decode('utf-8', 'replace')[-2500:], flush=True)
+        except SystemExit: bad.append(t); why(f'{t}: ' + (tree / 'out/log.txt').read_bytes()[a:].decode('utf-8', 'replace')); print(f'===== {t}\n' + (tree / 'out/log.txt').read_bytes()[a:].decode('utf-8', 'replace')[-2500:], flush=True)
     if bad: stop('not in order: ' + ', '.join(bad))
     z = tree / 'out' / ZIP; say('built', number, z.stat().st_size, 'bytes'); print(f'::notice title={ZIP}::{sha(z)}', flush=True); return z
 def fetched(commit, tag, dest):
@@ -108,6 +112,8 @@ def fetched(commit, tag, dest):
     while not r or r['status'] != 'completed':
         if time.time() - t0 > 3600: stop('no build after an hour')
         time.sleep(75); l = [x for x in api(f'actions/runs?head_sha={commit}&event=push&per_page=20')['workflow_runs'] if x['head_branch'] == tag and x['path'].split('@')[0] == '.github/workflows/release.yml']; r = l[0] if l else None
+    if r['conclusion'] != 'success':
+        for j in api(f'actions/runs/{r["id"]}/jobs')['jobs']: [print(x['message']) for x in api(f'check-runs/{j["id"]}/annotations') if x['title'] == 'why']
     if r['conclusion'] != 'success' or r['head_sha'] != commit: stop('the build failed: ' + r['html_url'])
     j = next(x for x in api(f'actions/runs/{r["id"]}/jobs')['jobs'] if x['name'] == 'build'); h = [a['message'] for a in api(f'check-runs/{j["id"]}/annotations') if a['title'] == ZIP]
     if len(h) != 1 or not re.fullmatch('[0-9a-f]{64}', h[0]): stop('the run does not say what it has built')
