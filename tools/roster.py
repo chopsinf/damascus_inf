@@ -27,13 +27,16 @@ def whole(who, book):
     if 'gear' in who: return who
     armor, emblem = outfit(who, book); sub = book['subclasses'][who['sub']]; who = dict(who, heavy=random.Random('heavy ' + who['name']).choice(HEAVY))
     gear = {0: sub['item'], **armor, **{PLACE.get(g, 6): g for g in who['guns']}, 8: who['heavy'], 12: emblem}; return dict(who, tag=book['clans'][who['clan']], cls=sub['cls'], face=faces.some(who['name'], sub['cls']), gear={str(k): v for k, v in sorted(gear.items())}, nodes={}, seeds={})
+def remember(n, who):
+    """Who sits there, and in a file of its own how good they are: the game that gives out the sides reads it (shim/src/teams.rs fair())."""
+    import squad; put(who, f'user{n}', 'who.json'); put(squad.skill(who), f'user{n}', 'skill.txt')
 def card(who): return dict(name=who['name'], clan=who['clan'], tag=who['tag'], emblem=who['gear']['12'])
 def seat(n, who):
     """Before the copy starts."""
     u = f'user{n}'; a = load(u, 'account.json'); top = dict(character=identity(bytes.fromhex(a['character']), who['cls'], who.get('face')).hex(), gear=who['gear'], nodes=who['nodes'], own=[], gone=[]); a.update(top)
     if a.get('slots'): a['slots'][min(max(0, a.get('active', 0)), len(a['slots']) - 1)].update(top, seeds=who['seeds'], stats={})
     else: a['slots'] = [dict(top, id=0xD100000000000101, flags=a.get('flags', []), seeds=who['seeds'])]      # the rolls stand only there
-    put(a, u, 'account.json'); put(card(who), u, 'player.json'); put(who, u, 'who.json')
+    put(a, u, 'account.json'); put(card(who), u, 'player.json'); remember(n, who)
     with open(os.path.join(R, u, 'own.txt'), 'w') as h: h.write(' '.join(str(c) for c in dict.fromkeys(who['gear'].values())))
 def class_of(a): b = bytes.fromhex(a['character']); return (int.from_bytes(b, 'big') >> len(b) * 8 - 27 & 255) - 128
 def sits(n):
@@ -80,7 +83,7 @@ def another(n, taken=(), base=None, match=0):
     seats = classes(); seats.setdefault(n, class_of(load(f'user{n}', 'account.json'))); old = (sits(n) or {}).get('name'); base = base or time.time_ns()
     who = people(base, match, seats, [n], {*taken, old} - {None}).get(n)
     if not who: return None
-    raw = bytes.fromhex(load(f'user{n}', 'account.json')['character']); put(dict(cls=who['cls'], character=identity(raw, who['cls'], who.get('face')).hex(), gear=who['gear'], nodes=who['nodes'], seeds=who['seeds'], own=list(dict.fromkeys(who['gear'].values())), player=card(who)), f'user{n}', 'next.json'); order(n, 'person'); put(who, f'user{n}', 'who.json')
+    raw = bytes.fromhex(load(f'user{n}', 'account.json')['character']); put(dict(cls=who['cls'], character=identity(raw, who['cls'], who.get('face')).hex(), gear=who['gear'], nodes=who['nodes'], seeds=who['seeds'], own=list(dict.fromkeys(who['gear'].values())), player=card(who)), f'user{n}', 'next.json'); order(n, 'person'); remember(n, who)
     if TELL:
         if not TELL(n, 'name ' + who['name']).startswith('ok'): print(f'copy {n}: the game did not take the name {who["name"]}', flush=True)
         return who

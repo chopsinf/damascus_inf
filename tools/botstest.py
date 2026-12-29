@@ -52,6 +52,7 @@ top, low = (next(x for x in (f'Somebody {i}' for i in range(999)) if a <= squad.
 squad.person = lambda n: who(top if n == 2 else low); a, b = (player.Player(n, Ground(), {}, squad.skill(squad.person(n)), 0, True, None) for n in (2, 3)); row = squad.HANDS
 ok('one of skill 5 beside a burger: each has their own hand', a.top and not b.top and (a.near, b.near) == (.45, .7) and a.hand == row[5][:5] and b.hand == row[1][:5] and a.react == squad.SKILLS[5][0] and b.react > .8 and a.headshots == .4)
 a.other = who(low), squad.skill(who(low)); a.steady = False; a.reset(0); ok('somebody else sits down there: from the next life on as good as they are', a.who['name'] == low and not a.top and a.near == .7 and a.hand == b.hand and a.steady is None and a.other is None); squad.person, squad.armed = real
+import roster, tempfile as tf; roster.R = tf.mkdtemp(); os.mkdir(os.path.join(roster.R, 'user5')); roster.remember(5, dict(name='Quillfeather')); ok('how good somebody is lies beside who it is, for the game that gives out the sides', party.get(os.path.join(roster.R, 'user5', 'skill.txt')) == '2.88' and roster.sits(5)['name'] == 'Quillfeather')
 # what a PC promises
 k = crew.Crew.__new__(crew.Crew); free = [40.0]; crew.cores, crew.memory = lambda: 8, lambda: free[0]
 class B: limit = staticmethod(lambda: (99, 0, ''))

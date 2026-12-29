@@ -32,6 +32,17 @@ pub fn even(t: &mut [i32], me: usize, bot: &[bool], ft: &[i32], wish: usize) {
         for i in u.iter().copied().filter(|i| k == 0 && *i == me).chain(u.iter().copied().filter(|i| k > 0 || *i != me)) { let q = if n[s] >= half { 1 - s } else { s }; n[q] += 1; t[i] = if q == 0 { mine } else { 1 - mine }; } }
     for i in (0..t.len()).filter(|i| bot[*i]) { let s = (n[1] < n[0]) as usize; n[s] += 1; t[i] = if s == 0 { mine } else { 1 - mine }; }
 }
+/// How good a test player of this PC is, 1 to 5 (tools/roster.py remember()). 3: not known, as when somebody else's PC has them.
+fn skill(n: u8) -> f32 { let f = || std::fs::read_to_string(std::path::Path::new(&env("D1_USER")?).parent()?.join(format!("user{n}")).join("skill.txt")).ok()?.trim().parse::<f32>().ok(); f().filter(|x| (1.0..=5.0).contains(x)).unwrap_or(3.0) }
+/// After even(): two sides that are far apart in sum change bots, one for one, until they are about alike. The people stay where they are, both sides stay as many, and what is within NEAR stays as it was dealt: some lobbies are a little unfair, as in the real game. Never for "enemy" and "mine", which do not come here. -> how far apart they are then.
+const NEAR: f32 = 2.5;
+pub fn fair(t: &mut [i32], bot: &[bool], good: &[f32]) -> f32 {
+    let gap = |t: &[i32]| (0..t.len()).map(|i| if t[i] == 0 { good[i] } else { -good[i] }).sum::<f32>();
+    for _ in 0..3 { let g = gap(t); if g.abs() <= NEAR { break } let mut best: Option<(f32, usize, usize)> = None;
+        'all: for a in (0..t.len()).filter(|i| bot[*i] && t[*i] == 0) { for b in (0..t.len()).filter(|i| bot[*i] && t[*i] == 1) { let left = (g - 2.0 * (good[a] - good[b])).abs(); if best.is_none_or(|x| left < x.0) { best = Some((left, a, b)); } if left <= NEAR { break 'all } } }
+        match best { Some((left, a, b)) if left + 0.1 < g.abs() => t.swap(a, b), _ => break } }
+    gap(t).abs()
+}
 /// The bots modifier of the launch screen, as this copy's server wrote it down (server/lineup.py tell): the person, how, the bots who take part.
 fn modifier() -> Option<(u8, String, Vec<u8>)> { let f = format!("{}\\lineup.now", env("D1_USER")?); let t = std::fs::read_to_string(f).ok()?; let mut w = t.split_whitespace(); Some((w.next()?.parse().ok()?, w.next()?.into(), w.next()?.split(',').filter_map(|x| x.parse().ok()).collect())) }
 /// "enemy": all bots against the person, "mine": all with them. Other people as wished, otherwise beside the person against bots, and against the person when the bots are theirs.
@@ -43,7 +54,7 @@ unsafe extern "system" fn pick(mode: usize, list: usize, group: usize) -> u8 {
     let m = modifier().filter(|m| m.1 == "enemy" || m.1 == "mine"); let sides = (0..n).all(|i| t[i] == 0 || t[i] == 1) && n > 1;
     if let (true, true, Some((p, way, l))) = (fresh, sides, &m) { if let Some(p) = ip.iter().position(|a| a.is_some_and(|a| a[3] == *p)) { let bot: Vec<bool> = ip.iter().map(|a| a.is_some_and(|a| l.contains(&a[3]))).collect(); split(&mut t[..n], p, &bot, &ft, w, way); l!("TEAMS bots modifier: {way}"); } }
     let person = person(); let me = ip.iter().position(|a| a.is_some_and(|a| a[3] == person));
-    if let (true, true, Some(me), None) = (fresh, two, me, &m) { let bot: Vec<bool> = ip.iter().map(|a| a.is_some_and(|a| ours(a[3]))).collect(); if bot.contains(&true) { even(&mut t[..n], me, &bot, &ft, w); } else { arrange(&mut t[..n], me, &bot, w); } }
+    if let (true, true, Some(me), None) = (fresh, two, me, &m) { let bot: Vec<bool> = ip.iter().map(|a| a.is_some_and(|a| ours(a[3]))).collect(); if bot.contains(&true) { even(&mut t[..n], me, &bot, &ft, w); let good: Vec<f32> = (0..n).map(|i| if bot[i] { ip[i].map_or(3.0, |a| skill(a[3])) } else { 4.0 }).collect(); let far = fair(&mut t[..n], &bot, &good); l!("TEAMS how good: {good:?}, {far:.1} apart"); } else { arrange(&mut t[..n], me, &bot, w); } }
     l!("TEAMS for {n}: {:?}, wish {w}, first time {fresh}, from {:?} to {:?}, fireteams {ft:?}", ip.iter().map(|a| a.map(|a| format!("{}.{}", a[2], a[3]))).collect::<Vec<_>>(), &was[..n], &t[..n]);
     for i in 0..n { if let Some(p) = body(i) { *((p + 0xb0) as *mut u8) = t[i] as u8; } } let done: unsafe extern "system" fn(usize) = std::mem::transmute(b + 0xc21b80); done(group); 1
 }
@@ -55,6 +66,10 @@ pub unsafe fn install() {
     let go = |bot: &[bool], me: usize, wish: usize| { let mut t: Vec<i32> = (0..bot.len()).map(|i| (i * 2 >= bot.len()) as i32).collect(); even(&mut t, me, bot, &(0..bot.len() as i32).collect::<Vec<_>>(), wish); let mine = t[me]; (t.iter().filter(|x| **x == mine).count(), (0..t.len()).filter(|i| !bot[*i] && t[*i] == mine).count(), t.iter().all(|x| *x == 0 || *x == 1)) };
     assert_eq!(go(&[false, true, true], 0, 1), (2, 1, true)); assert_eq!(go(&[true, true, false, true, true, true], 2, 1), (3, 1, true)); assert_eq!(go(&[false, false, false, true, true, true], 0, 1), (3, 3, true)); assert_eq!(go(&[false, false, true, true, true, true], 0, 2), (3, 1, true));
     let mut l = [true; 12]; l[0] = false; l[7] = false; assert_eq!(go(&l, 7, 1), (6, 2, true)); assert_eq!(go(&[false, false, false, false, true, true], 3, 1), (3, 3, true)); assert_eq!(go(&[false, false, false, true, true], 0, 1), (3, 3, true)); }
+    #[test] fn about_alike() { let mut t = [0, 1, 0, 1, 0, 1]; let bot = [false, true, true, true, true, true]; assert!(fair(&mut t, &bot, &[4.0, 1.0, 5.0, 1.2, 5.0, 1.1]) <= 3.0); assert_eq!((t[0], t.iter().sum::<i32>()), (0, 3)); let was = t; fair(&mut t, &bot, &[4.0, 3.0, 3.0, 3.0, 3.0, 3.0]); assert_eq!(t, was, "about alike already");
+        let mut r = 5u32; let mut rnd = |n: u32| { r = r.wrapping_mul(1664525).wrapping_add(1013904223); (r >> 16) % n }; let (mut before, mut after) = (0, 0);
+        for _ in 0..5000 { let n = 4 + rnd(9) as usize; let bot: Vec<bool> = (0..n).map(|i| i > 0 && rnd(5) > 0).collect(); let good: Vec<f32> = bot.iter().map(|b| if *b { 1.0 + rnd(41) as f32 / 10.0 } else { 4.0 }).collect(); let mut t: Vec<i32> = (0..n).map(|i| (i % 2) as i32).collect(); let was = t.clone(); let a = (0..n).map(|i| if t[i] == 0 { good[i] } else { -good[i] }).sum::<f32>().abs(); let b = fair(&mut t, &bot, &good);
+            assert!(b <= a + 0.01 && t.iter().sum::<i32>() == was.iter().sum::<i32>() && (0..n).all(|i| bot[i] || t[i] == was[i])); before += (a > 4.0) as u32; after += (b > 4.0) as u32; } assert!(after * 4 < before, "{before} {after}"); }
     // with nobody in a fireteam it deals exactly as it did before there were any: these two are the code of 0.1.10
     fn even_before(t: &mut [i32], me: usize, bot: &[bool], wish: usize) {
         let mine = t[me]; let half = t.len().div_ceil(2); let mut n = [1usize, 0]; for i in (0..t.len()).filter(|i| *i != me && !bot[*i]) { let mut s = match wish { 1 => 0, 2 => 1, _ => (t[i] != mine) as usize }; if n[s] >= half { s = 1 - s; } n[s] += 1; t[i] = if s == 0 { mine } else { 1 - mine }; }

@@ -93,7 +93,7 @@ def cast(w=None):
     if near.no_game() and crew and near.LED[0] in near.UP["old"] and (idle(person()) or person() not in near.UP["copies"]): crew = []      # the match would be held by somebody whose version cannot tell the bots how it goes
     if not w and (people > 1 or near.PARTY and crew): w = "both" if STANDS_IN or near.PARTY and crew or near.UP["copies"] & set(BOTS) else "off"      # more than one person and nobody chose: the bots, if there are any, fill up what is left
     if not w: return None
-    if w in ("both", "off") and people > 1: people = max(1, people - idle())      # without bots, too: two who search get their match although a third sits in orbit
+    if w in ("both", "off", "enemy") and people > 1: people = max(1, people - idle())      # without bots, too: two who search get their match although a third sits in orbit
     m = side(people + len(crew)); k = {"both": 2 * m - people, "enemy": m, "mine": m - 1, "off": 0}[w]; k = max(0, min(k, 2 * m - people, len(crew) if near.PARTY else 99))
     if near.PARTY and w == "both" and k and (people + k) % 2: k -= 1      # as many on one side as on the other. Until 29 Dec 2026 only on a star: a PC that carries two bots gave one person two opponents
     return max(2, people + k, m + 1 if w == "mine" and (crew or not near.PARTY) else 0), crew[:k]

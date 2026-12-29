@@ -42,9 +42,9 @@ def buy(player, node):
 def discard(player):
     """The card thrown away (Discard on it, message 402): an empty one takes its place."""
     with player.lock: of(player).update(fresh()); player.save()
-def flawless(k):
+def flawless(k, now=None):
     """A full card without a loss, in its week: it stays, and one may go on playing it as long as one keeps winning."""
-    return k["wins"] >= FULL and not k["losses"] and k.get("lit") == week()
+    return k["wins"] >= FULL and not k["losses"] and k.get("lit") == week(now)
 def renew(player, now=None):
     """An ended card makes room for an empty one by itself, so that boons can be bought before the next match: 90 s after a third loss, ten minutes after the ninth win. -> True if it did."""
     if not player.slots: return False
@@ -122,15 +122,19 @@ def sale(player, vendor, n, r=random):
 def counted(k, i):
     """Is this match written down already? Results are told again until somebody answers, so those of two matches can come in turns: the last twelve are remembered, not only the last."""
     return i == k.get("last") or i in k.get("ids", [])
+def began(i):
+    """When a match began, out of its number (letter())."""
+    try: return float(str(i).rsplit("-", 1)[1])
+    except (IndexError, ValueError): return None
 def finish(player, m, log=print, r=random):
     """Write one match down: m = {id, mode, won, ..}. -> what was won, or None if it was counted already."""
     with player.lock:
         k = of(player)
-        if not player.slots or counted(k, m["id"]): return None
+        if not player.slots or any(counted(s.get("career") or {}, m["id"]) for s in player.slots if s): return None      # whichever character has it: told again after a change of character it must not count for both
         import resets; day = resets.day(); m = dict(m, today=int(k.get("day") != day), card=0); k["day"] = day      # the first match of a day (server/resets.py says when one begins)
         k["last"] = m["id"]; k["ids"] = ([*k.get("ids", []), m["id"]])[-12:]; player.live = None; k["matches"] += 1; k["won"] += bool(m["won"]); got = []; prize = lambda kind, source: (c := give(player, kind, r, source=source)) and (got.append(c) or c)
         if m["mode"].startswith("Trials"):
-            gold = flawless(k)      # a win on it leaves it as it is, a loss ends it
+            gold = flawless(k) or flawless(k, began(m["id"]))      # a win on it leaves it as it is, a loss ends it; nor does a match that began before the reset begin a new card after it
             if not gold and (k["wins"] >= FULL or k["losses"] >= END): k.update(fresh())
             was = k["wins"]; k["played"] = 1
             if m["won"]: k["wins"] = min(FULL, k["wins"] + 1 + k["bold"]); k["bold"] = 0
@@ -209,7 +213,7 @@ def again(m, late, log):
     """The result once more, for up to two minutes, to those who have not said that they have it."""
     log(f"   CAREER: no answer yet from {sorted(late)}, {len(m)} letters: told again"); e = time.time() + 120
     while late and time.time() < e:
-        time.sleep(2); late = {n for n in late if near.ask(n, f"over?{m}", 6.0) is None}
+        time.sleep(2); late = {n for n in late if near.ask(n, f"over?{m}", 6.0) in (None, b"nobody")}      # nobody: their server is there, their game is not connected at this moment
     log(f"   CAREER: {'never reached ' + str(sorted(late)) if late else 'everybody has it now'}")
 def results(match, log):
     """The host, when a match goes over to its results."""
@@ -219,7 +223,7 @@ def results(match, log):
     def tell():      # every player's own server says what was won: it stands on the end screen then
         import lineup; l = dict(near.others(f"over?{m}")); got = [hear(m, log)] + list(l.values()); w = {}
         # once, with a second to answer, was too little for somebody on another PC: a card stayed empty (27 Dec 2026). hear() counts a match only once, however often it is told
-        people = {(int(k, 16) - near.ACCOUNT >> 32) + 1 for k in o if k[:2] == "d1"} & {*lineup.GUESTS, *((lineup.PERSON,) if near.PARTY else ())}; late = people - {near.ME} - set(l); late and threading.Thread(target=again, args=(m, late, log), daemon=True).start()
+        people = {(int(k, 16) - near.ACCOUNT >> 32) + 1 for k in o if k[:2] == "d1"} & {*lineup.GUESTS, *((lineup.PERSON,) if near.PARTY else ())}; late = people - {near.ME} - {n for n, a in l.items() if a != b"nobody"}; late and threading.Thread(target=again, args=(m, late, log), daemon=True).start()
         for a in got:
             if a[:4] == b"won ":
                 try: x = json.loads(a[4:]); w[str(x["who"])] = [(int(c), bytes.fromhex(b)) for c, b in x["got"] if 0 < int(c) < 0xFFFF and len(b) == 368][:4]      # an item of another length would break the message for everybody

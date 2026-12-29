@@ -23,5 +23,6 @@ import time
 way('both'); near.UP['copies'] = {7, 8}
 for mine, since, bots in ((10, {7: b'never', 8: b'4'}, 3), (60, {7: b'never', 8: b'50'}, 4), (60, {7: b'900', 8: b'2000'}, 4), (60, {}, 3), (60, {7: b'30', 8: b'40'}, 3), (400, {7: b'390', 8: b'410'}, 3)):
     near.SOUGHT[:] = 5, time.time() - mine; near.UP['since'] = since; c = lineup.cast(); assert (c[0], len(c[1])) == (6, bots), ('idle friends', mine, since, c)
+way('enemy'); near.UP['copies'] = {7}; near.SOUGHT[:] = 5, time.time() - 60; near.UP['since'] = {7: b'never'}; c = lineup.cast(); assert (c[0], len(c[1])) == (4, 3), ('enemy: a friend in orbit is not waited for', c); near.UP['since'] = {7: b'50'}; c = lineup.cast(); assert (c[0], len(c[1])) == (5, 3), ('enemy: two against three', c); way('both')
 near.SOUGHT[:] = 0, 0.0; near.UP['since'] = {}
 print('lineup test: pass')

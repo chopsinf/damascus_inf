@@ -6,3 +6,9 @@
 
 **Fixed**
 - Two weapon keys pressed quickly one after the other right after the Ghost: the last one counts.
+- A match result is told again when a game is not connected at that moment, so a win on a Trials card no longer gets lost. It never counts for two characters.
+- A Trials match that began before the weekly reset no longer starts the new card with a loss.
+- Hosting without a server, "Enemy team": the match no longer waits for a friend who stays in orbit.
+
+**Good to know**
+- Skirmish with bots needs 0.1.19 on the PC that brings the bots.
