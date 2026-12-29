@@ -89,15 +89,29 @@ unsafe fn listen(b: usize) {
 }
 /// The look round the map stayed black in some matches, up to ten seconds with nothing but the map's name (the user's "dark screen"). Two films meet when the world appears: the ship's flight ends with "stay black", the map's film begins
 /// with "let there be light". Mostly in this order; when the map's film is a tenth of a second ahead, black wins until its end. So an order to go dark (exe+0x53a7d0, whoever gives it) is not heard while that same darkness has only just begun to lift.
-/// Until 29 Dec 2026 that meant "more than 60 % of it are left". In the first match after a start the pictures take long and the order came 0.4 s after the light, with a quarter left (D1_FADELOG, shoot-190016): black for ten seconds in every film of a first match. So the time counts as well: an order to be dark at once is not heard for `SOON` after the light began, however far it has come.
-static LIT: std::sync::Mutex<Vec<(u32, std::time::Instant)>> = std::sync::Mutex::new(vec![]);
-const SOON: f32 = 1.5;
-fn lit(id: u32) -> Option<f32> { LIT.try_lock().ok().and_then(|v| v.iter().find(|x| x.0 == id).map(|x| x.1.elapsed().as_secs_f32())) }
+/// That alone was not enough: in the first match after a start the pictures take long, the light had come 0.4 s (the first PC) or 2.8 s (the second PC) before, and black won for ten seconds in every film of a first match (D1_FADELOG, 29 Dec 2026). No length of
+/// time fits both, the order of the two does: as the world is entered, an order to have the films' darkness (57572dac) there at once is out of date if the last word on it since the loading began was "light". Everywhere else, and for every other
+/// darkness, nothing changes: the loading screen's own (2028e118) must close when it is told to.
+static LIT: std::sync::Mutex<Option<u64>> = std::sync::Mutex::new(None);      // the frame of the last order for light, none once it was told to be dark
+const FILMS: u32 = 0x57572dac;
+/// Pure, so that it can be tested: `began` the loading's first frame, `there` the frame of entering the world (0 or an older one while still loading), `inside` is the latest state the world?
+fn stale(lit: Option<u64>, began: Option<u64>, there: Option<u64>, inside: bool, now: u64) -> bool { let (Some(l), Some(b)) = (lit, began) else { return false }; l >= b && if inside { there.is_some_and(|t| now.saturating_sub(t) < 5) } else { true } }
+#[cfg(test)] mod darkness { use super::stale;
+    #[test] fn order() {
+        assert!(stale(Some(120), Some(100), Some(200), true, 201)); assert!(stale(Some(120), Some(100), None, false, 199));      // first match: light, then dark on entering, or a moment before
+        assert!(!stale(None, Some(100), Some(200), true, 201));      // the flight ended with darkness, as it should
+        assert!(!stale(Some(90), Some(100), Some(200), true, 201));      // light from before this loading
+        assert!(!stale(Some(120), Some(100), Some(200), true, 500)); assert!(!stale(Some(120), None, None, false, 130));      // later in the match, or no match at all
+    }
+}
 static ONWARD: AtomicUsize = AtomicUsize::new(0);
 unsafe extern "system" fn darken(m: usize, id: *const u32, colour: usize, secs: f32, late: f32) {
     let b = GetModuleHandleW(std::ptr::null()) as usize; let l = *((b + 0x19e9a48) as *const usize); let n = (*(l as *const i32)).clamp(0, 16) as usize;
-    let since = lit(*id); if secs < 0.05 && since.is_some_and(|x| x < SOON) || (0..n).any(|i| { let e = l + 0x10 + i * 48; *(e as *const u32) == *id && *((e + 4) as *const u8) == 0 && *((e + 8) as *const f32) > 0.6 }) { let mut s = [0usize; 8]; let k = RtlCaptureStackBackTrace(1, 8, s.as_mut_ptr(), std::ptr::null_mut()) as usize;
-        l!("FADES: a late order to go dark ({secs:.2} s) is not heard, the light came {:.2} s ago; from {}", since.unwrap_or(-1.0), s[..k].iter().map(|x| format!("{:x}", x.wrapping_sub(b))).collect::<Vec<_>>().join(" ")); return }
+    let state = gamelog::latest(); let now = kmd::frames() as u64; told("dark", *id, secs, late, &state);
+    let old = *id == FILMS && secs < 0.05 && state.starts_with("activity:") && stale(LIT.try_lock().ok().and_then(|x| *x), gamelog::entered("activity:initial_slice_set_loading"), gamelog::entered("activity:in_world"), state.starts_with("activity:in_world "), now);
+    if old || (0..n).any(|i| { let e = l + 0x10 + i * 48; *(e as *const u32) == *id && *((e + 4) as *const u8) == 0 && *((e + 8) as *const f32) > 0.6 }) { let mut s = [0usize; 8]; let k = RtlCaptureStackBackTrace(1, 8, s.as_mut_ptr(), std::ptr::null_mut()) as usize;
+        l!("FADES: a late order to go dark ({secs:.2} s) is not heard, {}; from {}", if old { "the map's film has asked for light" } else { "the light has just come" }, s[..k].iter().map(|x| format!("{:x}", x.wrapping_sub(b))).collect::<Vec<_>>().join(" ")); return }
+    if *id == FILMS { if let Ok(mut x) = LIT.try_lock() { *x = None; } }
     let real: unsafe extern "system" fn(usize, *const u32, usize, f32, f32) = std::mem::transmute(ONWARD.load(Relaxed)); real(m, id, colour, secs, late)
 }
 /// Into orbit after a match the planet stood there for a quarter of a second, bright, then black again, then the real beginning (the user's "blue artifact", 26 Dec 2026). The match's darkness (2028e118) lifts in half a second under the
@@ -106,9 +120,11 @@ static UPWARD: AtomicUsize = AtomicUsize::new(0);
 unsafe extern "system" fn lighten(m: usize, id: *const u32, colour: usize, secs: f32, late: f32) {
     static MORE: std::sync::OnceLock<f32> = std::sync::OnceLock::new(); let more = *MORE.get_or_init(|| env("D1_ORBIT").and_then(|x| x.parse().ok()).unwrap_or(0.8));
     let s = *((GetModuleHandleW(std::ptr::null()) as usize + 0x19e0d30) as *const usize); let hold = *id == 0x2028e118 && s != 0 && *((s + 0x84) as *const u32) == 0x21; if hold { l!("FADES: into orbit, the light comes {more:.2} s later"); }
-    if let Ok(mut v) = LIT.try_lock() { v.retain(|x| x.0 != *id && x.1.elapsed().as_secs() < 60); v.push((*id, std::time::Instant::now())); }
+    if *id == FILMS { if let Ok(mut x) = LIT.try_lock() { *x = Some(kmd::frames() as u64); } } told("light", *id, secs, late, &gamelog::latest());
     let real: unsafe extern "system" fn(usize, *const u32, usize, f32, f32) = std::mem::transmute(UPWARD.load(Relaxed)); real(m, id, colour, secs, if hold { late + more } else { late })
 }
+/// D1_FADELOG=1: every order as it is given.
+fn told(what: &str, id: u32, secs: f32, late: f32, state: &str) { static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); if *ON.get_or_init(|| env("D1_FADELOG").is_some()) { l!("FADES {what} asked for {id:x}, {secs:.2} s, {late:.2} s later, in {state}"); } }
 /// Puts `darken` before the function: its first 15 bytes (whole instructions that do not care where they stand) move to a place of their own, from where it goes on.
 unsafe fn before(b: usize) { ahead(b, 0x53a7d0, &ONWARD, darken as *const () as usize); ahead(b, 0x53a680, &UPWARD, lighten as *const () as usize); }
 unsafe fn ahead(b: usize, f: usize, onward: &AtomicUsize, ours: usize) {
