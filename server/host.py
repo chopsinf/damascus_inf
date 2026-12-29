@@ -20,7 +20,7 @@ def pool(mode, now=None):
     if mode == "Trials of Osiris" and p.get("until", [0, 0])[1] > (now or time.time()): return [p["until"][0]]      # a map until a certain moment (the user, 29 Dec 2026: Black Shield until Friday, 8 January, noon)
     if mode == "Trials of Osiris": l = p[mode]; return [l[int(((now or time.time()) - 86400) // 604800) % len(l)]]
     l = p.get(mode) or p["year2"]; knows = lambda m: os.path.exists(f := os.path.join(HERE, "data", "paths", ACTIVITIES[m]["world"] + ".nav")) and os.path.getsize(f) > 300000      # the test players find their way on maps they have learnt (tools/tour_maps.sh)
-    return [m for m in l if knows(m)] or l
+    return [m for m in l if knows(m) and m not in p.get("resting", ())] or l      # resting: Crossroads, where bots stand still in the east (29 Dec 2026), until they know the ground there
 def listed():
     """user/maps.txt: map numbers for the next matches, one after the other (tools/tour_maps.sh). -> the next, or None."""
     f = os.environ.get("D1_MAPS") or os.path.join(os.environ.get("D1_USER") or ".", "maps.txt")      # D1_MAPS: one list for several copies, whichever of them holds the match

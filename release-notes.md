@@ -11,4 +11,5 @@
 - Hosting without a server, "Enemy team": the match no longer waits for a friend who stays in orbit.
 
 **Good to know**
+- Crossroads is out of the map rotation for now: bots get stuck in its east.
 - Skirmish with bots needs 0.1.19 on the PC that brings the bots.
