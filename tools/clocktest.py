@@ -26,20 +26,21 @@ def end(name, late=(), stamps=None):
     try:
         w = host.WORLDS['pvp_anomaly']['world']; g = match.Game(host.records(w, 0), 1, match.rules(name, {}), lambda *a: None, w); h = Seat(); g.seats[0] = h; g.stats[0] = dict.fromkeys(('score', 'kills', 'deaths', 'assists'), 0); g.points = {0: 0, 1: 0}
         g.go(match.PLAY); T.t += 13; g.began = None; g.go(match.RESULTS); over = T.t; c = Clock(); h.sent = 0; timer = None; shown = []; wait = []
-        for i in range(250):
+        for i in range(int(10 * (g.rule['results'] + g.rule['after']))):
             T.t = over + i / 10; h.last = 0
             if i and i % 5 == 0: shown.append(c.left(timer, T.t))
             wait.append(g.message(h))
             if not late or not late[0] <= i / 10 < late[1]:
                 for p in wait: s, t = read(p); c.hear(s, T.t); timer = t or timer
                 wait = []
-            if i == 150: g.go(match.POSTGAME)
+            if i == 10 * g.rule['results']: g.go(match.POSTGAME)
         return shown
     finally: match.STAMPS = old; match.time = __import__('time')
 def stands(shown): return max(sum(1 for _ in g) for _, g in __import__('itertools').groupby(shown)) / 2      # seconds the longest unchanged number was on the screen
 assert match.STAMPS == match.TICKS, 'the game counts on at 30 a second by itself'
 for name in ('Trials of Osiris', 'Elimination', 'Clash', 'Rumble'):
-    for late in ((), (3, 5), (0.1, 25)):
-        s = end(name, late); assert s[0] in (24, 25) and s[-1] in (0, 1) and s == sorted(s, reverse=True) and stands(s) <= 1.5, (name, late, s)
-s = end('Trials of Osiris', (3, 5), 10); assert stands(s) >= 4, ('with 10 stamps a second it stood still', s)
+    for late in ((), (3, 5), (0.1, 6), (10, 40)):      # two clocks one after the other: 7 seconds, then 45 for the pages (server/match.py rules)
+        r = match.rules(name, {}); s = end(name, late); k = 2 * r['results']
+        for p, long in ((s[:k], r['results']), (s[k:], r['after'])): assert p[0] in (long - 1, long) and p[-1] in (0, 1) and p == sorted(p, reverse=True) and stands(p) <= 1.5, (name, late, long, p)
+s = end('Trials of Osiris', (3, 5), 10); assert stands(s) >= 2.5, ('with 10 stamps a second it stood still', s)
 print(f'timer test: pass (with 10 stamps a second and two seconds without messages it stood still for {stands(s):.1f} s)')
