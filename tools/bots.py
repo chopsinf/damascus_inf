@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The switch in the game's F10 menu: bots.py [NUMBER=5]. Runs beside the player's own game and does what user/bots.txt says: 0 none, 1 to 5 so many test players of that skill. Only for our own work with play.sh: in a release tools/party.py has the bots, and user/crew.txt says how many and how good.
-Off: they leave at once. Another skill: only the players' heads change, the games stay. Ends, with the bots, when the player's game has ended."""
+"""The switch in the game's F10 menu: bots.py [NUMBER=5]. Runs beside the player's own game and does what user/bots.txt says: 0 none, anything else on. How good each one is comes from its name (squad.py skill()). Only for our own work with play.sh: in a release tools/party.py has the bots.
+Off: they leave at once. Ends, with the bots, when the player's game has ended."""
 import ctypes, os, re, sys, subprocess, time, shutil, urllib.request; from pathlib import Path
 R = Path(__file__).resolve().parent.parent; os.chdir(R); F = R / 'user' / 'bots.txt'; HOW = int(sys.argv[1]) if len(sys.argv) > 1 else 5
 CREW = BASE = ' '.join(str(2 + i) for i in range(HOW)); MORE = '20 21 22 23 24 25'; BASH = shutil.which('bash') or r'C:\Program Files\Git\bin\bash.exe'
@@ -9,17 +9,17 @@ sys.path.insert(0, str(R / 'tools')); import roster
 env = dict(os.environ, CREW=CREW, PLAYERS=str(HOW + 1 + int(os.environ.get('D1_FRIENDS', 0))), WAIT='5')
 def say(t): print(time.strftime('%H:%M:%S'), t, flush=True)
 def wanted():
-    try: n = int(F.read_text().strip() or 0); n = n if 0 <= n <= 5 else 0
-    except (OSError, ValueError): n = 0
+    try: n = int(F.read_text().strip() or 0) > 0
+    except (OSError, ValueError): n = False
     try: w = (R / 'user' / 'lineup.txt').read_text().strip()        # the bots modifier on the launch screen
     except OSError: w = ''
     if os.environ.get('STAND_IN'): return n                                              # then the choice is made on the other PC
-    return 0 if w == 'off' else n or (3 if w else 0)
+    return w != 'off' and (n or bool(w))
 def mine():
     """Is the player's own game running?"""
     q = subprocess.run(['powershell', '-NoProfile', '-Command', "@(Get-CimInstance Win32_Process -Filter \"Name='tiger_release_final.exe'\" | Where-Object { $_.ExecutablePath -match 'd1-xb1.run.tiger' }).Count"], capture_output=True, text=True); return q.stdout.strip() not in ('', '0')
 def crew(what, wait=False): p = subprocess.Popen([BASH, 'tools/crew.sh', what], env=env, stdout=open('logs/seq/crew-%s.txt' % what, 'w'), stderr=subprocess.STDOUT); wait and p.wait(); return p
-def heads(skill, who=None, out='heads'): return subprocess.Popen([sys.executable, 'tools/player.py', 'COPIES=' + (who or BASE).replace(' ', ','), 'SECS=14400', f'SKILL={skill}', 'TRACK=logs/seq/%s-%s.track' % ('yours' if out == 'heads' else out, time.strftime('%m%d-%H%M%S'))], stdout=open(f'logs/{out}.txt', 'w'), stderr=subprocess.STDOUT)
+def heads(who=None, out='heads'): return subprocess.Popen([sys.executable, 'tools/player.py', 'COPIES=' + (who or BASE).replace(' ', ','), 'SECS=14400', 'TRACK=logs/seq/%s-%s.track' % ('yours' if out == 'heads' else out, time.strftime('%m%d-%H%M%S'))], stdout=open(f'logs/{out}.txt', 'w'), stderr=subprocess.STDOUT)
 def off(head):
     if head: head.kill()
     crew('stop', True)
@@ -100,7 +100,7 @@ def back(l):
 class More:
     """Six more test players while the person searches a 6v6 list (user, 27 Dec 2026: "clash is 6v6 buddy"). About five cores and 7 GB: they go again when another list has been wanted for a few minutes."""
     BIG, NEED, STAY, PATIENT = ('40cb1b93', '8431e527'), 0, 240, 200
-    def __init__(s): s.on = False; s.head = None; s.skill = 0; s.at = s.small = s.since = 0; s.came = False; s.tried = -1e9
+    def __init__(s): s.on = False; s.head = None; s.at = s.small = s.since = 0; s.came = False; s.tried = -1e9
     def seeks(s):
         try:
             with urllib.request.urlopen(f"http://127.0.0.{7 if os.environ.get('STAND_IN') else 1}:8090/local/sought?own", timeout=1) as r: return r.read().decode().strip()
@@ -117,24 +117,24 @@ class More:
         try:
             with open((R / 'logs' / f'.now{n}').read_text().strip(), 'rb') as h: h.seek(max(0, h.seek(0, 2) - 3000000)); return b"Entering state 'setup:" in h.read()
         except OSError: return False
-    def go(s, skill):
+    def go(s):
         free = s.room(); s.tried = time.time()
         if free < s.NEED: s.note('no room'); return say(f'no six more: {-free:.1f} GB short; 3v3 stays')
         s.note(''); say(f'six more for 6v6, {free:.1f} GB to spare'); s.run('stop', True); s.run('make', True)
         say(seat(MORE))
-        s.run('start'); s.run('queue'); s.head = heads(skill, MORE, 'more'); s.on, s.skill, s.small, s.came = True, skill, 0, False
+        s.run('start'); s.run('queue'); s.head = heads(MORE, 'more'); s.on, s.small, s.came = True, 0, False
     def stop(s):
         if s.head: s.head.kill()
         s.head = None
         if s.on: s.on = False; s.run('stop', True); say('the six more are gone')
-    def look(s, skill, anew=False):
-        if s.on and (anew or s.skill != skill or s.head.poll() is not None): s.head.kill(); s.head = heads(skill, MORE, 'more'); s.skill = skill
+    def look(s, anew=False):
+        if s.on and (anew or s.head.poll() is not None): s.head.kill(); s.head = heads(MORE, 'more')
         if time.time() - s.at < 3: return
         s.at = time.time(); l = s.seeks(); big = l in s.BIG
         if big: s.small = 0
         elif s.on: s.small = s.small or s.at
         if not s.on and s.at - s.tried > 60 and not big: s.note('' if s.room() >= s.NEED else 'no room')      # known before the search begins: the game asks only then how many a match needs
-        if big and not s.on and s.at - s.tried > 60: s.go(skill)
+        if big and not s.on and s.at - s.tried > 60: s.go()
         elif s.on and not s.came and s.at - s.tried > s.PATIENT:      # nobody waits at 2 of 12 for players who do not come
             s.came = all(s.runs(n) for n in MORE.split())
             if not s.came: s.note('they did not come'); say('the six did not all come; 3v3 until the next try'); s.stop(); s.tried = time.time() + 600
@@ -142,19 +142,18 @@ class More:
 def main():
     more = More() if os.environ.get('D1_MORE') else None; ready = Heads()
     cycle = Cycle(); watch = Watch()
-    on, head, seen, last = 0, None, False, time.time(); again = None if os.environ.get('STAND_IN') else subprocess.Popen([sys.executable, 'tools/regroup.py', 'COPIES=' + ((BASE + ' ' + MORE) if more else BASE).replace(' ', ','), 'ASK=1', 'SECS=14400'], stdout=open('logs/seq/regroup.txt', 'w'), stderr=subprocess.STDOUT)
+    on, head, seen, last = False, None, False, time.time(); again = None if os.environ.get('STAND_IN') else subprocess.Popen([sys.executable, 'tools/regroup.py', 'COPIES=' + ((BASE + ' ' + MORE) if more else BASE).replace(' ', ','), 'ASK=1', 'SECS=14400'], stdout=open('logs/seq/regroup.txt', 'w'), stderr=subprocess.STDOUT)
     try:
         while True:
             w = wanted()
             if w != on:
-                if not on: say(f'bots on, skill {w}'); crew('stop', True); crew('make', True); PEOPLE[1] += 1; say(seat(CREW)); crew('start'); crew('queue'); head = heads(w)
-                elif not w: say('bots off'); off(head); head = None; more and more.stop()
-                else: say(f'skill {w}'); head.kill(); head = heads(w)
+                if w: say('bots on'); crew('stop', True); crew('make', True); PEOPLE[1] += 1; say(seat(CREW)); crew('start'); crew('queue'); head = heads()
+                else: say('bots off'); off(head); head = None; more and more.stop()
                 on = w
-            if head and head.poll() is not None and ready.ended(): head = heads(on); ready.start()
+            if head and head.poll() is not None and ready.ended(): head = heads(); ready.start()
             anew = bool(on and cycle.look())
-            if anew: head.kill(); head = heads(on)
-            if on and more: more.look(on, anew); globals()['CREW'] = BASE + (' ' + MORE if more.on else '')
+            if anew: head.kill(); head = heads()
+            if on and more: more.look(anew); globals()['CREW'] = BASE + (' ' + MORE if more.on else '')
             if on and (l := watch.look()): back(l)
             if time.time() - last > 5:
                 last = time.time(); m = mine(); seen |= m

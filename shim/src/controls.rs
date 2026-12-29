@@ -95,6 +95,8 @@ fn counts(i: usize, down: bool, since: u64, pressed: bool, whole: bool) -> bool 
 fn whole(fighting: bool, asked: bool, ghost: u64, now: u64) -> bool { !fighting || asked || now < ghost }
 /// The weapon's key was taken for Y because the game's picture was there (it counts 0.4 s longer than it is seen). It is the weapon after all when the picture goes while it is held, or when it was only tapped.
 fn weapon_after_all(held: bool, since: u64, asked: bool) -> bool { if held { !asked } else { since < 350 } }
+/// Another weapon was asked for while the key that may be Y is down: that one counts, the last wish wins (29 Dec 2026: 4 and the wheel 0.03 s later brought the heavy weapon).
+fn another(y: usize, edge: &[bool; N]) -> bool { !edge[y] && [SWAP, PRIMARY, SPECIAL, HEAVY].iter().any(|i| *i != y && edge[*i]) }
 /// Which key is the held Y. Whoever has only the wheel or nothing at all for "Primary / special weapon" could not get to orbit (the user, 29 Dec 2026): then it is the key for the heavy weapon, which is a held Y on the controller too, or one of the other two weapons'. The wheel cannot be held.
 fn held_y(keys: &[[i32; 2]; N]) -> usize { [SWAP, HEAVY, PRIMARY, SPECIAL].into_iter().find(|i| keys[*i].iter().any(|k| *k > 0 && *k < WHEEL_UP)).unwrap_or(SWAP) }
 /// In the world, once a step of the game: the keys go to the game's actions as they are (acts.rs). No button is pressed, nothing is timed.
@@ -130,7 +132,7 @@ pub unsafe fn read(p: &mut Pad, fighting: bool) {
     static HOLD: AtomicBool = AtomicBool::new(false); static CALLED: AtomicU64 = AtomicU64::new(0); static WAS: Mutex<([bool; N], [u64; N], bool, [u64; 3])> = Mutex::new(([false; N], [0; N], false, [0; 3])); let mut w = WAS.lock().unwrap(); let s = set(); let t = GetTickCount64(); gather(t); let mut on = [false; N]; let mut edge = [false; N]; let mut up = [false; N]; let turned = [TURNED[0].swap(false, Relaxed), TURNED[1].swap(false, Relaxed)];
     for i in 0..N { let d = down(s.keys[i][0]) || down(s.keys[i][1]); edge[i] = d && (!w.0[i] || turned[0] && s.keys[i].contains(&WHEEL_UP) || turned[1] && s.keys[i].contains(&WHEEL_DOWN)); up[i] = !d && w.0[i]; if edge[i] { w.1[i] = t; } w.0[i] = d; }
     if edge[GHOST] { CALLED.store(t + 6000, Relaxed); } if [FIRE, AIM, 11, 12, 13].iter().any(|i| edge[*i]) { CALLED.store(0, Relaxed); }
-    let y = held_y(&s.keys); let asked = prompts::shown(3); let had = HOLD.load(Relaxed) && !edge[y]; if edge[y] || !w.0[y] { HOLD.store(false, Relaxed); } if w.0[y] && (y == SWAP || edge[y] || had || !fighting) && whole(fighting, asked, if y == SWAP { CALLED.load(Relaxed) } else { 0 }, t) { HOLD.store(true, Relaxed); }      // once begun it lasts until the key is let go
+    let y = held_y(&s.keys); let asked = prompts::shown(3); if y != SWAP && another(y, &edge) { HOLD.store(false, Relaxed); } let had = HOLD.load(Relaxed) && !edge[y]; if edge[y] || !w.0[y] { HOLD.store(false, Relaxed); } if w.0[y] && (y == SWAP || edge[y] || had || !fighting) && whole(fighting, asked, if y == SWAP { CALLED.load(Relaxed) } else { 0 }, t) { HOLD.store(true, Relaxed); }      // once begun it lasts until the key is let go
     for i in 0..N { on[i] = counts(i, w.0[i], t - w.1[i], w.1[i] != 0, i == y && HOLD.load(Relaxed)); }
     if y != SWAP && fighting && had && weapon_after_all(w.0[y], t - w.1[y], asked) { HOLD.store(false, Relaxed); edge[y] = true; }
     if y != SWAP && HOLD.load(Relaxed) { p.b[13] = true; edge[y] = false; }      // asked for by the game: it is Y now and no weapon
@@ -280,6 +282,7 @@ pub fn era() -> u64 { (ERA.load(Relaxed) | KEYS_LAST.load(Relaxed) as u64) << 1 
         let no = [false; N]; for s in ["sprint_hold 1\n", "aim_toggle 1\n", "crouch_hold 1\n", ""] { let _ = parsed(s); assert!(!moved(&no, &no, &no)); }
         let mut one = no; one[FIRE] = true; assert!(moved(&one, &no, &no) && moved(&no, &one, &no) && moved(&no, &no, &one));
     }
+    #[test] fn the_last_weapon_key_wins() { let e = |l: &[usize]| { let mut x = [false; N]; l.iter().for_each(|i| x[*i] = true); x }; assert_eq!([another(HEAVY, &e(&[])), another(HEAVY, &e(&[HEAVY])), another(HEAVY, &e(&[SPECIAL])), another(HEAVY, &e(&[FIRE]))], [false, false, true, false]); }
     #[test] fn a_tap_is_still_the_weapon() { assert_eq!([weapon_after_all(true, 100, true), weapon_after_all(true, 200, false), weapon_after_all(false, 120, true), weapon_after_all(false, 900, true)], [false, true, true, false]); }
     #[test] fn a_key_for_orbit() {
         let s = |x: &str| held_y(&parsed(x).keys); assert_eq!(s("swap 81 257\nheavy 51 256\n"), SWAP); assert_eq!(s("swap 0 0\nheavy 52 0\nprimary 256 0\nspecial 257 0\n"), HEAVY);      // the second: the user's own

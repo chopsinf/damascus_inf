@@ -7,7 +7,7 @@
     star status          is it running, can friends get in, bots, how busy the computer is, which version
     star name NAME       what your star is called (15 letters)
     star tunnel ADDRESS  the address of your playit tunnel, so that friends from outside get in (NAME:PORT, or off)
-    star bots N [SKILL]  how many bots this computer brings (0: a member's PC may bring them), skill 1 to 5
+    star bots N          how many bots this computer brings (0: a member's PC may bring them)
     star on | off        run now and at every start of the computer | stop, and stay off
     star restart         once more from the beginning
     star update [on | off | back]      look for a newer version now | by itself | never | the version before
@@ -112,7 +112,7 @@ def status():
     o.append(('Friends', 'can come from anywhere' if up and t.get('answers') else f'only from your home network: the tunnel does not answer. Is playit running?' if up and t.get('there') else f'only from your home network. {WORD} tunnel ADDRESS opens it to the others' if up else 'cannot come in'))
     if up: p = [x for x in s.get('people', ()) if str(x[2:3] and x[2]) != 'offline']; o.append(('Here now', f'{len(p)}' + (', and somebody is playing' if s.get('busy') and p else '')))
     want = keep.read(f('crew.txt'), '0 3').split(); b = [int(x) for x in s.get('bots', ()) if str(x).isdigit()]
-    o.append(('Bots', f'{b[1]} of {b[0]} are there, skill {b[2]}' + ('' if s.get('short', '-') == '-' else f'. {plain(s["short"], 200)}') if up and s.get('own') and len(b) == 3 else 'this computer brings none; one of the members may' if want[0] == '0' else f'{want[0]} wanted, but this computer is not set up for them' + (' (only a Mac can so far)' if NT else ' (mac/crew_mac.py)') if up else f'{want[0]} when it runs'))
+    o.append(('Bots', f'{b[1]} of {b[0]} are there' + ('' if s.get('short', '-') == '-' else f'. {plain(s["short"], 200)}') if up and s.get('own') and len(b) > 1 else 'this computer brings none; one of the members may' if want[0] == '0' else f'{want[0]} wanted, but this computer is not set up for them' + (' (only a Mac can so far)' if NT else ' (mac/crew_mac.py)') if up else f'{want[0]} when it runs'))
     c, m = load(); o.append(('Computer', ', '.join(x for x in (f'{c} % busy' if c is not None else '', f'{m:.1f} GB of memory free' if m else '', f'{shutil.disk_usage(ROOT).free / 1e9:.0f} GB of disk free', f'logs of friends: {size(f("logs")) / 1e6:.0f} MB') if x)))
     v = keep.version() or 'put here by hand'; no = keep.read(f('update.txt')).lower() == 'no'; o.append(('Version', v + (f'. New ones: switched off ({WORD} update on)' if no else '. New ones come by themselves' if keep.version() else f'. It gets no new ones by itself until you say once: {WORD} update'))); (x := k.get('said') or keep.read(f('update.say'))) and o.append(('Last news', plain(x, 200)))
     for a, b in o: tell(f'  {a:<10} {b}')
@@ -129,18 +129,16 @@ def tunnel(a):
     elif not re.fullmatch(r'(?=.*[A-Za-z])[\w-]+(\.[\w-]+)+:\d{1,5}', a) or not 0 < int(a.rpartition(':')[2]) < 65536: raise Oops('That is no address of a tunnel. On playit.gg it stands beside your tunnel, like NAME.at.ply' + '.gg:12345')
     else: guard(USER); d.mkdir(mode=0o700, exist_ok=True); keep.put(d / 'address.txt', a + '\n'); tell('Kept. On playit.gg the tunnel has to be: UDP, to 127.0.0.1, port 24454.')
     keeper() and (order('restart'), tell(f'The star starts once more with it. In half a minute {WORD} status says whether friends can get in.'))
-def bots(n, skill=''):
-    w = (keep.read(f('crew.txt')) or '0 3').split()
-    if not n.isdigit() or int(n) > 11 or skill and skill not in '12345': raise Oops(f'{WORD} bots N [SKILL]: 0 to 11, skill 1 to 5')
-    skill = skill or (w[1] if len(w) > 1 else '3')
+def bots(n):
+    if not n.isdigit() or int(n) > 11: raise Oops(f'{WORD} bots N: 0 to 11')
     if int(n) and NT: raise Oops('A star on Windows brings no bots itself yet. A member who turns bots on in the game brings them for everybody.')
     if int(n):
         import crew_mac
         if (why := crew_mac.missing()): raise Oops('This Mac is not set up for bots yet: ' + why)
     guard(USER); s = state()
-    if s.get('own') and int(n): party(f'bots {n}'); until(lambda: not f('party.do').exists(), 5); party(f'skill {skill}'); return tell(f'{n} bots, skill {skill}. Each needs about a minute to get in.')
+    if s.get('own') and int(n): party(f'bots {n}'); return tell(f'{n} bots. Each needs about a minute to get in.')
     if keeper() and s.get('busy'): raise Oops('Somebody is playing or searching. The star has to start once more for this: try again later.')
-    keep.put(f('crew.txt'), f'{n} {skill}'); tell(f'{n} bots, skill {skill}.' if int(n) else 'No bots from this computer; one of the members may bring them.'); keeper() and order('restart')
+    keep.put(f('crew.txt'), f'{n} 3'); tell(f'{n} bots.' if int(n) else 'No bots from this computer; one of the members may bring them.'); keeper() and order('restart')
 RUN = r'Software\Microsoft\Windows\CurrentVersion\Run'; ENTRY = 'damascus star'
 def entry(on):
     """Windows: the star starts when you sign in. For this user only, no administrator is asked."""
@@ -201,7 +199,7 @@ def main():
         elif k == 'status': status()
         elif k == 'name': name_(rest)
         elif k == 'tunnel' and rest: tunnel(rest)
-        elif k == 'bots' and a[1:]: bots(*a[1:3])
+        elif k == 'bots' and a[1:]: bots(a[1])
         elif k in ('on', 'off', 'restart', 'begin', 'wrapper'): dict(on=on, off=off, restart=restart, begin=begin, wrapper=wrapper)[k]()
         elif k == 'update': update_(rest.lower())
         elif k == 'setup': setup(rest)

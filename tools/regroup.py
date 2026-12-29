@@ -25,7 +25,7 @@ def lineup():
         with urllib.request.urlopen(f"http://127.0.{os.environ.get('D1_NET', '0')}.{ASK}:8090/local/lineup", timeout=2) as r: t = r.read().decode().split()
     except OSError: return None
     return ('', list(C)) if len(t) != 4 else (t[0], [int(x) for x in t[2].split(',') if x.isdigit()])
-LISTS = {0x5459ec33: 'elimination', 0x40cb1b93: 'clash', 0xc0c6e343: 'trials', 0x05e233c7: 'rumble', 0xd7d8887b: 'salvage', 0x8431e527: 'control', 0x8e631e45: 'rift', 0x24a4f762: 'supremacy'}; 
+LISTS = {0x5459ec33: 'elimination', 0x40cb1b93: 'clash', 0xc0c6e343: 'trials', 0x05e233c7: 'rumble', 0xd7d8887b: 'salvage', 0x8431e527: 'control', 0x8e631e45: 'rift', 0x24a4f762: 'supremacy', 0xa69f1ab0: 'skirmish', 0xe732d0e4: 'zone', 0x5feed93e: 'doubles'}; 
 TOWER = 0xdf283afb
 LIST = [os.environ.get('LIST') or 'elimination']; RAW = ['']      # RAW: what the person's server said last
 def sought():

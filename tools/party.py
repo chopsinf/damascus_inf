@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Playing with others, begun and ended from the page in the game while it runs: this PC hosts, joins a host, leaves again, as often as one likes, without a restart (D1_PARTY=1).
 Runs inside tools/main.py: Party(user, number, log, crew).start(). The page writes user/party.do, a line; what is going on stands in user/party.txt, and our server (server/near.py party()) learns there who is here. The bridge is a program of its own that lives only while one hosts or is joined.
-    party.do:   host | leave | join TEXT | skill N (1 to 5) | new: another invitation, the old one lets nobody in any more
+    party.do:   host | leave | join TEXT | new: another invitation, the old one lets nobody in any more
                 star KEY: join the star this key is for and remember it (user/star.txt) | star leave: forget it | star off, star on: not now, again | invite N, join N, accept N, bring N (with everybody I lead), decline N, boot N, lead N, fireteam leave, fireteam lead (the leader is gone and our game leads), fireteam in (our game is in their fireteam now), fireteam coming (it is not, and tries), in N (N is really in ours): on a star
-                How many bots there are nobody chooses: whether there are any stands in lineup.txt (the BOTS button above LAUNCH: both | enemy | mine | off), how good they are in crew.txt; as many load as this PC carries (tools/crew.py), and the server seats as many as the mode has places left (server/lineup.py, star.py). Only the owner of a computer without the game says a number: bots N (0 to 11), and it stands before the skill in crew.txt
+                How many bots there are nobody chooses: whether there are any stands in lineup.txt (the BOTS button above LAUNCH: both | enemy | mine | off); as many load as this PC carries (tools/crew.py), and the server seats as many as the mode has places left (server/lineup.py, star.py). Only the owner of a computer without the game says a number: bots N (0 to 11), and it stands in crew.txt. Nor how good they are: every bot has a skill of its own, by its name (tools/squad.py skill())
     party.txt:  state me person words invite way bots player.., see ONE EXE; and, for a guest whose router keeps the host out:  answer D1A-..  to be sent to the host, who pastes it as they would an invitation (join TEXT)
                 host N: whose word counts for a search. carrier N: the guest who brings the party's bots, because the host has no game (D1_NO_GAME, mac/host.py); bots, expect and the names then come from there. person: whose match it is for the game's teams (shim/src/teams.rs): the host, or with a host without a game everybody's own number
                 nogame yes: the host is a computer without the game
@@ -134,23 +134,12 @@ class Party:
     def __init__(s, user, number, log, crew=None):
         s.user, s.me, s.log, s.crew = os.path.abspath(user), int(number), log, crew; s.file = lambda n: os.path.join(s.user, n); s.who = identity(s.user); s.q = queue.Queue(); s.over = threading.Event(); s.again = None
         s.state, s.words, s.note, s.child, s.last, s.where, s.join, s.tries = 'solo', '', ('', 0), None, {}, None, '', 0; s.tunnel = Tunnel(s.user, log); s.there, s.names, s.due = 0, {}, []; s.since = 0; s.outside = ''; s.told = None, 0; s.lined = None, 0, ''; s.offered = '', 0; s.waits = None; s.star = Star(s.user); s.docked = False; s.shine = 'connecting', ''; s.dim = False; s.next = 0; s.slips = 0; s.wrong = '', 0; s.does = ''; s.apart = False; s.came = 0; s.heard = 0; s.held = s.placed = None; s.played = False      # docked: the bridge that runs is the one to the star; shine: how that stands; dim: not now (star off); does: what our game is at, by our server; apart: a search or match began here without the star
-        w = get(s.file('crew.txt')).split(); w = w if len(w) in (1, 2) and all(x.isdigit() for x in w) else []; s.skill = max(1, min(5, int(w[-1]))) if w else 3; s.owned = min(MOST, int(w[0])) if len(w) == 2 else 0; s.chose = s.picked(); s.asked = None; s.had = -1e9
-        if len(w) == 2 and not bridge.NOGAME:      # as versions up to 0.1.16 wrote it, the number before the skill: 0 was none, whatever the button said. Once only: the skill alone is written back
-            way = get(s.file('lineup.txt')).strip(); new = 'off' if not s.owned else way if way in ('both', 'enemy', 'mine', 'off') else 'both'; new != way and put(s.file('lineup.txt'), new); s.set(s.skill)
-        s.bots = s.number()
-    def picked(s):
-        """When this player chose the level of the bots; 0: never. Before there was skill.txt: when crew.txt was written, if it says something else than the usual 3."""
-        try: n = int(get(s.file('skill.txt')).strip() or 0)
-        except ValueError: n = 0
-        if not n and s.skill != 3:
-            try: n = int(os.stat(s.file('crew.txt')).st_mtime); put(s.file('skill.txt'), str(n))      # written down at once: crew.txt may be written anew for another reason
+        w = get(s.file('crew.txt')).split(); w = w if len(w) in (1, 2) and all(x.isdigit() for x in w) else []; s.owned = min(MOST, int(w[0])) if w and bridge.NOGAME else 0; s.asked = None; s.had = -1e9
+        if len(w) == 2 and not bridge.NOGAME:      # as versions up to 0.1.16 wrote it, the number before the skill: 0 was none, whatever the button said. Once only: then the file goes. A number alone (0.1.17, 0.1.18) was the skill, and nobody reads it
+            way = get(s.file('lineup.txt')).strip(); new = 'off' if not int(w[0]) else way if way in ('both', 'enemy', 'mine', 'off') else 'both'; new != way and put(s.file('lineup.txt'), new)
+            try: os.remove(s.file('crew.txt'))
             except OSError: pass
-        return min(n, int(time.time()))
-    def level(s):
-        """How good our bots have to be: what was chosen last by anybody here, as the host tells the one who brings them; otherwise our own setting."""
-        c = s.carry() or {}; l = s.last.get('level') if s.state == 'hosting' and bridge.NOGAME else None
-        if s.carrying() and c.get('skill'): return c['skill']
-        return l[0] if l and l[0] and l[1] > s.chose else s.skill
+        s.bots = s.number()
     def number(s):
         """How many bots we would have: all that a match may have room for, or none. Nobody chooses it; what this PC carries is for tools/crew.py, who gets a seat for the server. None when the button above LAUNCH says off (tools/crew.py waits as long before it sends them away: one may think again), or nobody has touched it yet."""
         if bridge.NOGAME: return s.owned      # its owner's word (mac/star.py bots N)
@@ -160,15 +149,15 @@ class Party:
         """The bots who are wanted now: always, also when nobody hosts, except in a friend's game, where the host has some. Until 27 Dec 2026 they came only after HOST A GAME."""
         s.bots = s.number(); c = s.carry()
         if s.docked and s.state == 'joined' and not s.carrying() and not (c or {}).get('by') and not (c or {}).get('own') and time.time() - s.came < 5: return      # the star is just about to ask for ours: not away and back again
-        n = (0 if s.state in ('joining', 'again') or s.state == 'joined' and not s.carrying() else s.bots), s.level()      # in a party on a computer without the game one guest brings them, once the host has given that guest their numbers
-        if s.star.key and s.asked and n[0] > s.asked[0] and s.does == 'match': return      # the line to the star broke in a match: ours do not load in the middle of it
-        if n != s.asked: s.asked = n; s.want(n[0])
+        n = 0 if s.state in ('joining', 'again') or s.state == 'joined' and not s.carrying() else s.bots      # in a party on a computer without the game one guest brings them, once the host has given that guest their numbers
+        if s.star.key and s.asked is not None and n > s.asked and s.does == 'match': return      # the line to the star broke in a match: ours do not load in the middle of it
+        if n != s.asked: s.asked = n; s.want(n)
     def carry(s): return s.last.get('carry') if s.state in ('hosting', 'joined') else None
     def carrying(s): return s.state == 'joined' and bool((s.carry() or {}).get('mine'))
     def offer(s):
         """To our bridge: the bots we would bring, for a host who has none (bridge.py bring())."""
         if s.state != 'joined' or not s.child: s.offered = '', 0; return
-        mine = s.carrying(); x = json.dumps(dict(bots=min(s.bots, getattr(s.crew, 'most', MOST)), skill=s.skill, plays=s.level(), chose=s.chose, expect=s.due if mine else [], names=s.names if mine else {}), separators=(',', ':')).replace(' ', '\\u0020')
+        mine = s.carrying(); x = json.dumps(dict(bots=min(s.bots, getattr(s.crew, 'most', MOST)), expect=s.due if mine else [], names=s.names if mine else {}), separators=(',', ':')).replace(' ', '\\u0020')
         if x != s.offered[0] or time.time() - s.offered[1] > 5: s.offered = x, time.time(); s.tell('carry ' + x)
     def wait(s):
         """How far is our own search? Our server knows (server/near.py waiting()); asked beside everything else, as it may have to ask the others."""
@@ -183,7 +172,6 @@ class Party:
         while not s.over.wait(.7):
             try: a = f"127.0.{os.environ.get('D1_NET', '0')}.{s.me}"; c = http.client.HTTPConnection(a, 8090, timeout=4, source_address=(a, 0)); c.request('GET', '/local/people'); r = c.getresponse(); w = json.loads(r.read(9999)) if r.status == 200 else {}; c.close(); s.child and s.state == 'hosting' and s.tell('states ' + json.dumps(w, separators=(',', ':')).replace(' ', '\\u0020'))
             except (OSError, ValueError, http.client.HTTPException): pass
-    def set(s, skill, bots=None): s.skill = max(1, min(5, skill)); s.owned = s.owned if bots is None else max(0, min(MOST, bots)); put(s.file('crew.txt'), f'{s.owned} {s.skill}' if bridge.NOGAME else f'{s.skill}')
     # ---- for main.py
     def start(s):
         for f in ('party.do', 'party.do.now'):      # an order from the last time is nobody's wish now
@@ -217,12 +205,10 @@ class Party:
         elif k in ('invite', 'join', 'accept', 'bring', 'decline', 'boot', 'lead', 'in') and re.fullmatch(r'\d{1,2}', t): s.team(k, int(t))
         elif k == 'fireteam' and t.lower() in ('leave', 'lead', 'in', 'coming'): s.team(t.lower(), 0)
         elif k == 'join': s.enter(t)
-        elif k in ('bots', 'skill') and t.isdigit():
-            if k == 'skill': s.set(int(t[:3]))
-            elif bridge.NOGAME: s.set(s.skill, int(t[:3]))
+        elif k == 'bots' and t.isdigit():
+            if bridge.NOGAME: s.owned = min(MOST, int(t[:3])); put(s.file('crew.txt'), f'{s.owned} {bridge.SKILL}')      # the second number for a version before 0.1.19, should one come back
             elif not int(t[:3]): put(s.file('lineup.txt'), 'off'); s.had = -1e9      # a page from before that still sends a number: none, or some
             elif get(s.file('lineup.txt')).strip() not in ('both', 'enemy', 'mine'): put(s.file('lineup.txt'), 'both')
-            if k == 'skill': s.chose = int(time.time()); put(s.file('skill.txt'), str(s.chose))
         elif k == 'new':
             c = evening(s.user, True)
             if s.state == 'hosting': s.code = c; s.tell('code ' + c); s.say('This is a new invitation. The old one lets nobody in any more; who is here stays.')
@@ -283,12 +269,12 @@ class Party:
         if k in ('declined', 'full', 'gone', 'late', 'booted'): s.tale = n, t
     def want(s, n=None):
         if not s.crew: return
-        try: s.crew.want(s.bots if n is None else n, s.level())      # 0 ends them; crew.stop() is for whoever made the crew: after it none come any more
+        try: s.crew.want(s.bots if n is None else n)      # 0 ends them; crew.stop() is for whoever made the crew: after it none come any more
         except Exception as e: s.log(f'PARTY the test players: {type(e).__name__} {e}')
     def count(s):
         told, beat = '', 0
         while not s.over.wait(1):
-            if not s.asked or not s.asked[0]: s.there, s.names, s.due = 0, {}, []; continue
+            if not s.asked: s.there, s.names, s.due = 0, {}, []; continue
             try: s.due = list(s.crew.expect()) if hasattr(s.crew, 'expect') else []; n = int(s.crew.there()); l = s.crew.copies() if hasattr(s.crew, 'copies') else range(2, 2 + n); w = s.crew.names() if hasattr(s.crew, 'names') else {}; s.names = {int(k): bridge.clean_name(str(w.get(k, '')).encode()) or f'Bot {k}' for k in l}; s.there = n; k = json.dumps(s.names, separators=(',', ':')).replace(' ', '\\u0020'); beat += 1; (k != told or beat % 5 == 0) and s.child and s.tell('names ' + k); told = k      # again now and then: the bridge may be a new one
             except Exception: s.there, s.names, s.due = 0, {}, []
     # ---- the bridge
@@ -429,9 +415,9 @@ class Party:
         o += [('state', s.state), ('me', s.me), ('person', person), ('host', host), ('words', words)]; by and o.append(('carrier', by)); (c or bridge.NOGAME) and o.append(('nogame', 'yes')); s.waits and o.append(('waiting', *s.waits))
         if s.state == 'hosting': o += [('invite', s.invite), ('way', s.way)]
         if s.state == 'joining' and s.answer: o += [('answer', s.answer)]
-        if s.asked and s.asked[0]: o += [('expect', ','.join(map(str, s.due)) or '-'), ('short', getattr(s.crew, 'words', '') or '-')]      # who of them is here or on the way (server/lineup.py waits for these), and why not all
+        if s.asked: o += [('expect', ','.join(map(str, s.due)) or '-'), ('short', getattr(s.crew, 'words', '') or '-')]      # who of them is here or on the way (server/lineup.py waits for these), and why not all
         elif s.state == 'hosting' and by: o += [('expect', ','.join(map(str, c['expect'])) or '-'), ('short', '-')]
-        o += [('bots', c['bots'], sum(x[0] in HELP for x in d.get('on', ())), c['skill']) if s.state == 'hosting' and by else ('bots', s.bots, s.there, s.level() if s.carrying() or s.state != 'joined' else (c or {}).get('plays') or s.skill), ('player', s.me, s.name(s.file('player.json'), f'Guardian {s.me}'), '-', 'you')]
+        o += [('bots', c['bots'], sum(x[0] in HELP for x in d.get('on', ()))) if s.state == 'hosting' and by else ('bots', s.bots, s.there), ('player', s.me, s.name(s.file('player.json'), f'Guardian {s.me}'), '-', 'you')]
         if s.state in ('hosting', 'joined'):
             o += [('player', n, bridge.clean_name(str(w).encode()) or f'Bot {n}' if n in HELP else g(n, w), ms(t), 'bot' if n in HELP else 'host' if n == host else 'friend') for n, w, t in d.get('on', ()) if n != s.me]
         if s.state == 'hosting' or s.carrying(): o += [('player', n, w, '-', 'bot') for n, w in sorted(s.names.items()) if n in HELP]

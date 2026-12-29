@@ -128,8 +128,8 @@ pub fn nth(p: &Party, i: usize) -> u32 { p.others().get(i).map_or(0, |x| x.n) }
             let wait: Vec<_> = if ask::on() { vec![] } else { p.open() }; /* the game asks (ask.rs) */ if let Some(i) = wait.first() { q.text(x, y + 14.0, 1, GOLD, -1, &format!("{} invites you to a fireteam.", guest(&i.1))); q.button([x, y + 38.0, 304.0, 44.0], "Join", false, true, Act::Party(YES, i.0 as i32)); q.button([x + 316.0, y + 38.0, 304.0, 44.0], "No, thanks", false, false, Act::Party(NO, i.0 as i32)); y += 112.0; }
             let y1 = if wait.is_empty() { y } else { y - 112.0 }; q.text(x, y + 14.0, 1, WHITE, -1, "Your fireteam"); let m = p.mates();
             if m.is_empty() { q.lines(x, y + 52.0, 610.0, GREY, "You are on your own. Choose somebody at the right to invite or join them."); } else { let l = wrap(&format!("You and {}", m.iter().map(|x| x.name()).collect::<Vec<_>>().join(", ")), 0, 610.0); let n = l.len().min(3); for (i, t) in l.iter().take(3).enumerate() { q.text(x, y + 52.0 + 28.0 * i as f32, 0, FAINT, -1, t); } q.button([x, y + 46.0 + 28.0 * n as f32, 300.0, 34.0], "Leave the fireteam", false, false, Act::Party(ALONE, 0)); }
-            bots(q, end - 200.0); crowd(q, x + 640.0, y1, p, picked, first); leave(q, x, end, name, sure); }
-        _ => { if state != "connecting" { q.button([x, y, 400.0, 44.0], "Try again now", false, true, Act::Party(AGAIN, 0)); y += 64.0; } q.lines(x, y + 14.0, 1200.0, GREY, "Until then everything works on this PC as always, bots too."); bots(q, end - 200.0); leave(q, x, end, name, sure); }
+            bots(q, end - 158.0); crowd(q, x + 640.0, y1, p, picked, first); leave(q, x, end, name, sure); }
+        _ => { if state != "connecting" { q.button([x, y, 400.0, 44.0], "Try again now", false, true, Act::Party(AGAIN, 0)); y += 64.0; } q.lines(x, y + 14.0, 1200.0, GREY, "Until then everything works on this PC as always, bots too."); bots(q, end - 158.0); leave(q, x, end, name, sure); }
     }
 }
 fn leave(q: &mut Sheet, x: f32, y: f32, name: &str, sure: bool) { q.button([x, y, 400.0, 44.0], if sure { "Sure? You need the key again" } else { "Leave this star" }, false, false, Act::Party(AWAY, 0)); if sure { let t = format!("The game forgets {name}."); q.text(x, y - 18.0, 0, GOLD, -1, &t); } }
@@ -150,7 +150,7 @@ pub fn trying() -> Option<Arc<Party>> { let mut t = TRY.lock().ok()?; if t.as_re
 pub const KINDS: [&str; 9] = ["none", "connecting", "connected", "alone", "crowd", "invited", "full", "away", "refused"];
 pub fn sample(kind: &str) -> Option<Party> {
     let state = match kind { "alone" | "crowd" | "invited" | "full" => "connected", k if KINDS.contains(&k) => k, _ => return None }; let who = |l: &[(u32, &str, &str, u32, &str)]| l.iter().map(|x| One { n: x.0, name: x.1.into(), does: x.2.into(), team: x.3, tag: x.4.into() }).collect::<Vec<_>>();
-    let mut p = Party { state: if state == "connected" { "joined" } else { "solo" }.into(), me: 9, person: 9, bots: [5, 5, 3], due: 5, star: Star { state: state.into(), name: if state == "none" { "" } else { "Mini" }.into(), words: String::new() }, ..Default::default() }; if state != "connected" { return Some(p) }
+    let mut p = Party { state: if state == "connected" { "joined" } else { "solo" }.into(), me: 9, person: 9, bots: [5, 5], due: 5, star: Star { state: state.into(), name: if state == "none" { "" } else { "Mini" }.into(), words: String::new() }, ..Default::default() }; if state != "connected" { return Some(p) }
     p.crowd = who(&[(9, "Guardian", "orbit", 0, "")]); if kind == "alone" { return Some(p) }
     p.crowd = who(&[(9, "Guardian", "orbit", if matches!(kind, "crowd" | "full") { 9 } else { 0 }, "FOX"), (7, "Anna", "orbit", 0, "FOX"), (8, "Old Ironside", "match Clash", 0, ""), (10, "nightjar", "searching Control", 0, "OWL"), (11, "Kestrel", "tower", 0, ""), (26, "Quill", "offline", 0, "")]);
     if matches!(kind, "crowd" | "full") { for x in &mut p.crowd { if matches!(x.n, 7 | 8 | 10) { x.team = 9; } } for n in 40..60u32 { p.crowd.push(One { n, name: "MWMWMWMWMWMWMWM".into(), does: ["match Trials of Osiris", "orbit", "searching Iron Banner", "offline"][n as usize % 4].into(), team: 0, tag: "WWWW".into() }); } }
@@ -161,7 +161,7 @@ pub fn sample(kind: &str) -> Option<Party> {
 pub fn pretend(p: &mut Party, t: &str) {
     let (w, r) = t.split_once(' ').unwrap_or((t, "")); let n = r.parse::<u32>().unwrap_or(0); let me = p.me as u32; let set = |p: &mut Party, who: u32, team: u32| for x in &mut p.crowd { if x.n == who { x.team = team; } };
     match (w, r) { ("star", "leave") => *p = sample("none").unwrap_or_default(), ("star", _) => *p = sample("connected").unwrap_or_default(), ("accept" | "join" | "bring", _) if n > 0 => { p.invited.retain(|x| x.0 != n); let t = p.crowd.iter().find(|x| x.n == n).map_or(n, |x| if x.team > 0 { x.team } else { n }); set(p, n, t); set(p, me, t); }
-        ("decline", _) => p.invited.retain(|x| x.0 != n), ("invite", _) => { let t = if p.team() > 0 { p.team() } else { me }; set(p, me, t); set(p, n, t); } ("fireteam", _) => set(p, me, 0), ("skill", _) => p.bots[2] = n, _ => {} }
+        ("decline", _) => p.invited.retain(|x| x.0 != n), ("invite", _) => { let t = if p.team() > 0 { p.team() } else { me }; set(p, me, t); set(p, n, t); } ("fireteam", _) => set(p, me, 0), _ => {} }
 }
 #[cfg(test)] pub static ONE: Mutex<()> = Mutex::new(());      // tests that answer made-up invitations take turns
 pub fn told(t: &str) -> String {

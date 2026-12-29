@@ -6,7 +6,7 @@
 //! Both only on the game's own thread (tick), in the states they are meant for. Read out of the code, not taken from another project.
 use super::*;
 /// What tools/regroup.py and queue.sh call the lists, and their numbers in the table of activities.
-const LISTS: [(&str, u16); 9] = [("clash", 343), ("supremacy", 345), ("rift", 348), ("control", 344), ("rumble", 347), ("elimination", 349), ("trials", 350), ("zone", 350), ("salvage", 356)];
+const LISTS: [(&str, u16); 11] = [("clash", 343), ("supremacy", 345), ("rift", 348), ("control", 344), ("rumble", 347), ("elimination", 349), ("trials", 350), ("zone", 358), ("salvage", 356), ("skirmish", 346), ("doubles", 359)];
 const ORBIT: i32 = 0x1b; const CREATES: i32 = 0x1c; const SEARCHES: i32 = 0x1d; const WORLD: i32 = 0x24;      // places in the game's list of states, exe+0x12276b0
 const BACKOUT: i32 = 3; const TO_ORBIT: i32 = 10;                                                                // .. and of reasons, exe+0x15d43b0
 #[derive(Clone, Copy, PartialEq)] pub enum Way { Into(u16), Out, Home }
@@ -91,4 +91,4 @@ unsafe fn instead(b: usize, place: usize, target: usize, real: &AtomicUsize, our
     let mut o = 0; VirtualProtect(p as P, 5, 0x40, &mut o); *((p + 1) as *mut [u8; 4]) = d; VirtualProtect(p as P, 5, o, &mut o); mouse::fresh(p, 5);
 }
 #[cfg(test)] mod tests { use super::*; #[test] fn only_trials_ends_in_orbit() { assert!(once([0xc0c6e343, 0]) && once([1, 0xdac3c217]) && !once([0, 0]) && !once([0x40cb1b93, 0x811c9dc5])); assert_eq!(call(0x5ff1fd, 0x4afae0), [0xe8, 0xde, 0x08, 0xeb, 0xff, 0x84, 0xc0]); assert_eq!(call(0x5ff1ec, 0x4afa10), [0xe8, 0x1f, 0x08, 0xeb, 0xff, 0x84, 0xc0]); }
-    #[test] fn words() { assert_eq!(number("trials"), Some(350)); assert_eq!(number("tower"), None); assert!(bots("1 both 2,3,4")); assert!(!bots("1 off -")); assert!(!bots("")); } }
+    #[test] fn words() { assert_eq!(number("trials"), Some(350)); assert_eq!(number("skirmish"), Some(346)); assert_eq!(number("tower"), None); assert!(bots("1 both 2,3,4")); assert!(!bots("1 off -")); assert!(!bots("")); } }

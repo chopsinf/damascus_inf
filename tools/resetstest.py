@@ -9,4 +9,5 @@ t = at(2026, 12, 28, 16, 0)
 for _ in range(530):
     n = r.after(t); u = time.gmtime(n); want('a Tuesday', u.tm_wday, 1); want('new at that second', (r.week(n) - r.week(n - 1), r.day(n) - r.day(n - 1)), (1, 1)); want('the game\'s clock', time.gmtime(r.game(n))[3:6], (9, 0, 0)); t = n
 d = r.day(t0 := at(2027, 1, 1, 0, 0)); [want('days never go back', r.day(t0 + h * 1800) >= r.day(t0 + h * 1800 - 1800), True) for h in range(1, 17520)]
+r.AHEAD = 7 * r.DAY; want('the test clock, a week ahead', r.week() - r.week(time.time()), 1); r.AHEAD = 0.0      # D1_AHEAD
 print('resets test: pass' if not bad else '\n'.join(bad[:9]) + '\nresets test: FAIL')

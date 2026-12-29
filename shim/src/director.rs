@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! The Crucible page of the director: Clash where Supremacy stands, Trials of Osiris where Zone Control stands (asked for by the user, 25 Dec 2026). The game takes every activity's record by its number from one function of its
-//! book (exe+0x2e2e40 gives the book, entry 101 of its table the record); that function hands out the other record for these two. D1_DIRECTOR=0 leaves the page as it is, D1_DIRECTOR=345:343,358:350 is what is done without it.
+//! The Crucible page of the director: which lists stand on it and where (PAGE below; the user, 25 and 29 Dec 2026). The game takes every activity's record by its number from one function of its
+//! book (exe+0x2e2e40 gives the book, entry 101 of its table the record); that function can hand out another record for a test (D1_DIRECTOR=345:343; it crashed for Trials). D1_DIRECTOR=0 leaves the page as it is.
 use super::*;
 static REAL: AtomicUsize = AtomicUsize::new(0); static DONE: AtomicU32 = AtomicU32::new(0); static PAIRS: std::sync::OnceLock<Vec<(u16, u16)>> = std::sync::OnceLock::new();
 fn pairs() -> &'static Vec<(u16, u16)> { PAIRS.get_or_init(|| env("D1_DIRECTOR").unwrap_or_default().split(',').filter_map(|x| { let (a, b) = x.split_once(':')?; Some((a.parse().ok()?, b.parse().ok()?)) }).collect()) }
@@ -11,22 +11,38 @@ unsafe fn asked(i: u16) {
     let w: Vec<String> = s[..n].iter().filter(|x| **x > b && **x < b + 0x1200000).map(|x| format!("{:x}", x - b)).collect(); if !matches!(i, 345 | 349 | 358) && !w.iter().any(|x| x == "734218") { return } let mut h = 0u32; for x in w.join(" ").bytes() { h = h.wrapping_mul(31) ^ x as u32; } if SEEN.lock().unwrap().insert((i, h)) { l!("DIRECTOR {i} asked for by {}", w.join(" ")); }
 }
 unsafe extern "system" fn record(book: usize, i: u16) -> usize { asked(i); let real: unsafe extern "system" fn(usize, u16) -> usize = std::mem::transmute(REAL.load(Relaxed)); let i = pairs().iter().find(|p| p.0 == i).map_or(i, |p| p.1); real(book, i) }
-/// The Crucible page's own variants, by their names: Clash (hidden behind Control) goes where Supremacy is, Trials of Osiris (hidden behind Elimination) where Zone Control is. Name and activities come from the new one, the conditions
-/// stay those of the place, so it is open as before. The place of Zone Control has five entries (366, Zone Control, Mayhem Clash, Doubles, Mayhem Rumble) and the game's calendar opens one of them: with the real clock on that was Doubles
-/// (the user, 27 Dec 2026), so all five are Trials. The lists are found by their distance, which is made anew. The page lists the hidden ones first.
-unsafe fn swap(e: usize) {
-    static FROM: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2]; const NEW: [u32; 2] = [0x77a7caea, 0x2dbebe5e]; const OLD: [&[u32]; 2] = [&[0xdda3d1f9], &[0x3d69637f, 0x13c1089c, 0x2a3a7206, 0x3d4a7a8b, 0xe511eff4]]; let id = *(e as *const u32);
-    if id == NEW[1] { admit(); }
-    if let Some(k) = NEW.iter().position(|x| *x == id) { if FROM[k].load(Relaxed) == 0 || *(FROM[k].load(Relaxed) as *const u32) != id { FROM[k].store(e, Relaxed); } }
-    if let Some(k) = OLD.iter().position(|x| x.contains(&id)) { let f = FROM[k].load(Relaxed); if f == 0 || !on(k) { return } if !scan::readable(f, 40) || *(f as *const u32) != NEW[k] { FROM[k].store(0, Relaxed); return }
-        *((e + 0x10) as *mut i64) = *((f + 0x10) as *const i64) + f as i64 - e as i64; *((e + 8) as *mut i64) = *((f + 8) as *const i64); *(e as *mut u64) = *(f as *const u64); l!("DIRECTOR: {} in its place", ["Clash", "Trials of Osiris"][k]); }
+/// WHAT STANDS WHERE on the Crucible page: the one place to change it. (which of the page's 21 entries, x, y). Every playlist this build has is an entry of its own, with its own name, text, picture and activity; an entry that is not
+/// named here is shut. Two at one place: the later one wins. The places are the game's own: the row at y 496, the one above it and the private match as in this build's data (xboxone_investment_globals_0130_6, entry 50), and those of the
+/// page of April 2016 (0130_4, entry 50): two featured lists beside the top, and the three Classic lists under the row, where the private match stood higher to make room. Numbers are the upper left corner of a picture 128 wide on 1920x1080.
+const PAGE: [(usize, u16, u16); 10] = [
+    (CONTROL, 608, 496), (CLASH, 752, 496), (ELIMINATION, 896, 496), (SALVAGE, 1040, 496), (RUMBLE, 1184, 496),
+    (TRIALS, 896, 312),      // free beside it, once two featured lists: (754, 331) and (1038, 331)
+    (SUPREMACY, 736, 730), (SKIRMISH, 896, 730), (RIFT, 1056, 730),      // once Classic 6v6, Classic 3v3 and Classic Free-For-All
+    (PRIVATE, 896, 610),
+];
+const CLASH: usize = 0; const CONTROL: usize = 3; const SUPREMACY: usize = 5; const RIFT: usize = 7; const TRIALS: usize = 9; const ELIMINATION: usize = 10; const SKIRMISH: usize = 11; const SALVAGE: usize = 12; const RUMBLE: usize = 13; const PRIVATE: usize = 20;
+/// The others that can be put on the page: Rumble Supremacy, Combined Arms, Zone Control, Mayhem Clash, Doubles, Mayhem Rumble. 1, 2, 4, 6 and 8 are Iron Banner's.
+#[allow(dead_code)] const MORE: [(&str, usize); 6] = [("Rumble Supremacy", 14), ("Combined Arms", 15), ("Zone Control", 16), ("Mayhem Clash", 17), ("Doubles", 18), ("Mayhem Rumble", 19)];
+/// The entries' names in their order: how the page is known, and that nothing in it was moved.
+const NAMES: [u32; 21] = [0x77a7caea, 0x2ba71e4c, 0x16b0ad3c, 0xdfaa02e6, 0x6896ba80, 0xdda3d1f9, 0x9ad31b0b, 0x67f7fa35, 0xafe850ef, 0x2dbebe5e, 0x83fe5604, 0xc7b5d542, 0x4c964c9d, 0x4505a7e4, 0xf786445c, 0x13c1089c, 0x3d69637f, 0x2a3a7206, 0x3d4a7a8b, 0xe511eff4, 0x683c3bcb];
+const DOOR: usize = 3; const WALL: usize = 1;      // whose conditions an entry gets that is on the page (Control's, always open) or is not (Iron Banner Clash's: shut unless the calendar has an Iron Banner, and its last line is of July 2025)
+/// The page's list of entries is in memory with everything in its place?
+unsafe fn page(first: usize) -> bool { scan::readable(first, 21 * 40) && NAMES.iter().enumerate().all(|(i, n)| *((first + i * 40) as *const u32) == *n) }
+/// Which entries are open is decided while orbit loads, entry by entry (state() below): before the first answer all of them get the conditions they need, so the game itself finds them open, shows no padlock and lets them start. An entry has
+/// 40 bytes: name, how many activities (+8), how far on they lie (+0x10), how many conditions (+0x18), how far on those lie (+0x20). Until 29 Dec 2026 two entries were given the contents of others; that way there was no more room than before.
+unsafe fn arrange(e: usize) {
+    let id = *(e as *const u32); let Some(i) = NAMES.iter().position(|n| *n == id) else { return }; if i == TRIALS && REAL.load(Relaxed) != 0 { admit(); } let first = e - i * 40; if !page(first) { return }
+    let conditions = |k: usize| { let p = first + k * 40; (*((p + 0x18) as *const i64), (p + 0x20) as i64 + *((p + 0x20) as *const i64)) }; let (door, wall) = (conditions(DOOR), conditions(WALL));
+    if conditions(CLASH) == door { return }
+    for k in (0..PRIVATE).filter(|k| *k != DOOR && *k != WALL) { let p = first + k * 40; let c = if PAGE.iter().any(|x| x.0 == k) { door } else { wall }; *((p + 0x18) as *mut i64) = c.0; *((p + 0x20) as *mut i64) = c.1 - (p + 0x20) as i64; }      // the private match keeps its own
+    l!("DIRECTOR: {} lists on the Crucible page", PAGE.len());
 }
-/// For a search without the page (search.rs), where swap() never came by: Trials' conditions made ready. False: too early, the book has not been asked yet.
+/// For a search without the page (search.rs), where arrange() never came by: Trials' conditions made ready. False: too early, the book has not been asked yet.
 pub unsafe fn ready() -> bool { if REAL.load(Relaxed) == 0 { return false } admit(); true }
 /// Trials asks for a passage and a full fireteam of three. Both stand in a block of 48 bytes its record points to (+0x20: name, name, fewest and most in a fireteam, players, .., the item asked for): from the third word on it gets
 /// what Elimination has, 1 to 3 and nothing asked. The record's +0x90 is the light it wants (370). The passage itself is asked for by a rule: flag 2815, sent by the server (bap.py FLAGS).
 unsafe fn admit() {
-    if !on(1) { return } let real: unsafe extern "system" fn(usize, u16) -> usize = std::mem::transmute(REAL.load(Relaxed)); let c = (std::mem::transmute::<usize, unsafe extern "system" fn() -> usize>(GetModuleHandleW(std::ptr::null()) as usize + 0x2e2e40))();
+    if !on() { return } let real: unsafe extern "system" fn(usize, u16) -> usize = std::mem::transmute(REAL.load(Relaxed)); let c = (std::mem::transmute::<usize, unsafe extern "system" fn() -> usize>(GetModuleHandleW(std::ptr::null()) as usize + 0x2e2e40))();
     let at = |i: u16, hash: u32| { let r = real(c, i); if r == 0 || *(r as *const u32) != hash { return None } let p = r + 0x20 + *((r + 0x20) as *const i64) as usize; let w = std::slice::from_raw_parts(p as *const u32, 12); if w[3] == 3 && w[4] == 6 { Some((r, p)) } else { None } };
     let (Some((re, e)), Some((rt, t))) = (at(349, 0x5459ec33), at(350, 0xc0c6e343)) else { return l!("DIRECTOR: Trials' conditions not where expected") }; if *((t + 8) as *const u32) == 1 { return }
     for k in 2..12 { *((t + k * 4) as *mut u32) = *((e + k * 4) as *const u32); } for k in [0x8c, 0x90] { *((rt + k) as *mut u32) = *((re + k) as *const u32); } l!("DIRECTOR: Trials: one to three in a fireteam, any light"); teams();
@@ -39,11 +55,11 @@ unsafe fn teams() {
     while p < a { if scan::readable(p, 0x1000) { let w = std::slice::from_raw_parts_mut(p as *mut u32, 0x400); for i in 0..0x400 - 9 { if w[i] == 0xd7966266 && w[i + 1..i + 9] == [3, 2, 2, 3, 3, 0, 3, 3] { w[i + 4] = 1; w[i + 7] = 1; done = true; l!("DIRECTOR: Trials starts with one in each team ({:x} before its record)", real(c, 350) - (p + i * 4)); } } } p += 0x1000 - 0x40; }
     if !done { l!("DIRECTOR: Trials' match rules not found, or done before"); }
 }
-/// D1_DIRECTOR=clash, trials, or 0 for neither; both without it.
-fn on(k: usize) -> bool { env("D1_DIRECTOR").is_none_or(|x| x.contains(["clash", "trials"][k])) }
+/// D1_DIRECTOR=0 leaves the page as this build has it.
+fn on() -> bool { static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *ON.get_or_init(|| env("D1_DIRECTOR").is_none_or(|x| x != "0")) }
 /// A button of the director has several variants {name, list of activities, list of states with their conditions}; exe+0xffa120 says which state a variant is in, and the best one is shown. D1_DIRLOG=1 writes them all down once.
 unsafe extern "system" fn state(ctx: usize, e: usize, cell: usize) -> i32 {
-    let real: unsafe extern "system" fn(usize, usize) -> i32 = std::mem::transmute(GetModuleHandleW(std::ptr::null()) as usize + 0xffa120); swap(e); let r = real(ctx, e); if env("D1_DIRLOG").is_none() { return r }
+    let real: unsafe extern "system" fn(usize, usize) -> i32 = std::mem::transmute(GetModuleHandleW(std::ptr::null()) as usize + 0xffa120); if on() { arrange(e); } let r = real(ctx, e); if env("D1_DIRLOG").is_none() { return r }
     static SEEN: std::sync::Mutex<std::collections::BTreeSet<usize>> = std::sync::Mutex::new(std::collections::BTreeSet::new()); if !SEEN.lock().unwrap().insert(e) { return r }
     let to = |f: usize| f + *(f as *const i64) as usize + 0x10; let l = to(e + 0x10); let acts: Vec<String> = (0..(*((e + 8) as *const i32)).clamp(0, 40) as usize).map(|j| (*((l + j * 24 + 4) as *const u16)).to_string()).collect();
     let s = to(e + 0x20); let n = (*((e + 0x18) as *const i64)).clamp(0, 12) as usize; let states: Vec<String> = (0..n).map(|j| { let x = s + j * 24; let k = *((x + 8) as *const i64); let steps = if (1..60).contains(&k) { let q = to(x + 16); (0..k as usize).map(|i| format!("{}:{}", *((q + i * 8) as *const u8), *((q + i * 8 + 4) as *const u16))).collect::<Vec<_>>().join(" ") } else { format!("<{k}>") }; format!("{}[{steps}]", *(x as *const i8)) }).collect();
@@ -54,9 +70,10 @@ unsafe extern "system" fn look(it: usize) -> usize {
     let (list, n, t) = (*((it + 8) as *const usize), *((it + 0x19) as *const i8) as isize, *((it + 0x20) as *const usize)); let lines = t + 0x18 + *((t + 0x18) as *const i64) as usize + 0x10; dress(list, lines); (lines as isize + n * 80) as usize
 }
 unsafe fn dress(list: usize, lines: usize) {
-    static LAST: AtomicUsize = AtomicUsize::new(0); let first = list + 0x10 + *((list + 0x10) as *const i64) as usize + 0x10; if *(first as *const u32) != 0x77a7caea || *((list + 8) as *const i32) < 17 || LAST.swap(lines, Relaxed) == lines { return }
-    for (new, place) in [(0usize, 5usize), (9, 15), (9, 16), (9, 17), (9, 18), (9, 19)] { if on((new == 9) as usize) { *((lines + place * 80 + 0x10) as *mut u32) = *((lines + new * 80 + 0x10) as *const u32); } }      // +0x10 the picture's name, +0x18 its place on the page
-    if env("D1_DIRLOG").is_some() { for i in 0..*((list + 8) as *const i32) as usize { l!("LOOK {i} at {:x}: {}", lines + i * 80, (0..20).map(|k| format!("{:08x}", *((lines + i * 80 + k * 4) as *const u32))).collect::<Vec<_>>().join(" ")); } }
+    let first = list + 0x10 + *((list + 0x10) as *const i64) as usize + 0x10; if !on() || *(first as *const u32) != NAMES[0] || *((list + 8) as *const i32) != 21 { return }
+    let at = |k: usize| (lines + k * 80 + 0x18) as *mut [u16; 2]; if PAGE.iter().all(|x| *at(x.0) == [x.1, x.2]) || !page(first) { return }      // +0x10 the picture's name, +0x18 its place on the page
+    for x in PAGE { *at(x.0) = [x.1, x.2]; } l!("DIRECTOR: every list in its place");
+    if env("D1_DIRLOG").is_some() { for i in 0..21 { l!("LOOK {i} at {:x}: {}", lines + i * 80, (0..20).map(|k| format!("{:08x}", *((lines + i * 80 + k * 4) as *const u32))).collect::<Vec<_>>().join(" ")); } }
 }
 unsafe fn replace(b: usize, at: usize, old: &[u8], to: usize) {
     let at = b + at; if std::slice::from_raw_parts(at as *const u8, old.len()) != old { return l!("DIRECTOR: unexpected code at {:x}", at - b) } let mut w = [0u8; 12]; w[..2].copy_from_slice(&[0x48, 0xb8]); w[2..10].copy_from_slice(&to.to_le_bytes()); w[10..].copy_from_slice(&[0xff, 0xe0]);
@@ -161,4 +178,11 @@ pub unsafe fn tick() {
     let b = GetModuleHandleW(std::ptr::null()) as usize; let book: unsafe extern "system" fn() -> usize = std::mem::transmute(b + 0x2e2e40); let c = book(); if c == 0 { return } DONE.store(1, Relaxed); listen(b);
     let at = *(c as *const usize) + 101 * 8; let real = *(at as *const usize); let mut o = 0; REAL.store(real, Relaxed); if VirtualProtect(at as P, 8, 4, &mut o) == 0 { return l!("DIRECTOR: the table cannot be written") }
     *(at as *mut usize) = record as *const () as usize; VirtualProtect(at as P, 8, o, &mut o); l!("DIRECTOR: {:?}, was exe+{:x}", pairs(), real.wrapping_sub(b));
+}
+#[cfg(test)] mod tests { use super::*;
+    /// No list twice, no two in one another's way (a picture is 128 wide, about 110 high to the eye), none beyond the page, and what has no place is not Iron Banner's own.
+    #[test] fn the_page() { for (i, a) in PAGE.iter().enumerate() { assert!(a.0 < 21 && ![1, 2, 4, 6, 8].contains(&a.0) && a.1 + 128 <= 1920 && a.2 + 128 <= 1080); for b in &PAGE[i + 1..] { assert!(a.0 != b.0 && (a.1.abs_diff(b.1) >= 128 || a.2.abs_diff(b.2) >= 110), "{a:?} {b:?}"); } } for k in [CLASH, CONTROL, TRIALS, PRIVATE] { assert!(PAGE.iter().any(|x| x.0 == k)); } }
+    /// The page as it lies in memory: entries, then the conditions they point to. What is on it has Control's afterwards, the rest Iron Banner's, and a second look changes nothing.
+    #[test] fn doors() { let mut m = vec![0u64; 21 * 5 + 64]; let b = m.as_mut_ptr() as usize; for k in 0..21 { unsafe { *((b + k * 40) as *mut u32) = NAMES[k]; *((b + k * 40 + 0x18) as *mut i64) = 2 + k as i64; *((b + k * 40 + 0x20) as *mut i64) = (21 * 40 + k * 16) as i64 - (k * 40 + 0x20) as i64; } }
+        let see = |k: usize| unsafe { (*((b + k * 40 + 0x18) as *const i64), k * 40 + 0x20 + *((b + k * 40 + 0x20) as *const i64) as usize - 21 * 40) }; for e in [11, 0, 20] { unsafe { arrange(b + e * 40) }; for k in 0..21 { let from = if k == PRIVATE { k } else if PAGE.iter().any(|x| x.0 == k) { DOOR } else { WALL }; assert_eq!(see(k), (2 + from as i64, from * 16), "entry {k}"); } } }
 }

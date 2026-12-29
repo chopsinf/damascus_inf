@@ -61,7 +61,7 @@ pub fn picture(w: u32, h: u32, have: (u32, u32), put: impl FnOnce(&[u8]) -> bool
 pub fn told(t: &str) -> String {
     let w: Vec<&str> = t.split_whitespace().collect(); let n = |i: usize| w.get(i).and_then(|x| x.parse::<u32>().ok()).unwrap_or(0);
     match w.first().copied() { None => {} Some("off") => if let Ok(mut t) = TRY.lock() { *t = None; }, Some("at") => { AT_[0].store(n(1).clamp(8, 1264), Relaxed); AT_[1].store(n(2).min(920), Relaxed); }
-        Some(why @ ("players" | "bots" | "loading")) => if let Ok(mut t) = TRY.lock() { *t = Some((std::time::Instant::now(), Party { state: "joined".into(), wait: Some(Wait { have: n(1), need: n(2), why: why.into() }), due: n(3), bots: [n(3), n(4), 3], ..Default::default() })); }, _ => return "party wait | wait players|bots|loading HAVE NEED [BOTS THERE] | wait at X Y | wait off".into() }
+        Some(why @ ("players" | "bots" | "loading")) => if let Ok(mut t) = TRY.lock() { *t = Some((std::time::Instant::now(), Party { state: "joined".into(), wait: Some(Wait { have: n(1), need: n(2), why: why.into() }), due: n(3), bots: [n(3), n(4)], ..Default::default() })); }, _ => return "party wait | wait players|bots|loading HAVE NEED [BOTS THERE] | wait at X Y | wait off".into() }
     look(); let n = NOTE.lock().map(|n| if n.on { format!("shown: {} {}", n.said.0, n.said.1) } else { "nothing shown".into() }).unwrap_or_default(); format!("{n}; the list is '{}'", LIST.lock().map(|l| l.clone()).unwrap_or_default())
 }
 #[cfg(test)] mod tests { use super::*;

@@ -88,7 +88,7 @@ def tiers(c, place, on, q):
     for x in o.active(book()[c], on, bytes(q)):
         for k, _, most, _ in x.get('weights', []): v[k - 5] += most * 516 * o.SHARE[place] / 60
     return v
-def temper(name, r): bold, wait = STYLES[name][:2]; return round(min(.4, max(-.3, bold + r.gauss(0, .09))), 2), round(min(1.6, max(.4, wait * r.uniform(.8, 1.25))), 2), round(min(1, max(-1, r.gauss(0, .55))), 2)
+def temper(name, r): bold, wait = STYLES[name][:2]; return round(min(.4, max(-.3, bold + r.gauss(0, .09))), 2), round(min(1.6, max(.4, wait * r.uniform(.8, 1.25))), 2)      # how good somebody is comes from the name alone: squad.py skill()
 def gun(c, on, q):
     """What squad.Gun wants to know: name, kind, magazine, seconds between shots, liked metres, last metres, frames held, metres from which the sight pays, seconds to swap and to load. From the numbers of this roll; the scales are ours, set by the eleven guns the players were tried with."""
     it = book()[c]; s, _ = o.worth(it, on, bytes(q)); f = lambda k, d=50: min(100, max(0, s.get(k, d))); k = KIND[it['type']]; rate, reach, load, mag, charge = f(12), f(14), f(23), f(20), f(15)
@@ -133,8 +133,8 @@ def person(n, cls, sub, style, r, used, sets, shades, seen, clans, tag):
     nodes[sub] = ''.join(on)
     name = called(random.Random(f'{tag}:{n} name'), seen, D['words'])      # dice of its own: a name that is taken somewhere changes nothing else
     seen.add(name.lower()); looks = D['looks']; gear.update({13: one_of(r, shades, used), 9: one_of(r, looks[9], used), 14: one_of(r, looks[14], used), 12: one_of(r, looks[12], used)})
-    clan = r.choice(clans) if clans and r.random() < .2 else ('', '') if r.random() < .1 else clan_name(r); clans.append(clan) if clan[0] else None; nerve, wait, skill = temper(style, r); s = o.SUBCLASSES[sub]
-    guns = [gear[pl] for pl in GUNS]; return dict(name=name, clan=clan[0], tag=clan[1], cls=cls, sub=B[sub]['name'].lower(), style=style, guns=guns[:2], heavy=guns[2], nerve=nerve, wait=wait, skill=skill, stats=[round(v) for v in have],
+    clan = r.choice(clans) if clans and r.random() < .2 else ('', '') if r.random() < .1 else clan_name(r); clans.append(clan) if clan[0] else None; nerve, wait = temper(style, r); s = o.SUBCLASSES[sub]
+    guns = [gear[pl] for pl in GUNS]; return dict(name=name, clan=clan[0], tag=clan[1], cls=cls, sub=B[sub]['name'].lower(), style=style, guns=guns[:2], heavy=guns[2], nerve=nerve, wait=wait, stats=[round(v) for v in have],
         gear={str(k): v for k, v in sorted(gear.items())}, nodes={str(k): v for k, v in nodes.items()}, seeds={str(k): v for k, v in seeds.items()}, arms={str(c): gun(c, nodes[c], bytes.fromhex(seeds[c])) for c in guns}, face=faces.some(f'{tag}:{n}', cls), who=f'{style} with ' + ', '.join(title(c) for c in guns), match=tag)
 def crowd(base, match, seats, taken=()):
     """Everybody for one match. seats: {copy: 0 Titan, 1 Hunter, 2 Warlock, or None to be drawn}; the class of a running copy cannot change. taken: names that sit somewhere still."""

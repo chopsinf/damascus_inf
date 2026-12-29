@@ -38,8 +38,8 @@ fn run(l: &str) -> String {
     let a: Vec<&str> = l.split_whitespace().collect(); let num = |i: usize, d: u64| a.get(i).and_then(|x| x.parse().ok()).unwrap_or(d); let now = pace::beat();
     if matches!(a.first(), Some(&("press" | "stick" | "tap" | "cursor" | "search" | "leave"))) && gamelog::entered("setup:orbit").is_some() { STEERS.store(true, Relaxed); }
     match a.first().copied().unwrap_or("") {
-        // search clash|control|elimination|trials|rumble|salvage: from orbit, no menu needed. leave: out of the search. leave world: a test player home from the Tower
-        "search" => { let Some(n) = a.get(1).and_then(|x| search::number(x)) else { return "search clash|control|elimination|trials|rumble|salvage".into() }; return search::order(search::Way::Into(n)) }
+        // search clash|control|elimination|trials|rumble|salvage|supremacy|skirmish|rift|zone|doubles: from orbit, no menu needed. leave: out of the search. leave world: a test player home from the Tower
+        "search" => { let Some(n) = a.get(1).and_then(|x| search::number(x)) else { return "search clash|control|elimination|trials|rumble|salvage|supremacy|skirmish|rift|zone|doubles".into() }; return search::order(search::Way::Into(n)) }
         "leave" => { if a.get(1) == Some(&"world") { if env("D1_NO_RENDER").is_none() { return "only for test players".into() } return search::order(search::Way::Home) } return search::order(search::Way::Out) }
         "press" | "stick" => { let mut end = now; let mut i = 1; while i < a.len() { let Some(k) = input::name(a[i]) else { return format!("unknown button {}", a[i]) }; let n = a.get(i + 1).and_then(|x| x.parse::<u64>().ok()); i += if n.is_some() { 2 } else { 1 }; let e = now + 1 + n.unwrap_or(5); end = end.max(e); KEYS.lock().unwrap().push((k, e)); } while pace::beat() < end + 1 { nap(); } }
         "wait" => while pace::beat() < now + num(1, 30) { nap(); },
@@ -123,7 +123,7 @@ fn run(l: &str) -> String {
         "delay" => { if let Some(n) = a.get(1).and_then(|x| x.parse::<u32>().ok()) { mouse::STEPS_ON.store(n, Relaxed); } return format!("from the aim to the finished picture: {}", mouse::delays()) }
         "queue" => { if let Some(n) = a.get(1).and_then(|x| x.parse::<u32>().ok()) { vk::QUEUE.store(n, Relaxed); } return format!("left out from {} ms on", vk::QUEUE.load(Relaxed)) }
         "native" => return unsafe { native::told() },
-        "party" => return pages::friends::told(l),      // party [star STATE (made up) | star KEY | invite N | join N | accept N | decline N | fireteam leave | host | join TEXT | leave | bots N | skill N | say TEXT | fits]: what the page CONNECT WITH A STAR knows, and its buttons
+        "party" => return pages::friends::told(l),      // party [star STATE (made up) | star KEY | invite N | join N | accept N | decline N | fireteam leave | host | join TEXT | leave | bots both, enemy, mine, off | say TEXT | fits]: what the page CONNECT WITH A STAR knows, and its buttons
         "stall" => { let n = l.split_whitespace().nth(1).and_then(|x| x.parse().ok()).unwrap_or(0); pages::STALL.store(n, Relaxed); return format!("pages open {n} ms later"); }
         "mid" => { for (i, x) in a[1..].iter().filter_map(|x| x.parse().ok()).take(5).enumerate() { pages::MID[i].store(x, Relaxed); } }
         "tryon" => { if let Some(x) = a.get(1) { tryon::want(x.parse().ok()); } return tryon::told() } "ship" => tryon::ship(),

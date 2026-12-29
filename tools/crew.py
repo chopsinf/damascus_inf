@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The test players of whoever hosts, started and ended from inside a running game: whole copies of the game without a picture, their servers, and one program that plays them all (player.py). Needs nothing but this Python and Windows.
-    c = Crew(root, person, log); c.want(3, 2): three of them, of skill 2 (0 to 11, 1 to 5); again with other numbers at any time; c.there(): how many are ready; c.words: a sentence for the person, or ''; c.stop()
+    c = Crew(root, person, log); c.want(3): three of them (0 to 11); again with another number at any time; c.there(): how many are ready; c.words: a sentence for the person, or ''; c.stop()
 want() returns at once. want(0) and stop() end everything within two seconds, whatever it was doing: it all hangs in one Windows job, which also ends when the program that holds the Crew does.
 The work is done by a second program, `crew.py serve`: it is started again when it breaks, and hundreds of small waits in it hold nobody up. Of what tools/friend.sh does, bots.py (new people after every match, who is lost), regroup.py (into the list the
 person searches in, together again, out of what one gets stuck in) and roster.py (who they are) do their work here too.
-Try it beside a running game, from a terminal: crew.py PERSON=1 BOTS=3 SKILL=3 [SECS=900]; then `want 5 2`, `state` or `stop` and Enter."""
+Try it beside a running game, from a terminal: crew.py PERSON=1 BOTS=3 [SECS=900]; then `want 5`, `state` or `stop` and Enter."""
 import ctypes, json, os, queue, re, subprocess, sys, threading, time, urllib.request; from ctypes import wintypes as w; from pathlib import Path
 FIRST = (2, 3, 4, 5, 6); MORE = (20, 21, 22, 23, 24, 25); MOST = len(FIRST) + len(MORE)      # with one person twelve, a full match of six against six. D1_MORE (tests): five wanted, and six more by themselves for such a list, as in bots.py
 EACH, FREE = 1.1, 3.0                                           # GB counted for a copy (measured 28 Dec 2026 with three in a Clash match: asks for 0.83 to 0.98, in memory 0.9 while loading, 0.13 to 0.25 while playing), and GB that must stay free for the person's game and the PC
@@ -34,13 +34,13 @@ class Job:
 class Crew:
     GAME = None      # tests: a Python file that stands in for the game
     def __init__(s, root, person, log=None):
-        s.root, s.person, s.log = Path(root).resolve(), int(person), log or (lambda t: None); s.wish = (0, 3); s.state = {}; s.lock = threading.RLock(); s.p = s.job = None; s.tries = 0; s.next = 0; s.beside = Beside(s.root, s.person, s.log); s.limit = None; s.look = 0; s.can = 0; s.weighed = -1e9
+        s.root, s.person, s.log = Path(root).resolve(), int(person), log or (lambda t: None); s.wish = 0; s.state = {}; s.lock = threading.RLock(); s.p = s.job = None; s.tries = 0; s.next = 0; s.beside = Beside(s.root, s.person, s.log); s.limit = None; s.look = 0; s.can = 0; s.weighed = -1e9
         threading.Thread(target=s._keep, daemon=True).start()
-    def want(s, n, skill=3):
-        """So many of that skill from now on."""
-        n, skill = max(0, min(MOST, int(n))), max(1, min(5, int(skill)))
+    def want(s, n):
+        """So many from now on. How good each one is comes from the name (squad.py skill())."""
+        n = max(0, min(MOST, int(n)))
         with s.lock:
-            s.wish = (n, skill)
+            s.wish = n
             if not n: s._end()
             elif s.p and s.p.poll() is None: s._tell()
             else: s.next = 0; s._start()
@@ -49,7 +49,7 @@ class Crew:
         """So many can run here beside the person's own game, as far as is known: what a party may be promised, and by what it chooses the PC that brings them. What the memory and the processor carry, and what Beside has learned. While they run: how many of them are here or on the way.
         Until 29 Dec 2026 only what Beside had learned: the number came from a setting, and a PC could promise more than it has room for."""
         now = time.monotonic()
-        if s.p and s.wish[0] >= MOST and (l := s.expect()): s.can = len(l); s.weighed = now
+        if s.p and s.wish >= MOST and (l := s.expect()): s.can = len(l); s.weighed = now
         elif now - s.weighed > 60: s.can = min(cores(), len(s.copies()) + room(memory())); s.weighed = now      # not at every look: other programs take and give memory all the time
         return max(0, min(MOST, s.beside.limit()[0], s.can))
     def there(s): return len(s.copies())
@@ -66,9 +66,9 @@ class Crew:
         return {int(k): v for k, v in s.state.get('names', {}).items()}
     def stop(s):
         """None any more, as want(0). Whoever hosts again just wants some again."""
-        s.want(0, s.wish[1])
+        s.want(0)
     def _tell(s):
-        try: s.limit = s.beside.limit(time.monotonic() - s.began); s.p.stdin.write('most %d %d %s\n' % s.limit + 'want %d %d\n' % s.wish); s.p.stdin.flush()
+        try: s.limit = s.beside.limit(time.monotonic() - s.began); s.p.stdin.write('most %d %d %s\n' % s.limit + 'want %d\n' % s.wish); s.p.stdin.flush()
         except (OSError, ValueError): pass      # it has just ended: _keep sees to it
     def _start(s):
         try:
@@ -96,7 +96,7 @@ class Crew:
                 try: s.beside.turn(len({*s.expect(), *s.copies()}))      # also those who only play their match to the end
                 except Exception as e: s.log(f'the pace of the game was not read: {e!r}')
             with s.lock:
-                if not s.wish[0]: continue
+                if not s.wish: continue
                 if s.p and s.p.poll() is None and s.beside.limit(time.monotonic() - s.began) != s.limit: s._tell()
                 if s.p:
                     if s.p.poll() is None: continue
@@ -240,7 +240,7 @@ class Far:
 class Serve:
     STEP = 1.3      # seconds between two starts
     def __init__(s, root, person, game=None):
-        s.root, s.person, s.standin = root, person, game; s.skill = 3; s.n = 0; s.copies = {}; s.head = None; s.playing = (); s.played = 0; s.changed = 0; s.last = 0; s.said = None; s.words = ''; s.off = 0; s.big = s.small = 0; s.tried = -1e9; s.seated = set(); s.orders = queue.Queue(); s.live = []; s.lock = threading.Lock(); s.spare = 0; s.due = []; s.limit = 99, False, ''
+        s.root, s.person, s.standin = root, person, game; s.n = 0; s.copies = {}; s.head = None; s.playing = (); s.changed = 0; s.last = 0; s.said = None; s.words = ''; s.off = 0; s.big = s.small = 0; s.tried = -1e9; s.seated = set(); s.orders = queue.Queue(); s.live = []; s.lock = threading.Lock(); s.spare = 0; s.due = []; s.limit = 99, False, ''
         sys.argv = ['bots.py']; sys.path.insert(0, str(root / 'tools')); os.chdir(root); import bots, regroup, roster, together
         s.b, s.g, s.r, s.t = bots, regroup, roster, together; bots.CREW = ''; s.cycle = bots.Cycle(); s.watch = bots.Watch(); s.heads = bots.Heads()
         regroup.C = []; regroup.ASK = person; regroup.BOTS = (*FIRST, *MORE); regroup.LEAD = False; regroup.MENUS = False; regroup.WAITS = True; regroup.QUICK[0] = True; regroup.a.clear(); roster.TELL = lambda n, l: regroup.live(n, l); s.group = regroup.Group()
@@ -342,27 +342,25 @@ class Serve:
         try: s.start(c); s.wrong = ''
         except (OSError, ValueError, KeyError) as e: c.fails += 1; c.end(); c.next = time.time() + min(60, 5 * 2 ** c.fails); s.say(f'copy {c.n} could not be started: {e!r}'); s.wrong = 'A test player could not be started: ' + (e.strerror or str(e) if isinstance(e, OSError) else 'its files are damaged') + '.'
     def play(s, now):
-        """The program that plays them. It is made anew when somebody else sits there, for another skill, and when others are there than it knows; for the last one not in the middle of a match, unless one plays without a head."""
+        """The program that plays them. It is made anew when somebody else sits there, and when others are there than it knows; for the last one not in the middle of a match, unless one plays without a head."""
         all_ = tuple(sorted(c.n for c in s.copies.values() if c.game)); anew = s.cycle.look() if all_ else False
         if all_ != s.playing: s.changed = s.changed or now
         else: s.changed = 0
         if not any(c.ready for c in s.copies.values()): s.quiet(); return
-        fight = [n for n in all_ if s.busy(n)]; h = s.__dict__.get('wish'); h = s.wish = h if h and h[0] == s.skill else (s.skill, now)      # another level counts from the next match on, and when nobody has pressed for 3 s: on a star anybody may choose it, and new heads stand still until they have the map
+        fight = [n for n in all_ if s.busy(n)]
         if s.head is None: why = 'start'
         elif s.head.poll() is not None: why = 'stopped' if s.heads.ended() else ''
         elif anew: why = 'new people'
-        elif s.played != s.skill and not fight and now - h[1] >= 3: why = f'skill {s.skill}'
         elif s.changed and now - s.changed > 3 and (not fight or any(n not in s.playing for n in fight)): why = 'others'
         else: why = ''
         if not why: return
-        level = s.played if fight and s.played else s.skill      # new heads in the middle of a match go on as good as the old ones were
-        s.quiet(); f = open(s.root / 'logs' / 'crew' / 'heads.txt', 'w'); s.head = subprocess.Popen([sys.executable, *ISO, str(s.root / 'tools' / 'player.py'), 'COPIES=' + ','.join(map(str, all_)), 'SECS=9999999', f'SKILL={level}'], cwd=s.root, env=s.environ(), stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, creationflags=HIDDEN); f.close()
-        s.heads.start(); s.playing, s.played, s.changed = all_, level, 0; s.say(f'heads for {all_}: {why}')
+        s.quiet(); f = open(s.root / 'logs' / 'crew' / 'heads.txt', 'w'); s.head = subprocess.Popen([sys.executable, *ISO, str(s.root / 'tools' / 'player.py'), 'COPIES=' + ','.join(map(str, all_)), 'SECS=9999999'], cwd=s.root, env=s.environ(), stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, creationflags=HIDDEN); f.close()
+        s.heads.start(); s.playing, s.changed = all_, 0; s.say(f'heads for {all_}: {why}')
     def quiet(s):
         if s.head and s.head.poll() is None: s.head.kill(); s.head.wait()
         s.head = None
     def tell(s, now):
-        t = [c.n for c in s.copies.values() if c.ready and c.on()]; x = dict(there=sorted(t), expect=[] if s.off else s.due, wanted=s.n, skill=s.skill, words=s.words, names={n: p['name'] for n in t if (p := s.r.sits(n))})
+        t = [c.n for c in s.copies.values() if c.ready and c.on()]; x = dict(there=sorted(t), expect=[] if s.off else s.due, wanted=s.n, words=s.words, names={n: p['name'] for n in t if (p := s.r.sits(n))})
         if x != s.said: s.said = x; print('STATE ' + json.dumps(x), flush=True)
     def together(s):
         """Beside the rest, because it waits for many small things: into the person's list, and out of whatever one is stuck in."""
@@ -391,17 +389,17 @@ class Serve:
             s.step(); time.sleep(.5)
     def order(s, l):
         if len(l) == 4 and l[0] == 'most': s.limit = int(l[1]), l[2] == '1', l[3]
-        if len(l) == 3 and l[0] == 'want': s.n, s.skill = int(l[1]), int(l[2]); s.say(f'wanted: {s.n} of skill {s.skill}')
+        if len(l) == 2 and l[0] == 'want': s.n = int(l[1]); s.say(f'wanted: {s.n}')
 def main():
     if sys.argv[1:2] == ['serve']: sys.stdout.reconfigure(encoding='utf-8', errors='replace'); sys.stderr = sys.stdout; return Serve(Path(sys.argv[2]), int(sys.argv[3]), (sys.argv + [None])[4]).run()
-    a = dict(x.split('=', 1) for x in sys.argv[1:] if '=' in x); sys.stdout.reconfigure(encoding='utf-8', errors='replace'); c = Crew(a.get('ROOT') or Path(__file__).resolve().parent.parent, a.get('PERSON', 1), lambda t: print(t, flush=True)); c.want(int(a.get('BOTS', 3)), int(a.get('SKILL', 3))); q = queue.Queue(); threading.Thread(target=lambda: [q.put(l) for l in sys.stdin], daemon=True).start(); end = time.time() + float(a.get('SECS', 1e9)); was = None
+    a = dict(x.split('=', 1) for x in sys.argv[1:] if '=' in x); sys.stdout.reconfigure(encoding='utf-8', errors='replace'); c = Crew(a.get('ROOT') or Path(__file__).resolve().parent.parent, a.get('PERSON', 1), lambda t: print(t, flush=True)); c.want(int(a.get('BOTS', 3))); q = queue.Queue(); threading.Thread(target=lambda: [q.put(l) for l in sys.stdin], daemon=True).start(); end = time.time() + float(a.get('SECS', 1e9)); was = None
     try:
         while time.time() < end:
             try: l = q.get(timeout=.5).split()
             except queue.Empty: l = []
             if l[:1] == ['stop']: break
-            if l[:1] == ['want'] and len(l) > 1: c.want(int(l[1]), int((l + [c.wish[1]])[2]))
-            if (x := (c.there(), c.wish, c.words)) != was or l[:1] == ['state']: was = x; print(f'--- {c.there()} of {c.wish[0]} there, skill {c.wish[1]}: {c.names()} {c.words}', flush=True)
+            if l[:1] == ['want'] and len(l) > 1: c.want(int(l[1]))
+            if (x := (c.there(), c.wish, c.words)) != was or l[:1] == ['state']: was = x; print(f'--- {c.there()} of {c.wish} there: {c.names()} {c.words}', flush=True)
     except KeyboardInterrupt: pass
     t = time.monotonic(); c.stop(); print(f'ended in {time.monotonic() - t:.2f} s')
 if not NT: sys.path.append(str(Path(__file__).resolve().parent.parent / 'mac')); __import__('crew_mac').put_in(globals())

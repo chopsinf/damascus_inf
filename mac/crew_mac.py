@@ -5,7 +5,7 @@ python3 mac/crew_mac.py wine            makes Wine's own folder for them once (a
 python3 mac/crew_mac.py check           runs mac/check/check.exe in it
 python3 mac/crew_mac.py                 says what is still missing
 Between them and everybody else stands mac/relay.py (UDP; Wine cannot give two programs the same port on different loopback addresses).
-Then  python3 tools/crew.py PERSON=31 BOTS=1 SECS=300  for the first one, and with mac/host.py running: "3 2" in mac/user/crew.txt (three of them, of skill 2) before it starts, or the line "bots 3" in mac/user/party.do at any time.
+Then  python3 tools/crew.py PERSON=31 BOTS=1 SECS=300  for the first one, and with mac/host.py running: "3" in mac/user/crew.txt (three of them) before it starts, or the line "bots 3" in mac/user/party.do at any time.
 D1_WINE=FILE: another Wine. D1_SHARE=N: so many copies with one Wine folder, 3 without it. D1_BOTS_MOST=N: so many at most; without it eleven from 8 real cores and 16 GB on, five with less memory, else three fewer than there are cores. D1_ONCE=N: so many may load at once, 3 without it."""
 import glob, os, re, runpy, shutil, signal, subprocess, sys, threading, time; from pathlib import Path
 M = Path(__file__).resolve().parent; ROOT = M.parent; SITE = str(M / 'site'); EXE = 'tiger_release_final.exe'

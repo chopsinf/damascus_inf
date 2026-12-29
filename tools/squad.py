@@ -4,7 +4,7 @@ One program for all of them. Each knows what its own copy of the game shows it: 
 team calls out. SKILL 1 to 5: how fast they react, turn and settle their aim.
 In a fight: strafe, shoot in rhythm, primary far and shotgun near, punch at arm's length, reload behind cover, fall back when alone against more, push after a kill,
 hold the corner where somebody was last seen, pick up fallen friends."""
-import sys, os, re, glob, json, math, time, traceback, random, socket, threading, collections; R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, os.path.join(R, 'tools')); import paths
+import sys, os, re, glob, hashlib, json, math, time, traceback, random, socket, threading, collections; R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, os.path.join(R, 'tools')); import paths
 dist, pi = math.dist, math.pi
 EYE, HEAD, CHEST = 1.68, 1.58, 1.25             # metres above the feet
 LEAD = .085                                     # seconds from seeing to the gun pointing there
@@ -18,6 +18,15 @@ HANDS = {1: (11, .07, .60, .060, .2, 0), 2: (9, .09, .56, .046, .35, .02), 3: (8
 def level(t, x):
     """A row between two skills: 3.4 lies between 3 and 4."""
     a = min(5, max(1, x)); i = min(4, int(a)); return tuple(p + (q - p) * (a - i) for p, q in zip(t[i], t[i + 1]))
+SPREAD = ((.18, 1.0, 1.6), (.27, 1.6, 2.6), (.27, 2.6, 3.6), (.16, 3.6, 4.5), (.12, 5.0, 5.0))      # how the made-up people are spread, as in a real lobby: so many of them, from this skill to that
+def skill(who):
+    """How good somebody plays: it belongs to the name, so the same person is always equally good, in every match and on every PC, and nobody can choose it (the user, 29 Dec 2026: "like the real game"). Nobody there: 3."""
+    if not who or not who.get('name'): return 3.0
+    x = int.from_bytes(hashlib.sha256(('how good: ' + who['name'].strip().lower()).encode()).digest()[:8], 'big') / 2**64
+    for part, a, b in SPREAD:
+        if x < part: return round(a + (b - a) * x / part, 2)
+        x -= part
+    return SPREAD[-1][2]
 def wrap(a): return (a + pi) % (2 * pi) - pi
 def up(p, h): return (p[0], p[1], p[2] + h)
 def step(p, a, d): return (p[0] + math.cos(a) * d, p[1] + math.sin(a) * d, p[2])
@@ -502,7 +511,7 @@ class World:
         return False
 def main():
     a = dict(x.split('=', 1) for x in sys.argv[1:] if '=' in x); copies = [int(x) for x in a.get('COPIES', '2,3,4,5,6').split(',')]; end = time.time() + float(a.get('SECS', 600)); world = World(copies, a.get('MAP')); world.look(); w = world.w; teams = collections.defaultdict(Team); l = []
-    for n in copies: y = a['STYLE'] if 'STYLE' in a else ORDER[(n - 2) % 5]; p = person(n) if 'STYLE' not in a else None; k = int(a.get('SKILL', 3)); l.append(Player(n, w, teams, min(5, max(1, k + .35 * p['skill'])) if p else k, end, a.get('LOG'), p['style'] if p else y, armed(p)[:2] if p else None)); l[-1].who = p; l[-1].klass = classes().get(p['sub'], 0) if p else 0
+    for n in copies: y = a['STYLE'] if 'STYLE' in a else ORDER[(n - 2) % 5]; p = person(n) if 'STYLE' not in a else None; l.append(Player(n, w, teams, float(a['SKILL']) if 'SKILL' in a else skill(p), end, a.get('LOG'), p['style'] if p else y, armed(p)[:2] if p else None)); l[-1].who = p; l[-1].klass = classes().get(p['sub'], 0) if p else 0
     global TRACK
     for x in l: x.crew = l; x.start()
     if a.get('TRACK'): TRACK = open(a['TRACK'], 'w', buffering=1)

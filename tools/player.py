@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The new bots (from 24 Dec 2026): players that walk only where a person has walked (tools/ground.py), and think little but clearly.
-player.py COPIES=7,8 [SECS=600] [SKILL=3] [MAP=pvp_rooftops] [TRACK=FILE] [SEED=track,track] [FIGHT=0: only walk]
+player.py COPIES=7,8 [SECS=600] [SKILL=K: all of them that good, for a test; else everybody as good as their name says (squad.py skill())] [MAP=pvp_rooftops] [TRACK=FILE] [SEED=track,track] [FIGHT=0: only walk]
 Legs: the way over walked cells; every step is checked, without ground there is no step. Eyes: only what is in front or loud. Head: look for them, fight, get behind something when hurt, come back."""
 import sys, os, re, json, glob, time, heapq, math, random, threading, traceback, collections; R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, os.path.join(R, 'tools'))
 import squad, memory, ground, words, team, mood, wits; from squad import up, wrap, step, dist, EYE, HEAD, CHEST
@@ -248,13 +248,16 @@ class Player(threading.Thread):
     body_at = body_seen = body_way = 0; sup = 0; thrown = 0; supers = None
     own = None; fell_at = 0      # what is remembered of this map (memory.py)
     crates = None; fetch = None; fetch_at = 0; no = {}; at_it = 0; flag = None; toward = None
-    top = False      # the highest level was chosen: the hands of the last row itself (below it they are .7 of a level behind the head), the trigger waits until the gun is nearer, the head only from near. Eyes, reaction and turning are the same as before
+    top = False      # this one is of skill 5: the hands of the last row itself (below it they are .7 of a level behind the head), the trigger waits until the gun is nearer, the head only from near. Eyes, reaction and turning are the same as before
     def __init__(s, n, g, sides, skill, end, fight, track):
-        super().__init__(daemon=True); s.n, s.g, s.sides, s.end, s.fight, s.track = n, g, sides, end, fight, track; s.r = random.Random(n * 7919 + int(time.time())); s.legs = Legs(g, s.r); s.stood = None; s.legs.railing = s.bar; s.legs.void = s.below; s.k = None; s.who = squad.person(n); s.count = collections.Counter(); s.told = {}
+        super().__init__(daemon=True); s.n, s.g, s.sides, s.end, s.fight, s.track = n, g, sides, end, fight, track; s.r = random.Random(n * 7919 + int(time.time())); s.legs = Legs(g, s.r); s.stood = None; s.legs.railing = s.bar; s.legs.void = s.below; s.k = None; s.count = collections.Counter(); s.told = {}; s.anger = mood.Anger(); s.greeter = mood.Greeter(s.r); s.mad = None; s.alive = False; s.num = None; s.feet = (0, 0, 0); s.sits(squad.person(n), skill); s.reset(0)
+    def sits(s, who, skill):
+        """Who plays here, and all that comes from it: how good, how bold, with which guns."""
+        s.who, s.skill, s.top = who, skill, skill >= 5; s.steady = None      # None: the game has not been told this hand
         aim = skill if s.top else max(1, skill - .7); s.near = .45 if s.top else .7; s.react, s.turn, s.err, s.slow = squad.level(squad.SKILLS, skill); s.hand = tuple(round(x, 4) for x in squad.level(squad.HANDS, aim)[:5]); s.headshots = squad.level(squad.HANDS, aim)[5]
-        s.guns = squad.armed(s.who); s.nerve = min(.9, max(.1, .45 + (s.who['nerve'] if s.who else 0))); s.usual = s.nerve; s.anger = mood.Anger(); s.greeter = mood.Greeter(s.r); s.steady = False; s.mad = None; s.klass = squad.classes().get(s.who['sub'], 0) if s.who else 0; s.alive = False; s.num = None; s.feet = (0, 0, 0); s.reset(0)
+        s.guns = squad.armed(s.who); s.nerve = min(.9, max(.1, .45 + (s.who['nerve'] if s.who else 0))); s.usual = s.nerve; s.klass = squad.classes().get(s.who['sub'], 0) if s.who else 0
     words = None; will = None; near_at = 0      # words: what the team writes and reads (words.py); will: (order of a person, until)
-    fresh = None; zoom = 100; scoped = held = 0; peer = 0; spy = 0
+    fresh = other = None; zoom = 100; scoped = held = 0; peer = 0; spy = 0
     def sight(s, d):
         """Is the gun's sight worth it from here? A sniper always, a shotgun and a rocket never, the others from their own distance on."""
         g = s.guns[s.gun]; return g.kind not in ('shotgun', 'rocket') and d > (3.5 if g.kind == 'sniper' else g.sights)
@@ -264,6 +267,7 @@ class Player(threading.Thread):
         z = s.k.say('zoom'); s.zoom = int(z) if z.isdigit() else 100; return s.zoom < (70 if s.guns[s.gun].kind == 'sniper' else 96) or now - s.scoped > 1.3      # as the game itself shows it; after a good second one shoots anyway
     def reset(s, now):
         if s.fresh: s.g = s.legs.g = s.fresh; s.fresh = None                              # what has been learned since
+        if s.other: s.sits(*s.other); s.other = None      # somebody else has sat down here
         s.beside = {}; s.trail = {}; s.eye = {}; s.face = 0; s.hp = 2.0; s.hurt = -99; s.mode = 'look'; s.legs.stop(); s.wait = 0; s.foe = None; s.lost = None; s.gun = 0; s.mags = None; s.busy = 0; s.next = 0; s.hide = None; s.hide_at = -99; s.side = 1; s.side_at = 0; s.ran = 0; s.pressed = -9; s.gaze = None; s.blip = None; s.lead = None; s.risen = now; s.ahead = None; s.felt = 0; s.quest = None; s.quest_at = 0; s.quest_from = (0, 0, 0); s.glance = 0; s.tried = -9; s.been = collections.deque(maxlen=6); s.low = False; s.body = None; s.alarm = None; s.wince = 1; s.room = {}; s.post = (now, (0, 0, 0)); s.break_ = None; s.stuck = 0; s.line = s.out = None; s.line_end = 0; s.hop = now + s.r.uniform(1, 4); s.nade = now + s.r.uniform(2, 14); s.sup = 0; s.thrown = 0; s.fetch = None; s.at_it = 0; s.hid = 0; s.picked = -9
     def run(s):
         while time.time() < s.end:
@@ -882,11 +886,15 @@ def main():
         if n not in copies and str(n) in os.environ.get('D1_WITH', '').split(','): BOTS.discard((squad.person(n) or {}).get('name'))      # a test: nobody of ours has this one, so it is the person
     crates = Crates(copies); crates.look(); threading.Thread(target=lambda: [(time.sleep(.4), crates.look()) for _ in iter(int, 1)], daemon=True).start()
     voice = collections.defaultdict(words.Words) if os.environ.get('D1_CHAT') != '0' else None
-    had, first = (world.name, news(world.name)), world.name; Player.top = float(a.get('SKILL', 3)) >= 5; sides = collections.defaultdict(Side); l = [Player(n, g, sides, skill(n, float(a.get('SKILL', 3))), end, a.get('FIGHT', '1') != '0', track) for n in copies]; [(setattr(p, 'crates', crates), setattr(p, 'no', {}), setattr(p, 'crew', l), setattr(p, 'words', voice), p.start()) for p in l]
+    had, first = (world.name, news(world.name)), world.name; sides = collections.defaultdict(Side); l = [Player(n, g, sides, float(a['SKILL']) if 'SKILL' in a else squad.skill(squad.person(n)), end, a.get('FIGHT', '1') != '0', track) for n in copies]; [(setattr(p, 'crates', crates), setattr(p, 'no', {}), setattr(p, 'crew', l), setattr(p, 'words', voice), p.start()) for p in l]
+    for p in l: print('player', p.n, 'is', (p.who or {}).get('name', 'nobody'), 'skill', p.skill, flush=True)
     mem = recall(world.name, l, crates)
     while time.time() < end and any(p.is_alive() for p in l):
         time.sleep(3 if time.time() % 9 < 6 else 1); world.look(); k = (world.name, news(world.name))
         if k != had: had = k; g = ground.load(world.name, seeds if world.name == first else ()); [setattr(p, 'fresh', g) for p in l]
+        for p in l:      # whoever starts these makes them anew for new people; if one sat down without that, they are not to play on as good as the one before
+            w = squad.person(p.n)
+            if w and w.get('name') != ((p.other or (p.who,))[0] or {}).get('name'): BOTS.add(w.get('name')); p.other = w, float(a['SKILL']) if 'SKILL' in a else squad.skill(w); print('player', p.n, 'is', w.get('name'), 'skill', p.other[1], 'from the next life on', flush=True)
         if mem and mem.name != world.name: mem = recall(world.name, l, crates)
         if mem: mem.read()
         print(time.strftime('%H:%M:%S'), ' '.join(f'{p.n}:{p.mode}@%d,%d,%d' % p.feet for p in l), len(g.good), 'cells', flush=True)
@@ -910,9 +918,6 @@ def recall(name, l, crates):
             v.own.been(now, 'D', v.feet)
             if person and v.lost and now - v.lost[0] < 5: m.write([('P', v.lost[1])])
     crates.fell = fell; print('remembers', m.matches, 'matches of', name, flush=True); return m
-def skill(n, k):
-    """Everybody a little better or worse than the number says, by who he is."""
-    p = squad.person(n); return min(5, max(1, k + .35 * p['skill'])) if p else k
 def news(name):
     """Changes with every 30 KB somebody has walked."""
     return sum(os.path.getsize(f) for f in glob.glob(os.path.join(R, 'logs', 'you', f'{name}-*.rec'))) // 30000
