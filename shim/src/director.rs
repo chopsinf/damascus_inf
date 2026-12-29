@@ -10,7 +10,17 @@ unsafe fn asked(i: u16) {
     if !*ON.get_or_init(|| env("D1_DIRLOG").is_some()) { return } let mut s = [0usize; 12]; let n = RtlCaptureStackBackTrace(1, 12, s.as_mut_ptr(), std::ptr::null_mut()) as usize; let b = GetModuleHandleW(std::ptr::null()) as usize;
     let w: Vec<String> = s[..n].iter().filter(|x| **x > b && **x < b + 0x1200000).map(|x| format!("{:x}", x - b)).collect(); if !matches!(i, 345 | 349 | 358) && !w.iter().any(|x| x == "734218") { return } let mut h = 0u32; for x in w.join(" ").bytes() { h = h.wrapping_mul(31) ^ x as u32; } if SEEN.lock().unwrap().insert((i, h)) { l!("DIRECTOR {i} asked for by {}", w.join(" ")); }
 }
-unsafe extern "system" fn record(book: usize, i: u16) -> usize { asked(i); let real: unsafe extern "system" fn(usize, u16) -> usize = std::mem::transmute(REAL.load(Relaxed)); let i = pairs().iter().find(|p| p.0 == i).map_or(i, |p| p.1); real(book, i) }
+unsafe extern "system" fn record(book: usize, i: u16) -> usize { asked(i); let real: unsafe extern "system" fn(usize, u16) -> usize = std::mem::transmute(REAL.load(Relaxed)); solo(book, i, real); let i = pairs().iter().find(|p| p.0 == i).map_or(i, |p| p.1); real(book, i) }
+/// A Guardian Rises (164) and its last film (165) are for one person (the user, 28 Dec 2026); the data say up to three, as for every story mission. A definition points (+0x20) at {name, name, fewest, largest fireteam, most players, ..}, and
+/// some 200 activities share the one for three, so nothing is written into it: these two point to the one of the game's own solo quests (226, 1 1 1) instead. The rest is the game's: before a start it compares the fireteam with it (exe+704150)
+/// and gives up with error.fireteam_size_requirment_failed. Only with the story on; D1_SOLO=0 leaves them as they are.
+unsafe fn solo(book: usize, i: u16, real: unsafe extern "system" fn(usize, u16) -> usize) {
+    static SEEN: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2]; const WHO: [(u16, u32); 2] = [(164, 0x6e0dae89), (165, 0x6eaf0959)]; let Some(k) = WHO.iter().position(|w| w.0 == i) else { return };
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); if !*ON.get_or_init(|| env("D1_STORY").is_some_and(|x| x != "0") && env("D1_SOLO").is_none_or(|x| x != "0")) { return }
+    let r = real(book, i); if r == 0 || SEEN[k].load(Relaxed) == r || *(r as *const u32) != WHO[k].1 { return } let q = real(book, 226); if q == 0 || *(q as *const u32) != 0x076413cb { return l!("DIRECTOR: the solo quest is not where expected") }
+    let to = |r: usize| (r + 0x20).wrapping_add(*((r + 0x20) as *const i64) as usize); let size = |p: usize| *((p + 8) as *const [u32; 3]); let (was, one) = (to(r), to(q)); SEEN[k].store(r, Relaxed);
+    if size(one) != [1, 1, 1] || size(was) != [1, 3, 3] { return l!("DIRECTOR: {i}: party sizes not as expected, {:?} and {:?}", size(was), size(one)) } *((r + 0x20) as *mut i64) = one as i64 - (r + 0x20) as i64; l!("DIRECTOR: {i} is for one person");
+}
 /// WHAT STANDS WHERE on the Crucible page: the one place to change it. (which of the page's 21 entries, x, y). Every playlist this build has is an entry of its own, with its own name, text, picture and activity; an entry that is not
 /// named here is shut. Two at one place: the later one wins. The places are the game's own: the row at y 496, the one above it and the private match as in this build's data (xboxone_investment_globals_0130_6, entry 50), and those of the
 /// page of April 2016 (0130_4, entry 50): two featured lists beside the top, and the three Classic lists under the row, where the private match stood higher to make room. Numbers are the upper left corner of a picture 128 wide on 1920x1080.
@@ -169,6 +179,24 @@ unsafe fn lighthouse() {
         if n > 0 { return l!("DIRECTOR: the Lighthouse, {n} areas private") } std::thread::sleep(std::time::Duration::from_millis(1500));
     });
 }
+/// D1_PVE=1 (server/pve.py): the same for every world with the game's enemies. A world's record has a list for each area (class 808006a8): 0, how many, the name's number, 0, then 1 9 3 6 for a public one and 0 0 0 0 for a private one, then a count
+/// of its own, which stays. Read out of the packages of the Moon and Mercury, 28 Dec 2026. Asked again for a while: the record comes with the load.
+unsafe fn areas() {
+    if env("D1_PVE").is_none_or(|x| x != "1") { return } static AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); let Some(f) = gamelog::entered("setup:prologue_intro_loading") else { return }; if AT.swap(f, Relaxed) == f { return }
+    std::thread::spawn(|| { let t = std::time::Instant::now(); let mut all = 0; for k in 0..12 {
+        let mut b = vec![0u8; (1 << 20) + 32]; let (mut p, mut n) = (0x10_e000_0000usize + mem::shift(), 0);
+        while p < 0x11_0000_0000 + mem::shift() { if unsafe { scan::copy(p, &mut b) } { for i in public(&b) { let q = p + i * 4; unsafe { if scan::readable(q, 36) && public(std::slice::from_raw_parts(q as *const u8, 36)) == [0] { *((q + 20) as *mut [u32; 4]) = [0; 4]; n += 1; } } } } p += 1 << 20; }
+        if n > 0 { all += n; l!("DIRECTOR: {n} public areas made private, look {k}, {} ms after the start", t.elapsed().as_millis()); } std::thread::sleep(std::time::Duration::from_millis(400));
+    } if all == 0 { l!("DIRECTOR: no public area found") } });
+}
+/// Where in this piece of memory a public area's words begin, counted in words.
+fn public(b: &[u8]) -> Vec<usize> {
+    let w = |i: usize| u32::from_le_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]]); if b.len() < 36 { return vec![] }
+    (0..=b.len() / 4 - 9).filter(|&i| w(i) == 0x808006a8 && w(i + 1) == 0 && w(i + 2) == 1 && w(i + 3) != 0 && w(i + 4) == 0 && [w(i + 5), w(i + 6), w(i + 7), w(i + 8)] == [1, 9, 3, 6]).collect()
+}
+#[cfg(test)] mod areas_tests { use super::*;
+    #[test] fn finds() { let f = |v: &[u32]| public(&v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()); let one = [0x808006a8, 0, 1, 0xb45790fd, 0, 1, 9, 3, 6, 2]; let own = [0x808006a8, 0, 1, 0x528ca41a, 0, 0, 0, 0, 0, 7]; assert_eq!(f(&one), [0]); assert_eq!(f(&own), []); assert_eq!(f(&[&[5, 6][..], &one, &own, &one].concat()), [2, 22]); assert_eq!(f(&one[..8]), []); }
+}
 /// Settings, Log Out, "Switch Profile": the console's sign-out, which is not here and ended in a crash. It now reads "Quit to Desktop" and does that (gamelog.rs: the game leaves for the reason switching_profile), after the game's own question (the user, 26 Dec 2026).
 /// The game reads its texts from the package files again with every menu, so they are changed where every block of a file comes out of the unpacker (exe+0x26998b and 0x269bf5: 128 KB, half a block, are ready and go on to whoever asked), three comparisons each. All that is changed lies in the first half.
 /// A text's record: +8 how far on its letters lie (within the table), +20 how many bytes, +22 how many letters, +24 how much too low each is stored (31). The label is a letter longer than the old one and lies in the place of a text the table
@@ -194,7 +222,7 @@ unsafe fn farewell(b: usize) {
     }
 }
 pub unsafe fn tick() {
-    fades(); lighthouse();
+    fades(); lighthouse(); areas();
     if DONE.load(Relaxed) != 0 { return } 
     let b = GetModuleHandleW(std::ptr::null()) as usize; let book: unsafe extern "system" fn() -> usize = std::mem::transmute(b + 0x2e2e40); let c = book(); if c == 0 { return } DONE.store(1, Relaxed); listen(b);
     let at = *(c as *const usize) + 101 * 8; let real = *(at as *const usize); let mut o = 0; REAL.store(real, Relaxed); if VirtualProtect(at as P, 8, 4, &mut o) == 0 { return l!("DIRECTOR: the table cannot be written") }

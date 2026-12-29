@@ -171,7 +171,7 @@ class Side:
         u = s.down.get(i); s.down[i] = (u[0] if u and t - u[0] < 6 else t, p); l = s.falls.setdefault(i, []); l and t - l[-1] < 6 or l.append(t)      # his own copy may say so 3.4 s after the others saw it: the first one has the time, he has the place
 class Crates:
     """The ammo crates that are there now, as the marks on everybody's screen show them: (heavy?, number) -> place. From the log of the server that holds our match."""
-    def __init__(s, copies): s.big_ = {}; s.pact = mood.Pact(); s.how = {}; s.what = {}; s.crests = []; s.own = {f'd1{n - 1:06x}00000001' for n in copies}; s.copies = list(copies); s.at, s.sets, s.now, s.map, s.mode, s.seats, s.fell = {}, {}, None, {}, {}, {}, None; s.big, s.flat = {}, {}; s.zones, s.team, s.spot, s.dig = {}, {}, {}, {}; s.sparks, s.rift = {}, {}; s.lasts = {}; s.tie = {}      # lasts: seconds of a round; tie: map -> (number, place) of the overtime's zone; sparks: server log -> ('there', None, None) or ('held', seat, which rift), rift: map -> places of the Spark and the two Rifts; spot: at which of its places a flag stands (Salvage's one ring has seven); zones: Control's flags, number -> team or None; team: seat -> team; seats: which copy sits where; fell(who, whom): copies, a kill the server counted
+    def __init__(s, copies): s.big_ = {}; s.pact = mood.Pact(); s.how = {}; s.what = {}; s.crests = []; s.own = {f'd1{n - 1:06x}00000001' for n in copies}; s.copies = list(copies); s.at, s.sets, s.now, s.map, s.mode, s.seats, s.fell = {}, {}, None, {}, {}, {}, None; s.big, s.flat = {}, {}; s.zones, s.team, s.spot, s.dig = {}, {}, {}, {}; s.sparks, s.rift = {}, {}; s.lasts = {}; s.tie = {}; s.nth = collections.Counter()      # nth: how many matches each log has had; lasts: seconds of a round; tie: map -> (number, place) of the overtime's zone; sparks: server log -> ('there', None, None) or ('held', seat, which rift), rift: map -> places of the Spark and the two Rifts; spot: at which of its places a flag stands (Salvage's one ring has seven); zones: Control's flags, number -> team or None; team: seat -> team; seats: which copy sits where; fell(who, whom): copies, a kill the server counted
     def places(s, w):
         if w not in s.map:
             try:
@@ -207,7 +207,7 @@ class Crates:
                 if m[1]: s.what[g] = m[1]; s.crests[:] = []; s.lasts[g] = int(m[2] or 120)
             for m in re.finditer(r'MATCH: .*world (\w+)|held for account (?!d1)(\w+)|(special|heavy) ammo (\d+) (is there|was taken|is coming)|GAME: [^,\n]+, teams: (\d+)|seat (\d+) (?:killed seat (\d+)|is held for account d1([0-9a-f]{6}))|GAME: zone (\d+)(?: place (\d+))? is (?:nobody|team (\d+))|zone (\d+) is gone|GAME: seat (\d+)(?:,| is in) team (\d+)|GAME: seat (\d+) died by their own hand|GAME: (everybody back) to the start|GAME: the Spark is (there|lost|in the Rift|seat (\d+)\'s, to rift (\d))', t.decode('utf-8', 'replace')):
                 if m[4] and m[3] == 'heavy' or m[1] or m[17]: s.big_[g] = s.stage(s.big_.get(g, (None, 0)), m[5])
-                if m[1]: s.sets[g] = (m[1], {}, {}); s.zones[g] = {}; s.team[g] = {}; s.sparks.pop(g, None)
+                if m[1]: s.nth[g] += 1; s.sets[g] = (m[1], {}, {}); s.zones[g] = {}; s.team[g] = {}; s.sparks.pop(g, None)
                 elif m[18]: s.sparks[g] = ('there', None, None) if m[18] == 'there' else ('held', int(m[19]), int(m[20])) if m[19] else None
                 elif m[10]: s.zones.setdefault(g, {})[int(m[10])] = int(m[12]) if m[12] else None; s.spot[g, int(m[10])] = int(m[11]) if m[11] else None
                 elif m[13]: s.zones.get(g, {}).pop(int(m[13]), None)
@@ -238,10 +238,12 @@ class Crates:
     @property
     def alone(s): return s.mode.get(s.now, 0 if os.environ.get('LIST') == 'rumble' else 2) == 0
     def there(s): return s.sets[s.now][1] if s.now in s.sets else {}
-    def flags(s, n):
-        """Control: the zones that are not copy n's team's: number -> place."""
+    match = property(lambda s: (s.now, s.nth[s.now]))      # another one after every match, also on the same map
+    def flags(s, n, team=None):
+        """Control: the zones that are not copy n's team's: number -> place. team: what his own eyes say; it counts while the server's log has not told his seat or its team (until 0.1.24 his own flags were foreign to him then)."""
         z = s.zones.get(s.now); mine = next((s.team.get(s.now, {}).get(k) for k, c in s.seats.get(s.now, {}).items() if c == n), None)
         if not z: return {}
+        mine = team if mine is None else mine
         w = s.sets[s.now][0]; p = s.places(w); at = lambda i: (s.dig.get(w, {}).get(i, []) + [None] * 9)[s.spot[s.now, i]] if s.spot.get((s.now, i)) is not None else p.get(i)
         return {i: tuple(at(i)) for i, o in z.items() if (o is None or o != mine) and at(i)}
     def overtime(s, now):
@@ -257,7 +259,7 @@ class Player(threading.Thread):
     alone = property(lambda s: s.crates.alone if s.crates else os.environ.get('LIST') == 'rumble')      # everybody against everybody
     body_at = body_seen = body_way = 0; sup = 0; thrown = 0; supers = None
     own = None; fell_at = 0      # what is remembered of this map (memory.py)
-    crates = None; fetch = None; fetch_at = 0; no = {}; at_it = 0; flag = None; toward = None
+    crates = None; fetch = None; fetch_at = 0; no = {}; at_it = 0; flag = None; toward = None; match_ = None
     top = False      # this one is of skill 5: the hands of the last row itself (below it they are .7 of a level behind the head), the trigger waits until the gun is nearer, the head only from near. Eyes, reaction and turning are the same as before
     def __init__(s, n, g, sides, skill, end, fight, track):
         super().__init__(daemon=True); s.n, s.g, s.sides, s.end, s.fight, s.track = n, g, sides, end, fight, track; s.r = random.Random(n * 7919 + int(time.time())); s.legs = Legs(g, s.r); s.stood = None; s.legs.railing = s.bar; s.legs.void = s.below; s.k = None; s.count = collections.Counter(); s.told = {}; s.anger = mood.Anger(); s.greeter = mood.Greeter(s.r); s.mad = None; s.alive = False; s.num = None; s.feet = (0, 0, 0); s.sits(squad.person(n), skill); s.reset(0)
@@ -759,7 +761,7 @@ class Player(threading.Thread):
         """Salvage: the one zone there is, while it is not ours: far red on the radar does not call him away from it, nor somebody who went out of sight once he is there (29 Dec 2026: two stood 2 m from the relic and ran off with all the others; nobody took it in eight minutes)."""
         z = getattr(s.crates, 'zones', None)
         if not z or s.crates.rounds or len(z.get(s.crates.now) or ()) != 1: return None
-        p = next(iter(s.crates.flags(s.n).values()), None); return p if p and s.no.get(('zone', p), 0) < now else None
+        p = next(iter(s.foreign().values()), None); return p if p and s.no.get(('zone', p), 0) < now else None
     def taking(s, now, feet, floor, press, p, j):
         """On the way to a flag, in its circle, or at a probe."""
         s.mode = 'zone'
@@ -768,29 +770,48 @@ class Player(threading.Thread):
         h, u, r = s.travel(now, feet, j, floor); return None, h, u, r
     NEARBY, MEET = 35, 25      # MEET: seconds that whoever took a flag goes to meet the enemy before he thinks of the next one. NEARBY: metres: an enemy known to be this close comes before the flag
     def duty(s, now, feet, pals):
-        """Control, Zone Control, Salvage: is one of the places that are not ours his to take? For each one the nearest of the team, everybody one place at most, and half of the team at most (one of three, three of six); a team that has two of three flags lets the third be and fights, as people do; whoever is in the circle already stays in any case. Measured by a match of 3 May 2016 (youtube 4Y6Flpc8p1k, all twelve on the board at the end): 1.24 kills and 0.18 flags for each player and minute. -> its number or None. Without this everybody ran after the last enemy seen or the next red on the radar and left the circle again just before it was theirs: 3 flags in 8 minutes (29 Dec 2026)."""
+        """Control, Zone Control, Salvage: is one of the places that are not ours his to take? For each one the nearest of the team, everybody one place at most, and half of the team at most (one of three, three of six); a team that has two of three flags lets the third be and fights, as people do; whoever is in the circle already stays in any case, and is one of that half. Who will not go is not counted on: a bot that has struck the flag off, has an order from a person or hunts somebody, and a person who is neither at it nor on the way to it (bound()). Measured by a match of 3 May 2016 (youtube 4Y6Flpc8p1k, all twelve on the board at the end): 1.24 kills and 0.18 flags for each player and minute. -> its number or None. Without this everybody ran after the last enemy seen or the next red on the radar and left the circle again just before it was theirs: 3 flags in 8 minutes (29 Dec 2026)."""
         if s.alone or not s.crates or s.crates.rounds: return None
-        team = len(pals); t = {i: p for i, p in s.crates.flags(s.n).items() if s.no.get(('zone', p), 0) < now}
+        s.anew(); F = s.foreign(); t = {i: p for i, p in F.items() if s.no.get(('zone', p), 0) < now}; crew = {x.num: x for x in s.crew or () if x is not s and x.team == s.team}; bound = {k: s.bound(now, k, p, F) for k, p in pals.items() if k not in crew}
         if not t: return None
-        for i, p in t.items():
-            if math.dist(p[:2], feet[:2]) < 3.5 and abs(p[2] - feet[2]) < 2.5 and sum(math.dist(p[:2], q[:2]) < 3.5 for q in pals.values()) < 2: return i
+        n = max(1, (len(pals) + 1) // 2); at = {s.num: feet, **{k: crew[k].feet if k in crew and crew[k].alive else q for k, q in pals.items()}}      # all of the team reckon with the same places: each bot's own, not where another one's screen shows him
+        goes = lambda k, i, p: i in t if k == s.num else bound[k] == i if k in bound else not crew[k].otherwise(now) and crew[k].no.get(('zone', p), 0) < now
+        stay = {k: i for i, p in F.items() for k, q in at.items() if goes(k, i, p) and s.in_it(p, q) and sum(math.dist(p[:2], o[:2]) < 3.5 for j, o in at.items() if j != k) < 2}
+        if s.num in stay: return stay[s.num]
         z = s.crates.zones.get(s.crates.now) or {}
         rest = vars(s.crates).setdefault('rest', {}) if len(z) >= 3 else {}      # who has just taken one, shared by the team
-        if len(z) >= 3 and s.flag is not None and s.flag not in s.crates.flags(s.n):      # it is ours now. Only who stood there has taken it: not one far away when a friend did, nor one with a number left over from the last match
+        if len(z) >= 3 and s.flag is not None and s.flag not in F:      # it is ours now. Only who stood there has taken it: not one far away when a friend did, nor one with a number left over from the last match
             if s.toward and dist(s.toward[0], feet) < 5: rest[s.num] = now + s.MEET
             s.flag = s.toward = None
-        if len(z) >= 3 and len(s.crates.flags(s.n)) < 2 or rest.get(s.num, 0) > now: return None
-        pals = {k: p for k, p in pals.items() if rest.get(k, 0) < now}
-        l = sorted((dist(p, q) - (8 if k == s.num and i == s.flag else 0), k, i) for i, p in t.items() for k, q in {s.num: feet, **pals}.items()); n = max(1, (team + 1) // 2); people, places = set(), set()
+        if len(z) >= 3 and len(F) < 2 or rest.get(s.num, 0) > now: return None
+        l = sorted((dist(p, q) - 8 * (i == (s.flag if k == s.num else crew[k].flag if k in crew else None)), k, i) for i, p in F.items() for k, q in at.items() if rest.get(k, 0) < now and goes(k, i, p)); people, places = set(stay), set(stay.values())
         for _, k, i in l:
+            if len(people) >= n: return None
             if k in people or i in places: continue
             if k == s.num: return i
             people.add(k); places.add(i)
-            if len(people) >= n: return None
         return None
+    def foreign(s): return s.crates.flags(s.n, s.team)
+    def anew(s):
+        """Another match, perhaps on the same map: the flag he was on the way to and the time he had walked are of the last one."""
+        m = getattr(s.crates, 'match', None)
+        if m != s.match_: s.match_ = m; s.flag = s.toward = None
+    def otherwise(s, now): return not s.fight or bool(s.will and now <= s.will[1]) or s.mad is not None and s.mad in s.sides[s.team].seen      # an order of a person, or he hunts somebody: then search() asks for no flag
+    @staticmethod
+    def in_it(p, q): return math.dist(p[:2], q[:2]) < 3.5 and abs(p[2] - q[2]) < 2.5
+    def bound(s, now, k, q, F):
+        """Which of the flags a person (seat k, at q) is taking: the one he stands in, or the one he is clearly on his way to: within 40 m, and in the last two seconds or so he ran 5 m or more and 7 of 10 metres of that brought him nearer to it. It counts for 1.5 s more, for a bend in the way. The bots of the team keep his steps together (Crates), so that all judge alike. -> number or None"""
+        c = vars(s.crates).setdefault('steps', {}); l, was = c.get(k, ((), (None, 0)))      # never changed, only replaced: the bots are threads
+        if l and not (0 <= now - l[-1][0] < 1.5 and dist(l[-1][1], q) < 2 + 12 * (now - l[-1][0])): l, was = (), (None, 0)      # not looked at for a while, or he fell and is back elsewhere
+        if not l or now - l[-1][0] > .2: l = (*l[-11:], (now, tuple(q)))
+        old = next((p for t, p in l if 1.2 < now - t < 2.6), q); far = dist(old, q)
+        if far > 5:
+            gain, i = max(((dist(p, old) - dist(p, q), i) for i, p in F.items() if dist(p, q) < 40), default=(0, None))
+            if gain > .7 * far: was = i, now + 1.5
+        c[k] = l, was; return next((i for i, p in F.items() if s.in_it(p, q)), was[0] if now < was[1] and was[0] in F else None)
     def zone(s, now, feet, pals, only=None):
         """Control: which flag to go for: the nearest that is not ours; one a friend is much nearer to counts as farther away, so that they spread. -> (place, cell next to it)"""
-        t = {i: p for i, p in s.crates.flags(s.n).items() if s.no.get(('zone', p), 0) < now and only in (None, i)}
+        s.anew(); t = {i: p for i, p in s.foreign().items() if s.no.get(('zone', p), 0) < now and only in (None, i)}
         if not t: s.toward = None; return None
         i = min(t, key=lambda i: dist(t[i], feet) + 25 * sum(dist(t[i], q) < dist(t[i], feet) - 5 for q in pals.values()) - 8 * (i == s.flag)); p = t[i]; s.flag = i; j = s.g.near(p, 3)
         # on the way for too long, or fallen over an edge twice on it: that place is not for him, for a while. Only the time he really walks there counts, not a fight or a death in between, and to be shot is no fall (until 29 Dec 2026 both counted: after two deaths every flag was struck off for 90 s, and in Control nobody took one any more)
