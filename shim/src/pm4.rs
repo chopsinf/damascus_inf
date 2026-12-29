@@ -88,9 +88,9 @@ fn hand(j: Work) { let show = matches!(j, Work::Show(..)); let mut l = LINE.0.lo
 /// Everything handed over so far has been read.
 pub fn settle() { if ASIDE.load(Relaxed) != 2 { return } let mut l = LINE.0.lock().unwrap(); while l.busy || !l.jobs.is_empty() { l = LINE.1.wait(l).unwrap(); } }
 pub unsafe fn submit(de: u64, ce: u64) {
-    match ASIDE.load(Relaxed) { 2 => return hand(Work::Lists(de, ce)), 1 => { run(de, ce); if pace::rate() > 60 && pace::live() && env("D1_ASYNC").is_none() && ASIDE.compare_exchange(1, 2, Relaxed, Relaxed).is_ok() { std::thread::spawn(work); l!("GPU: works on a thread of its own from now on"); } return }, _ => run(de, ce) }
+    match ASIDE.load(Relaxed) { 2 => return hand(Work::Lists(de, ce)), 1 => { run(de, ce); if pace::rate() > 30 && pace::live() && env("D1_ASYNC").is_none() && ASIDE.compare_exchange(1, 2, Relaxed, Relaxed).is_ok() { std::thread::spawn(work); l!("GPU: works on a thread of its own from now on"); } return }, _ => run(de, ce) }
     let Some(s) = GPU.lock().unwrap().as_ref().and_then(|g| g.vk.as_ref()).map(|v| v.shared) else { return };
-    let on = env("D1_ASYNC").map_or(s || pace::rate() > 60, |x| x == "1"); if ASIDE.compare_exchange(0, 1 + on as u32, Relaxed, Relaxed).is_ok() && on { std::thread::spawn(work); l!("GPU: works on a thread of its own"); }
+    let on = env("D1_ASYNC").map_or(s || pace::rate() > 30, |x| x == "1"); if ASIDE.compare_exchange(0, 1 + on as u32, Relaxed, Relaxed).is_ok() && on { std::thread::spawn(work); l!("GPU: works on a thread of its own"); }
 }
 pub unsafe fn present(a: u64, w: u32, h: u32, k: u64, slot: usize) { if ASIDE.load(Relaxed) == 2 { hand(Work::Show(a, w, h, k, slot)) } else { shown(a, w, h, k); kmd::flipped(slot) } }
 /// An IB entry packs a 44-bit address and a size in dwords above it.

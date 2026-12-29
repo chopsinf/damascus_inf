@@ -93,6 +93,8 @@ fn counts(i: usize, down: bool, since: u64, pressed: bool, whole: bool) -> bool 
 /// Swapping is cut short in a fight: Y held there is the heavy weapon. Where the game asks to HOLD Y it must not be: in every menu, and for the Ghost's "Go to Orbit", which is no menu (until 27 Dec 2026 nobody could get to orbit with the keyboard's Y).
 /// Known by the game's picture of that button; and for six seconds after the Ghost was called, should the picture not be noticed, until a weapon, grenade or the like is used.
 fn whole(fighting: bool, asked: bool, ghost: u64, now: u64) -> bool { !fighting || asked || now < ghost }
+/// The weapon's key was taken for Y because the game's picture was there (it counts 0.4 s longer than it is seen). It is the weapon after all when the picture goes while it is held, or when it was only tapped.
+fn weapon_after_all(held: bool, since: u64, asked: bool) -> bool { if held { !asked } else { since < 350 } }
 /// Which key is the held Y. Whoever has only the wheel or nothing at all for "Primary / special weapon" could not get to orbit (the user, 29 Dec 2026): then it is the key for the heavy weapon, which is a held Y on the controller too, or one of the other two weapons'. The wheel cannot be held.
 fn held_y(keys: &[[i32; 2]; N]) -> usize { [SWAP, HEAVY, PRIMARY, SPECIAL].into_iter().find(|i| keys[*i].iter().any(|k| *k > 0 && *k < WHEEL_UP)).unwrap_or(SWAP) }
 /// In the world, once a step of the game: the keys go to the game's actions as they are (acts.rs). No button is pressed, nothing is timed.
@@ -128,8 +130,9 @@ pub unsafe fn read(p: &mut Pad, fighting: bool) {
     static HOLD: AtomicBool = AtomicBool::new(false); static CALLED: AtomicU64 = AtomicU64::new(0); static WAS: Mutex<([bool; N], [u64; N], bool, [u64; 3])> = Mutex::new(([false; N], [0; N], false, [0; 3])); let mut w = WAS.lock().unwrap(); let s = set(); let t = GetTickCount64(); gather(t); let mut on = [false; N]; let mut edge = [false; N]; let mut up = [false; N]; let turned = [TURNED[0].swap(false, Relaxed), TURNED[1].swap(false, Relaxed)];
     for i in 0..N { let d = down(s.keys[i][0]) || down(s.keys[i][1]); edge[i] = d && (!w.0[i] || turned[0] && s.keys[i].contains(&WHEEL_UP) || turned[1] && s.keys[i].contains(&WHEEL_DOWN)); up[i] = !d && w.0[i]; if edge[i] { w.1[i] = t; } w.0[i] = d; }
     if edge[GHOST] { CALLED.store(t + 6000, Relaxed); } if [FIRE, AIM, 11, 12, 13].iter().any(|i| edge[*i]) { CALLED.store(0, Relaxed); }
-    let y = held_y(&s.keys); if edge[y] || !w.0[y] { HOLD.store(false, Relaxed); } if w.0[y] && whole(fighting, prompts::shown(3), if y == SWAP { CALLED.load(Relaxed) } else { 0 }, t) { HOLD.store(true, Relaxed); }      // once begun it lasts until the key is let go
+    let y = held_y(&s.keys); let asked = prompts::shown(3); let had = HOLD.load(Relaxed) && !edge[y]; if edge[y] || !w.0[y] { HOLD.store(false, Relaxed); } if w.0[y] && (y == SWAP || edge[y] || had || !fighting) && whole(fighting, asked, if y == SWAP { CALLED.load(Relaxed) } else { 0 }, t) { HOLD.store(true, Relaxed); }      // once begun it lasts until the key is let go
     for i in 0..N { on[i] = counts(i, w.0[i], t - w.1[i], w.1[i] != 0, i == y && HOLD.load(Relaxed)); }
+    if y != SWAP && fighting && had && weapon_after_all(w.0[y], t - w.1[y], asked) { HOLD.store(false, Relaxed); edge[y] = true; }
     if y != SWAP && HOLD.load(Relaxed) { p.b[13] = true; edge[y] = false; }      // asked for by the game: it is Y now and no weapon
     if on.iter().any(|x| *x) { touch(); }
     let menu = !fighting && mouse::pointing(); if menu { p.b[8] |= on[2] && !on[3]; p.b[9] |= on[3] && !on[2]; for i in 0..4 { on[i] = false; } p.b[0] |= on[LOADOUTS] && pages::character(); }     // a menu with a cursor: left and right turn the pages (as in Destiny 2), the mouse has the cursor
@@ -277,6 +280,7 @@ pub fn era() -> u64 { (ERA.load(Relaxed) | KEYS_LAST.load(Relaxed) as u64) << 1 
         let no = [false; N]; for s in ["sprint_hold 1\n", "aim_toggle 1\n", "crouch_hold 1\n", ""] { let _ = parsed(s); assert!(!moved(&no, &no, &no)); }
         let mut one = no; one[FIRE] = true; assert!(moved(&one, &no, &no) && moved(&no, &one, &no) && moved(&no, &no, &one));
     }
+    #[test] fn a_tap_is_still_the_weapon() { assert_eq!([weapon_after_all(true, 100, true), weapon_after_all(true, 200, false), weapon_after_all(false, 120, true), weapon_after_all(false, 900, true)], [false, true, true, false]); }
     #[test] fn a_key_for_orbit() {
         let s = |x: &str| held_y(&parsed(x).keys); assert_eq!(s("swap 81 257\nheavy 51 256\n"), SWAP); assert_eq!(s("swap 0 0\nheavy 52 0\nprimary 256 0\nspecial 257 0\n"), HEAVY);      // the second: the user's own
         assert_eq!(s("swap 257 0\nheavy 256 0\nprimary 49 0\nspecial 50 0\n"), PRIMARY); assert_eq!(s("swap 0 0\nheavy 0 0\nprimary 256 0\nspecial 257 0\n"), SWAP); }

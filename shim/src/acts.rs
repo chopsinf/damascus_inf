@@ -122,8 +122,8 @@ pub unsafe fn install() {
     #[test] fn a_short_press_is_kept() { let a = added(Ask { hit: 4, once: RELOAD, weapon: Some(1), ..Ask::NONE }, Ask { hold: 2, once: DODGE, ..Ask::NONE }); assert_eq!((a.hold, a.hit, a.once, a.weapon), (2, 4, RELOAD | DODGE, Some(1))); assert_eq!(added(a, Ask { weapon: Some(0), ..Ask::NONE }).weapon, Some(0)); }
     #[test] fn crouch_follows_the_key() { let mut s = Stand { want: false, until: 0, next: 0 }; assert!(!s.step(None, || Some(true), 5000)); assert!(s.step(Some(true), || Some(false), 6000)); assert!(!s.step(None, || Some(false), 6033)); assert!(!s.step(Some(false), || Some(false), 6060));      // let go before the body went down
         assert!(!s.step(None, || Some(true), 6100)); assert!(s.step(None, || Some(true), 6250)); assert!(!s.step(None, || Some(false), 6600)); assert!(!s.step(None, || panic!("nothing is wanted: the body must not be looked at"), 7100)); assert!(!s.step(Some(true), || None, 8000)); }
-    /// A page as the game leaves it: there, then given back.
-    unsafe fn page() -> usize { VirtualAlloc(std::ptr::null_mut(), 0x4000, 0x3000, 4) as usize }
+    /// A page as the game leaves it: there, then given back. The room behind it is kept empty, otherwise another test's memory may lie there (seen on GitHub's machine, 29 Dec 2026).
+    unsafe fn page() -> usize { let p = VirtualAlloc(std::ptr::null_mut(), 0x50000, 0x2000, 4); assert!(!p.is_null()); VirtualAlloc(p, 0x4000, 0x1000, 4) as usize }
     unsafe fn gone(p: usize) { extern "system" { fn VirtualFree(p: P, n: usize, t: u32) -> i32; } assert!(VirtualFree(p as P, 0, 0x8000) != 0); }
     #[test] fn reading_where_nothing_is() { unsafe { for a in [0, 8, 0xffff, usize::MAX, usize::MAX - 3, 0x7fff_ffff_0000, 0x8000_0000_0000] { assert_eq!((get::<u32>(a), get::<[u8; 0xc0]>(a)), (None, None)); }
         let p = page(); *((p + 16) as *mut u32) = 7; assert_eq!((get::<u32>(p + 16), get::<u32>(p + 0x3ffc), get::<usize>(p + 0x3ffc)), (Some(7), Some(0), None)); gone(p); assert_eq!(get::<u32>(p + 16), None); } }
