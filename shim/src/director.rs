@@ -16,7 +16,7 @@ unsafe extern "system" fn record(book: usize, i: u16) -> usize { asked(i); let r
 /// and gives up with error.fireteam_size_requirment_failed. Only with the story on; D1_SOLO=0 leaves them as they are.
 unsafe fn solo(book: usize, i: u16, real: unsafe extern "system" fn(usize, u16) -> usize) {
     static SEEN: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2]; const WHO: [(u16, u32); 2] = [(164, 0x6e0dae89), (165, 0x6eaf0959)]; let Some(k) = WHO.iter().position(|w| w.0 == i) else { return };
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); if !*ON.get_or_init(|| env("D1_STORY").is_some_and(|x| x != "0") && env("D1_SOLO").is_none_or(|x| x != "0")) { return }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); if !*ON.get_or_init(|| env("D1_STORY").is_some_and(|x| x == "1") && env("D1_SOLO").is_none_or(|x| x != "0")) { return }
     let r = real(book, i); if r == 0 || SEEN[k].load(Relaxed) == r || *(r as *const u32) != WHO[k].1 { return } let q = real(book, 226); if q == 0 || *(q as *const u32) != 0x076413cb { return l!("DIRECTOR: the solo quest is not where expected") }
     let to = |r: usize| (r + 0x20).wrapping_add(*((r + 0x20) as *const i64) as usize); let size = |p: usize| *((p + 8) as *const [u32; 3]); let (was, one) = (to(r), to(q)); SEEN[k].store(r, Relaxed);
     if size(one) != [1, 1, 1] || size(was) != [1, 3, 3] { return l!("DIRECTOR: {i}: party sizes not as expected, {:?} and {:?}", size(was), size(one)) } *((r + 0x20) as *mut i64) = one as i64 - (r + 0x20) as i64; l!("DIRECTOR: {i} is for one person");

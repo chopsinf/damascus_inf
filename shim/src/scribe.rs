@@ -29,7 +29,8 @@ impl Hand {
         Do::Begin(cb) => { self.cb = cb; self.last = None; self.short = None; let _ = self.dev.begin_command_buffer(cb, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)); }
         Do::Other(f) => f(&self.dev, self.cb),
         Do::Submit(fence, sig, pre, ups, told) => { let both = [pre, self.cb]; let cbs = if ups.is_empty() { &both[1..] } else { self.ahead(pre, &ups); &both[..] }; let _ = self.dev.end_command_buffer(self.cb); let sig: Vec<_> = sig.into_iter().collect();
-            let r = self.dev.queue_submit(self.q, &[vk::SubmitInfo::default().command_buffers(cbs).signal_semaphores(&sig)], fence); if let Err(e) = &r { l!("RENDERER submit failed: {e:?}"); } told(r.is_ok()); }
+            let r = self.dev.queue_submit(self.q, &[vk::SubmitInfo::default().command_buffers(cbs).signal_semaphores(&sig)], fence); self.cb = vk::CommandBuffer::null(); if let Err(e) = &r { l!("RENDERER submit failed: {e:?}"); } told(r.is_ok()); }
+        Do::Draw(..) if self.cb == vk::CommandBuffer::null() => stray("a draw"),
         Do::Draw(mut s, w, l) => { if let (Some(l), Some(p)) = (l, self.press.as_mut()) { p.fill(&l, &mut s.push); } self.draw(&s, w) }
         Do::Copy(a, to, n, sum) => vk_::press::copy(a, to, n, sum),
         Do::Map(m) => if let Some(p) = self.press.as_mut() { p.map = m; },
@@ -72,7 +73,9 @@ fn work(r: Arc<Room>) { loop {
     let mut t = r.tray.lock().unwrap(); t.busy = false; if t.empty.len() < 32 { t.empty.push(b); } if t.full.is_empty() { r.bell.notify_all(); }
 } }
 /// A copy of what a slice holds, for a call made later.
-macro_rules! later { ($s:ident, |$d:ident, $cb:ident| $e:expr) => { $s.put(Do::Other(Box::new(move |$d, $cb| { $e }))) } }
+macro_rules! later { ($s:ident, |$d:ident, $cb:ident| $e:expr) => { $s.put(Do::Other(Box::new(move |$d, $cb| { if $cb == vk::CommandBuffer::null() { return stray(stringify!($e)) } $e }))) } }
+/// Something for a list when none is open: left out and said, since the driver would write into a list it has already put away.
+fn stray(what: &str) { static N: AtomicU32 = AtomicU32::new(0); if N.fetch_add(1, Relaxed) < 20 { l!("RENDERER outside a list, left out: {what}"); } }
 impl Scribe {
     pub fn new(dev: &ash::Device, q: vk::Queue, layout: vk::PipelineLayout) -> Scribe {
         if let Some(x) = env("D1_SCRIBE").and_then(|x| x.parse().ok()) { ON.store(x, Relaxed); }
@@ -116,4 +119,11 @@ impl Scribe {
     pub unsafe fn cmd_begin_query(&self, p: vk::QueryPool, a: u32, f: vk::QueryControlFlags) { later!(self, |d, cb| d.cmd_begin_query(cb, p, a, f)) }
     pub unsafe fn cmd_end_query(&self, p: vk::QueryPool, a: u32) { later!(self, |d, cb| d.cmd_end_query(cb, p, a)) }
     pub unsafe fn cmd_write_timestamp(&self, s: vk::PipelineStageFlags, p: vk::QueryPool, a: u32) { later!(self, |d, cb| d.cmd_write_timestamp(cb, s, p, a)) }
+}
+#[cfg(test)] mod tests { use super::*;
+    /// A driver none of whose functions is there: any call to it ends the test.
+    #[test] fn a_stop_after_the_end_stays_with_us() {
+        let dev = unsafe { ash::Device::load_with(|_| std::ptr::null(), vk::Device::null()) }; let r = Scribe::new(&dev, vk::Queue::null(), vk::PipelineLayout::null());
+        unsafe { r.cmd_pipeline_barrier(vk::PipelineStageFlags::ALL_COMMANDS, vk::PipelineStageFlags::ALL_COMMANDS, Default::default(), &[vk::MemoryBarrier::default()], &[], &[]); r.cmd_end_rendering(); } r.drain(); let mut r = r; r.stop();
+    }
 }
