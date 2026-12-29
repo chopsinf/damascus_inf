@@ -63,7 +63,7 @@ unsafe extern "system" fn first(c: usize, i: *mut f32, o: *mut u8) {
 unsafe extern "system" fn last(c: usize, i: *mut f32, o: *mut u8) {
     let f: Part = std::mem::transmute(base() + 0x109c230); f(c, i, o); if *((c + 0x90) as *const i32) != 1 || !on() { return } STEPS.fetch_add(1, Relaxed);
     static KEYS: Mutex<[Key; 16]> = Mutex::new([UP_KEY; 16]); let mut keys = KEYS.lock().unwrap(); let t = GetTickCount64().max(1);
-    let mine = takes() && controls::keys_last(); if !mine { STAND.lock().unwrap().until = 0; if keys.iter().all(|k| k.since == 0) { *ASK.lock().unwrap() = Ask::NONE; return } }      // nobody at the keys, a controller, loading, dead: nothing of the game's is looked at
+    let mine = takes() && controls::keys_last(); if !mine { STAND.lock().unwrap().until = 0; *LATER.lock().unwrap() = None; if keys.iter().all(|k| k.since == 0) { *ASK.lock().unwrap() = Ask::NONE; return } }      // nobody at the keys, a controller, loading, dead: nothing of the game's is looked at
     let a = { let mut l = ASK.lock().unwrap(); if !mine { *l = Ask::NONE; } let a = *l; *l = Ask { hit: 0, once: 0, weapon: None, crouch: None, ..a }; a };
     let mut told = vec![]; let log = LOG.load(Relaxed);
     for (b, k) in keys.iter_mut().enumerate() {
@@ -74,7 +74,7 @@ unsafe extern "system" fn last(c: usize, i: *mut f32, o: *mut u8) {
     let mut one = |p: Option<usize>, l: &[usize]| { let mut only = 0; if let Some(p) = p { for x in l { if list(c, o, p, *x, &mut only) { if log { told.push((99, *x)); } if only != 0 { break } } } } };
     if a.once & CROUCH != 0 || STAND.lock().unwrap().step(a.crouch, || crouched(), t) { one(button(c, B), &[PRESS]); } if a.once & RELOAD != 0 { one(button(c, X), &[EARLY]); } if a.once & DODGE != 0 { one(button(c, B), &[AGAIN]); }
     if a.once & SUPER != 0 { one(both(c), &[PRESS]); } if a.once & SWAP != 0 { one(button(c, Y), &[PRESS, EARLY]); }
-    if let Some(w) = a.weapon { weapon(c, w); if log { told.push((100, w as usize)); } }
+    { let mut l = LATER.lock().unwrap(); if let Some(w) = a.weapon { let done = weapon(c, w); *l = later(w, done, !done && april::slot().is_none(), t); if log { told.push((100, w as usize)); } } else if let Some((w, end)) = *l { if a.once & SWAP != 0 || t >= end || weapon(c, w) { *l = None; } } }
     // X held means both to the game: use (+0x78 bit 1) and reload (bit 0). The key for "use" says only the first.
     let bits = (c + 0x4c4) as *mut u32; if mine && a.hold >> X & 1 != 0 && *bits >> 16 & 1 != 0 && !a.shared { *bits &= !(1 << 16); *(o.add(0x78) as *mut u32) |= 2; }
     if !told.is_empty() { l!("ACTS step {} {told:x?} actions {:x}", STEPS.load(Relaxed), *((c + 0x4c4) as *const u32)); }
@@ -87,10 +87,14 @@ unsafe fn crouched() -> Option<bool> { get::<f32>(body()? + 0xbd0).map(|x| x > 0
 unsafe fn sprints() -> bool { body().and_then(|b| get::<u8>(b + 0xa30)).is_some_and(|x| x != 0) }
 /// Straight to one weapon, with the game's own routine (exe+0x47e4a0: 1 = the other of primary and special, 2 = heavy; it knows when no weapon may be changed or there is none). It changes the wanted weapon (exe+0x19dd8d0, +0x88) as
 /// seen from the one wanted now; so that is set to the neighbour first, and back if the game refuses. The hands follow in their own time, and a new wish on the way counts at once.
-unsafe fn weapon(c: usize, to: u32) {
-    let Some((w, was)) = q(base() + 0x19dd8d0).and_then(|w| Some((w + 0x88, get::<u32>(w.wrapping_add(0x88))?))) else { return }; let w = w as *mut u32; if was == to { return } let f: unsafe extern "system" fn(usize, u32) = std::mem::transmute(base() + 0x47e4a0);
+unsafe fn weapon(c: usize, to: u32) -> bool {
+    let Some((w, was)) = q(base() + 0x19dd8d0).and_then(|w| Some((w + 0x88, get::<u32>(w.wrapping_add(0x88))?))) else { return true }; let w = w as *mut u32; if was == to { return true } let f: unsafe extern "system" fn(usize, u32) = std::mem::transmute(base() + 0x47e4a0);
     if to == 2 { f(c, 2) } else { let from = 1 - to; *w = from; f(c, 1); if *w == from { *w = was; } }
+    *w == to
 }
+/// The game refuses every weapon while the Ghost is being put away, about 0.4 s, and a short press was lost (29 Dec 2026). So with no weapon in the hand a refused wish is kept for 0.8 s and asked again at every step. With a weapon in the hand a no is a no.
+static LATER: Mutex<Option<(u32, u64)>> = Mutex::new(None);
+fn later(to: u32, done: bool, empty: bool, t: u64) -> Option<(u32, u64)> { if done || !empty { None } else { Some((to, t + 800)) } }
 // ---- the input record, after the game's own update ----
 unsafe extern "system" fn update() {
     let r = base() + 0x2869e00; let flags: [u8; 21] = std::array::from_fn(|i| *((r + 0x14 * i + 4) as *const u8)); let f: Step = std::mem::transmute(base() + 0x932e60); f();
@@ -119,6 +123,7 @@ pub unsafe fn install() {
     READY.store(true, Relaxed); l!("ACTS ready: keys go straight to the game's actions");
 }
 #[cfg(test)] mod tests { use super::*;
+    #[test] fn a_refused_weapon_waits() { assert_eq!([later(2, true, false, 5), later(2, false, false, 5), later(2, false, true, 5)], [None, None, Some((2, 805))]); }
     #[test] fn a_short_press_is_kept() { let a = added(Ask { hit: 4, once: RELOAD, weapon: Some(1), ..Ask::NONE }, Ask { hold: 2, once: DODGE, ..Ask::NONE }); assert_eq!((a.hold, a.hit, a.once, a.weapon), (2, 4, RELOAD | DODGE, Some(1))); assert_eq!(added(a, Ask { weapon: Some(0), ..Ask::NONE }).weapon, Some(0)); }
     #[test] fn crouch_follows_the_key() { let mut s = Stand { want: false, until: 0, next: 0 }; assert!(!s.step(None, || Some(true), 5000)); assert!(s.step(Some(true), || Some(false), 6000)); assert!(!s.step(None, || Some(false), 6033)); assert!(!s.step(Some(false), || Some(false), 6060));      // let go before the body went down
         assert!(!s.step(None, || Some(true), 6100)); assert!(s.step(None, || Some(true), 6250)); assert!(!s.step(None, || Some(false), 6600)); assert!(!s.step(None, || panic!("nothing is wanted: the body must not be looked at"), 7100)); assert!(!s.step(Some(true), || None, 8000)); }
