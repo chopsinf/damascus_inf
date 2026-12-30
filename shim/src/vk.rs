@@ -221,7 +221,7 @@ impl Vk {
         if env("D1_SIZES").is_some_and(|x| x == "0") { SIZES.store(0, Relaxed); }
         if v.shared { EAGER.store(env("D1_EAGER").and_then(|x| x.parse().ok()).unwrap_or(100), Relaxed); }
         if prof::on() { let pool = v.dev.create_query_pool(&vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(SLOTS as u32 * 2048), None)?; use vk::QueryPipelineStatisticFlags as F; let stat = if env("D1_COUNT").is_some() { v.dev.create_query_pool(&vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::PIPELINE_STATISTICS).query_count(SLOTS as u32 * 1024).pipeline_statistics(F::INPUT_ASSEMBLY_VERTICES | F::INPUT_ASSEMBLY_PRIMITIVES | F::VERTEX_SHADER_INVOCATIONS | F::CLIPPING_INVOCATIONS | F::CLIPPING_PRIMITIVES | F::FRAGMENT_SHADER_INVOCATIONS), None)? } else { vk::QueryPool::null() }; v.ts = Some(std::cell::RefCell::new(Times { stat, work: HashMap::default(), pool, tick: name.limits.timestamp_period as f64, names: Default::default(), n: [0; SLOTS], open: false, sums: HashMap::default() })); }
-        v.keep_start(); if press::built() { v.rec.press(press::Press::new(v.fa, v.fa_dev, v.zero_dev, !v.keep.on, v.told.clone())); } if env("D1_BAKE").map_or_else(recipes::brought, |x| x != "0") { v.forge.bake(!v.keep.on); } v.swapchain()?; std::mem::forget((entry, inst)); Ok(v)
+        v.keep_start(); if press::built() { v.rec.press(press::Press::new(v.fa, v.fa_dev, v.zero_dev, !v.keep.on, v.told.clone())); } ready::start(!v.keep.on); if env("D1_BAKE").map_or_else(recipes::brought, |x| x != "0") { v.forge.bake(!v.keep.on); } v.swapchain()?; std::mem::forget((entry, inst)); Ok(v)
     }
     fn idx(a: usize) -> usize { ((a - BASE) >> 14) & (PAGES - 1) }
     unsafe fn set_page(&self, i: usize, v: u64) { *self.table.add(i) = v; }
@@ -703,7 +703,7 @@ impl Vk {
         let ck = ShKey { addr: bytes(&code), fetch: fetch.map_or(0, |f| bytes(std::slice::from_raw_parts(f.0, f.1))), ps: k.ps, link: bytes(&same), sig: k.sig };
         if self.tap.is_none() || !k.ps { if let Some(s) = self.by_code.get(&ck).and_then(|v| v.iter().find(|s| s.code == code && s.fmts == buffer_formats(s, user))).cloned() { self.shaders.insert(k, s.clone()); return Some(s) } } let mut u = recipes::Asked { user: [0u32; 16], log: vec![] }; u.user.copy_from_slice(&user[..16]);
         let i = gcn::In { stage: k.ps as i32, code: code.as_ptr(), code_dwords: n, fetch: fetch.map_or(std::ptr::null(), |f| f.0), fetch_dwords: fetch.map_or(0, |f| f.1), ena: c[0x1b3], addr: c[0x1b4], cntl, desc: Some(desc_cb), ctx: &mut u as *mut _ as *mut c_void, image_base: if k.ps { 16 } else { 0 }, sampler_base: if k.ps { 48 } else { 32 }, flatten: 1, col_format: c[0x1c5], col_max: if k.ps { col_max(c) } else { 0 }, no_kill: (k.ps && c[0x203] & 0x40 == 0) as i32, linear: gcn::linear(!self.keep.on) };
-        let mut o: Box<gcn::Out> = Box::new(std::mem::zeroed()); let r = gcn::gcn_translate(&i, &mut *o);
+        let (mut o, r, there) = ready::translate(&i, self.tap.is_none());
         let what = if k.ps { "pixel" } else { "vertex" }; let mut bad = r != 0 || o.spirv.is_null() || o.unsupported > 0;
         l!("SHADER {what} {:#x} {n} dwords -> {} words, {} images, {} samplers, unsupported {} {} {}", k.addr, o.words, o.nimages, o.nsamplers, o.unsupported, cs(o.list.as_ptr()), cs(o.error.as_ptr()));
         if bad || env("D1_SHADERS").is_some() { let f = format!("{}.{what}-{:x}.txt", env("D1_LOG").unwrap_or_default(), k.addr); let _ = std::fs::write(f, disasm(&code)); }
@@ -711,7 +711,7 @@ impl Vk {
         if !bad { match self.dev.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(std::slice::from_raw_parts(o.spirv, o.words)), None) { Ok(m) => { module = m; use vk::Handle; if self.tap.is_none() { recipes::check(std::slice::from_raw_parts(o.spirv, o.words)); recipes::program(m.as_raw(), &i, &u.log); } } Err(e) => { bad = true; l!("SHADER rejected: {e:?}") } } }
         let s = std::rc::Rc::new(Shader { fmts: 0, vsharps: o.flat_vsharp[..o.nflat_vsharp as usize].to_vec(), module, images: o.images[..o.nimages as usize].to_vec(), samplers: o.samplers[..o.nsamplers as usize].to_vec(), flat: o.flat[..o.nflat as usize].to_vec(), flat_dwords: o.flat_dwords, outputs: o.outputs, bad, code });
         let mut s = s; if let Some(x) = std::rc::Rc::get_mut(&mut s) { x.fmts = buffer_formats(x, user); }
-        gcn::gcn_translate_free(&mut *o); if self.tap.is_none() || !k.ps { self.shaders.insert(k, s.clone()); self.by_code.entry(ck).or_default().push(s.clone()); } Some(s)
+        if there.is_none() { gcn::gcn_translate_free(&mut *o); } if self.tap.is_none() || !k.ps { self.shaders.insert(k, s.clone()); self.by_code.entry(ck).or_default().push(s.clone()); } Some(s)
     }
     /// Copy the constants a shader reads through known pointers; returns the block's guest address.
     unsafe fn flat(&mut self, s: &Shader, user: &[u32]) -> u64 {

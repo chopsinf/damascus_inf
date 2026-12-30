@@ -3,7 +3,7 @@
 use std::ffi::{c_char, c_int, c_void};
 pub const MAX_RES: usize = 32;
 #[repr(C)] #[derive(Clone, Copy, Default, Debug, PartialEq)] pub struct Ref { pub user: c_int, pub nlevels: c_int, pub offs: [u32; 3] }
-#[repr(C)] #[derive(Clone, Copy, Default, Debug)] pub struct Res { pub binding: c_int, pub r: Ref, pub ty: u32, pub is_int: c_int }
+#[repr(C)] #[derive(Clone, Copy, Default, Debug, PartialEq)] pub struct Res { pub binding: c_int, pub r: Ref, pub ty: u32, pub is_int: c_int }
 #[repr(C)] #[derive(Clone, Copy, Default, Debug)] pub struct Flat { pub r: Ref, pub dwords: u16, pub at: u16 }
 #[repr(C)] pub struct In { pub stage: c_int, pub code: *const u32, pub code_dwords: usize, pub fetch: *const u32, pub fetch_dwords: usize, pub ena: u32, pub addr: u32, pub cntl: [u32; 32],
     pub desc: Option<unsafe extern "C" fn(*mut c_void, *const Ref, c_int, *mut u32) -> c_int>, pub ctx: *mut c_void, pub image_base: c_int, pub sampler_base: c_int, pub flatten: c_int, pub col_format: u32, pub col_max: u32, pub no_kill: c_int, pub linear: c_int }

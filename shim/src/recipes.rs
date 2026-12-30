@@ -45,7 +45,9 @@ pub fn jobs() -> Vec<Job> {
     pipes.into_iter().filter_map(|v| { let id = |i: usize| v[i] as u64 | (v[i + 1] as u64) << 32; let vs = code.get(&id(0))?.clone(); let ps = if id(2) == 0 { None } else { Some(code.get(&id(2))?.clone()) };
         Some(Job { key: PipeKey { vs: 0, ps: 0, rect: v[4], depth: v[5] as i32, mask: v[6], topo: v[7] as i32, cull: v[8], fmt: std::array::from_fn(|i| v[9 + i] as i32), blend: std::array::from_fn(|i| v[17 + i]) }, vs, ps }) }).collect()
 }
-unsafe extern "C" fn told(c: *mut c_void, r: *const gcn::Ref, n: i32, o: *mut u32) -> i32 {
+/// Every program in those files, the one met last at the end (ready.rs).
+pub fn programs() -> Vec<Vec<u32>> { let Ok(d) = std::fs::read_dir(folder()) else { return vec![] }; let mut l: Vec<_> = d.flatten().map(|f| f.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("recipes") && n.ends_with(".bin")).collect(); l.sort_by_key(|n| n == "recipes.bin"); l.iter().flat_map(|n| read(&std::fs::read(format!("{}\\{n}", folder())).unwrap_or_default()).0).filter(|r| r.1 == 1).map(|r| r.2).collect() }
+pub unsafe extern "C" fn told(c: *mut c_void, r: *const gcn::Ref, n: i32, o: *mut u32) -> i32 {
     let log = &*(c as *const Vec<[u32; 15]>); let q = words(&*r, n); let Some(a) = log.iter().find(|a| a[..6] == q) else { return -1 }; if a[6] != 0 { return -1 } std::ptr::copy_nonoverlapping(a[7..].as_ptr(), o, (n as usize).min(8)); 0
 }
 pub fn words(r: &gcn::Ref, n: i32) -> [u32; 6] { [r.user as u32, r.nlevels as u32, r.offs[0], r.offs[1], r.offs[2], n as u32] }

@@ -69,7 +69,7 @@ mod layer; mod unlock;
 mod pad;
 mod pool;
 mod tryon; mod director;
-mod forge; mod recipes; mod guard; mod sides; mod bench;
+mod forge; mod recipes; mod ready; mod guard; mod sides; mod bench;
 mod gpu;
 mod mem;
 mod kmd;
