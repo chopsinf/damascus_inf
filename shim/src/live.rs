@@ -116,6 +116,7 @@ fn run(l: &str) -> String {
         "torn" => return vk::Vk::torn(),
         "eager" => if let Some(n) = a.get(1).and_then(|x| x.parse::<u32>().ok()) { vk::EAGER.store(n, Relaxed); },
         "scribe" => scribe::ON.store((a.get(1) == Some(&"1")) as u32, Relaxed),
+        "kept" | "sets" => { let v = a.get(1).and_then(|x| x.parse().ok()).unwrap_or(0); if a[0] == "kept" { vk::KEPT.store(v, Relaxed); } else { vk::SETS.store(v, Relaxed); } return vk::checks() }
         "alike" => vk::ALIKE.store((a.get(1) == Some(&"1")) as u32, Relaxed),
         "mark" => vk::MARK.store((a.get(1) == Some(&"1")) as u32, Relaxed),
         "gauge" => prof::WATCH.store((a.get(1) == Some(&"1")) as u32, Relaxed),
