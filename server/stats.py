@@ -182,7 +182,7 @@ def fill(log, folder=""):
         b["filled"] = 1; save(log); log(f"   STATS: {len(l)} matches out of the logs")
 def past(f):
     """The matches of one server log, in which our own seat is certain."""
-    import lineup, match; start = time.mktime(time.strptime(os.path.basename(f)[:15], "%Y%m%d-%H%M%S")); me, build, r, g, mix = set(), None, [], None, False; bots = {*near.HELP}; last = (); new = []; num = re.compile(r"seat (\d+)")
+    import lineup, match; q = os.path.basename(f); start = time.mktime((*(int(q[i:j]) for i, j in ((0, 4), (4, 6), (6, 8), (9, 11), (11, 13), (13, 15))), 0, 0, -1)); me, build, r, g, mix = set(), None, [], None, False; bots = {*near.HELP}; last = (); new = []; num = re.compile(r"seat (\d+)")
     def end(how):
         nonlocal g
         if g and g["away"] and not 0 < g["over"] < g["away"]: how = "left"

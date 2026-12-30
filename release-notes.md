@@ -1,5 +1,7 @@
 **Your old matches on the Stats page, and recordings in one piece.**
 
+There is no 0.1.38: our own check stopped it.
+
 **Fixed**
 - Stats: matches from before 0.1.37 were missing. They are read from the logs that are still there at the next start.
 - Recording for the bots: it could break off when a bot fell at the wrong moment, and a match came out in pieces. Shots were counted wrongly, too. Tested, not yet in a real match.
@@ -17,7 +19,7 @@
 - Bots still lose most gunfights. They shoot sooner in our tests, but do not win more yet, so that is not in this version.
 - Patrols: the Walker public event does not come. The game could crash beside one. This was already so before and was missing in the notes.
 - Restoration: the second Ghost prompt can stay without effect. Other missions with two scans in a row may have it too.
-- Shores of Time: a white patch in the opening. On some PCs a lamp shines through walls.
+- On some PCs a lamp shines through walls.
 - Settings: our buttons can flicker for a moment when the mouse goes from STATS to FRIENDS.
 - Memory grows with every match. After a long evening, start the game again.
 - Crota's End: a used lamp stays used after a wipe.
