@@ -2,8 +2,8 @@
 """The Activity Host: the server a match runs on. The game asks for one (0x06), looks up where it is (0x10), opens a second connection and joins.
 Messages from the game come in 0x08, ours go out in 0x09; each has a number (see NAMES) and a body packed by schema.py.
 Offsets and rules from the reference project (ps4/design/activity-host.md, activity-launch.md, crates/d1-activity-host, GPL-2.0-or-later); this is a rewrite."""
-import os, random, struct, threading, time
-import near, schema, match, beyond
+import os, random, socket, struct, threading, time
+import near, schema, match, beyond, lineup
 HERE = os.path.dirname(os.path.abspath(__file__)); HOST_ID = near.HOST_ID; EMPTY = 0x811C9DC5   # hash of ""
 REQUEST, JOIN, RESULT, STATE, SLOTS, MEMBERS = 0x808009C5, 0x80800E98, 0x80800A58, 0x80800E76, 0x80800DEF, 0x808009ED
 NAMES = {42: "new generation", 0: "object slots", 1: "activity state", 2: "world clock", 3: "join request", 4: "join result", 5: "match phase", 6: "senses", 11: "members", 12: "reserve a seat", 13: "release a seat", 14: "leaving", 15: "still here", 17: "send the state again",
@@ -32,6 +32,16 @@ def people(m, count, at):
     """A list of identities (machine, player, account, character, session player; 8 bytes each)."""
     return [bytes(m[at+40*i:at+40*i+40]) for i in range(max(0, min(struct.unpack_from("<i", m, count)[0], 20)))]
 MIX = {"Inferno 6v6": (411, 412), "Inferno 3v3": (418, 419, 423), "Freelance 6v6": (400, 401, 408), "Freelance 3v3": (407, 410, 416)}      # lists that are no mode of their own: one of these for each match, by their texts in the game ("A mix of Inferno Control and Inferno Clash."). Until 29 Dec 2026 such a list was played as Skirmish by its bare name, Inferno with heavy ammo and all
+THREES = ("Skirmish", "Elimination", "Salvage", "Doubles", "Trials", "3v3")      # the lists of three a side, by their names (as lineup.SMALL); Doubles too, because lineup.side() fills it with three
+def sides(mode):
+    """How many a side the list has that this match was searched in. 0: no list of the Crucible (343 to 369 of the table), or a private match (400 to 422), where people choose the sides."""
+    return 0 if not 343 <= mode <= 369 else 3 if any(x in ACTIVITIES.get(mode, {}).get("name", "") for x in THREES) else 6
+def modifier():
+    """(the person, enemy | mine | both | off, the bots picked), from the same file the leader's game made the sides by (lineup.now); (0, "", []) without one."""
+    try:
+        with open(lineup.file("lineup.now")) as f: w = f.read().split()
+        return int(w[0]), w[1], [int(x) for x in w[2].split(",") if x.isdigit()]
+    except (OSError, ValueError, IndexError): return 0, "", []
 class Match:
     """What the game asked for: activity (the mode) and, in a private match, the map, which is an activity of its own."""
     def __init__(s, body, log):
@@ -39,6 +49,7 @@ class Match:
         n = struct.unpack_from(">H", body, 0x203)[0]; m, _, _ = schema.decode(REQUEST, body[0x205:0x205+n]); s.mode, _, s.map = struct.unpack_from("<hhh", m, 0xe)
         s.expected = people(m, 0x698, 0x6a0)                                                                               # everybody in the session: a seat is held for each
         s.chosen = bytes(m[0xc:0x98]); n = struct.unpack_from("<i", m, 0x14)[0]; s.options = dict(struct.unpack_from("<hh", m, 0x18 + 4 * i) for i in range(max(0, min(n, 32))))   # mode, map and the options of a private match
+        s.side, s.how = sides(s.mode), modifier()      # for match.py gate(); before a mix becomes one of its modes, whose numbers are the private matches'
         mix = MIX.get(ACTIVITIES.get(s.mode, {}).get("name"))
         if mix: log(f"   MATCH: {ACTIVITIES[s.mode]['name']} ({s.mode}) is a mix"); s.mode = int(os.environ.get("D1_MIX") or random.choice(mix)); s.chosen = s.chosen[:2] + struct.pack("<h", s.mode) + s.chosen[4:]      # D1_MIX=412: always that one, for a test
         if s.map <= 0 and ACTIVITIES.get(s.mode, {}).get("world") not in WORLDS:                                         # a playlist: the server picks the map from the mode's pool (D1_MAP=131 always that one)
@@ -122,12 +133,20 @@ class Host:
     def everything(s, first):
         s.say(2, 0x80800DC1, bytearray(struct.pack("<If", 1, 1000 / 30)))    # the world's clock runs, a tick every 1/30 s; without this the match timer stands still
         s.say(0, SLOTS, s.game.numbers(s) if first and s.game else bytes(0x600)); s.say(1, STATE, s.match.state()); s.say(11, MEMBERS, s.members(), True)
+    out = False
+    def dismiss(s):
+        """A bot too many: its seat is free at once and its connection is ended. That is the one it has to this match, not the one to its own server (near.py)."""
+        s.out = True; s.end()
+        try: s.t.c.shutdown(socket.SHUT_RDWR)
+        except (OSError, AttributeError): pass
     def hear(s, kind, p):
+        if s.out: return      # what was still on its way: the seat may be somebody else's by now
         if kind == 3:
             s.join, _, _ = schema.decode(JOIN, p); s.t.log(f'   introduces itself: {bytes(s.join[:0x100]).hex()}'); r = bytearray(schema.SIZE[RESULT][0]); r[:0x100] = s.join; put(r, 8, "Q", HOST_ID); sid = b"d1-xb1"; r[0x101:0x101+len(sid)] = sid
             put(r, 0x196, "HH", 10000, 2000);   # patience and "still here" interval, ms
             if s.match.world: s.game = game_for(s.match, s.t.log)
             if most := beyond.full(getattr(s.match, "index", -1), s.game, bytes(s.join[0x20:0x28])): r[0x100] = 1; s.game = None; s.say(4, RESULT, r); s.join = None; return s.t.log(f"   NOT LET IN: activity {s.match.index} is for {most} at most")
+            if why := s.game and s.game.barred(bytes(s.join[0x20:0x28])): r[0x100] = 1; s.game = None; s.say(4, RESULT, r); s.join = None; return s.t.log(f"   NOT LET IN: a bot, {why}")
             s.game and s.game.sit(s)
             s.say(4, RESULT, r); s.everything(True); threading.Thread(target=s.beat, daemon=True).start()
         elif kind == 17 and s.join: s.everything(False)

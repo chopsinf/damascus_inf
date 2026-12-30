@@ -180,6 +180,10 @@ def sparks(recs, world):
     """Rift's three things on this map: the Spark, and the Rifts of team 0 and team 1 (server/data/rift.json, made by tools/mapnames.py rift); None if it has none."""
     w = RIFT.get(world); have = {r[:3] for r in recs}; k = [(w["group"], OBJECT, w["names"].get("singularity." + x)) for x in ("flag_object", "flag_capture_zones[0]", "flag_capture_zones[1]")] if w else []
     return dict(flag=k[0], rifts=k[1:], sensor=next((x for x in [(w["group"], 19, w["names"].get("singularity.flag_distance_sensor"))] if x in have), None)) if k and all(x in have for x in k) else None
+def copy_of(who):
+    """Whose account this is, as eight bytes the way a console writes them: the number of the copy. In here our own has the numbers of copy 1 (near.py)."""
+    n = (int.from_bytes(bytes(who)[::-1], "big") >> 32 & 0xFFFF) + 1; return near.ME if n == 1 else n
+def bot_numbers(): import lineup; return lineup.BOTS
 class Game:
     """One match, shared by every console in it. Seats: number -> connection (host.Host)."""
     hud, outcome = None, (0, 0); tie, over, spark = (), 0, None      # also for a match that was running when this file was loaded again
@@ -234,6 +238,52 @@ class Game:
             s.log(f"   GAME: seat {host.seat} is in team {t} by its own word, not {host.team}"); host.team = t
             s.points = {h.team: s.points.get(h.team, 0) for h in s.seats.values()} if s.phase < PLAY else {**s.points, t: s.points.get(t, 0)}
             s.set(s.players[host.seat], s.record(host.seat, host)); s.score()
+    SURE, WORDS, LATE = 1.0, 10, 25      # seconds a console's word about its team has to stand; that a word is waited for once everybody has loaded; that a bot still on its way is
+    def bots(s):
+        """The seats of bots: {seat: number of the copy}. Our own account has the numbers of copy 1 in here (near.py)."""
+        return {n: c for n, h in s.seats.items() if (c := copy_of(h.join[0x20:0x28])) in bot_numbers()}
+    def barred(s, who):
+        """Why this account is not let in, or "". Only ever a bot, and only in a list: it was sent home a moment ago or twice, or all places are taken or kept for people."""
+        most = getattr(getattr(s, "asked", None), "side", 0)
+        if not most or s.rule["teams"] != 2 or copy_of(who) not in bot_numbers(): return ""
+        n, at = s.__dict__.get("sent", {}).get(who, (0, 0))
+        if n > 1 or time.time() - at < 30: return "it was sent home"
+        with s.lock: l = {bytes(h.join[0x20:0x28]) for h in s.seats.values()} | {bytes(w[16:24]) for w in s.held.values() if copy_of(w[16:24]) not in bot_numbers()}
+        return "all places are taken" if len(l - {who}) >= 2 * most else ""
+    def gate(s):
+        """The second line of defence against wrong sides, whatever went wrong in the search. -> True: do not begin yet.
+        The leader's game deals the teams before it asks for a server (shim/src/teams.rs), and every console says its own once it has loaded; nothing said from here changes them. But a bot can be sent home: in a list never more than its three or six on a side, with "enemy" every bot against the person, with "mine" beside them, with "both" as many here as there.
+        Before the tour everybody is looked at; during the match only who is new, so nobody goes because somebody else dropped out. People are never sent away. Private matches: nothing."""
+        m = getattr(s, "asked", None); most = getattr(m, "side", 0)
+        if not most or s.rule["teams"] != 2 or s.phase >= RESULTS or not (bot := s.bots()): return False
+        d, now = s.__dict__, time.time(); person, way, picked = getattr(m, "how", (0, "", [])); early = s.phase == PREGAME and not d.get("toured")
+        if early and not all(h.playing for h in s.seats.values()): d.pop("full", None); return True
+        since = now - d.setdefault("full", now) if early else 0
+        sure = {n: h.word[0] for n, h in s.seats.items() if getattr(h, "word", None) and now - h.word[1] >= s.SURE}
+        if early and len(sure) < len(s.seats) and since < s.WORDS: return True
+        side = lambda t: [n for n in sure if sure[n] == t]; new = {n for n in bot if n in sure and not getattr(s.seats[n], "passed", False)}
+        def least(l): return max(l, key=lambda n: (n in new, bot[n] not in picked, s.seats[n].word[1], n))      # who goes first: the new one, one nobody picked, the last to load
+        go = {}; mine = next((t for n, t in sure.items() if copy_of(s.seats[n].join[0x20:0x28]) == person), None)
+        if way in ("enemy", "mine") and mine is not None:
+            for n in (bot if s.phase < PLAY else new):
+                if n in sure and (sure[n] == mine) != (way == "mine"): go[n] = f"on the wrong side for '{way}'"
+        for t in (0, 1):
+            while len(l := [n for n in side(t) if n not in go]) > most and (b := [n for n in l if n in bot]): go[least(b)] = f"more than {most} on a side"
+        if way == "both" and len(sure) == len(s.seats):
+            count = lambda: [len([n for n in side(t) if n not in go]) for t in (0, 1)]; coming = sum(copy_of(w[16:24]) in bot_numbers() and bytes(w[16:24]) not in d.get("sent", {}) for w in s.held.values())
+            if early and coming and count()[0] != count()[1] and since < s.LATE and not go: return True      # the one who is missing may be on the way
+            while True:
+                a, b = count(); t = int(b > a); l = [n for n in side(t) if n in (bot if early else new) and n not in go]
+                if abs(a - b) <= (0 if early else 1) or not l: break
+                go[least(l)] = "one side has more than the other"
+        for n in sure: s.seats[n].passed = True
+        for n, why in go.items(): s.dismiss(n, bot[n], why)
+        if early and not go: s.log(f"   GAME: the sides are {len(side(0))} against {len(side(1))}, bots '{way}', {most} a side at most")
+        return bool(go) and early
+    def dismiss(s, n, copy, why):
+        h = s.seats[n]; who = bytes(h.join[0x20:0x28]); x = s.__dict__.setdefault("sent", {}); x[who] = x.get(who, (0, 0))[0] + 1, time.time()
+        s.log(f"   GAME: the bot in seat {n} (copy {copy}) goes home: {why}"); h.dismiss()
+        s.points = {t: s.points.get(t, 0) for t in {h.team for h in s.seats.values()}} if s.phase < PLAY else s.points; s.score()
     def bench(s):
         """For finding out what is what: D1_USER/objects.txt holds the numbers of the objects to have, like 44cefbec:11,12 or all."""
         try:
@@ -444,7 +494,10 @@ class Game:
         with s.lock:
             for n, h in list(s.seats.items()):
                 m = h.seen.get(s.players[n])
-                if m: s.team(h, struct.unpack_from("<i", m, 0x38)[0])
+                if m:
+                    t = struct.unpack_from("<i", m, 0x38)[0]; s.team(h, t)
+                    if 0 <= t < 2 and getattr(h, "word", (None,))[0] != t: h.word = t, time.time()
+            wait = s.gate()
             if 0 < s.__dict__.get("recount", 0) < time.time(): s.__dict__["recount"] = 0; s.score()
             s.phase == PLAY and s.bench()
             s.phase == PLAY and s.round()
@@ -457,7 +510,7 @@ class Game:
             if s.phase == PLAY and s.began: import career; career.live(s, s.log)
             t = time.time() - s.since; here = [h for h in s.seats.values() if h.playing]
             if s.phase == COUNTDOWN and t >= SIDE_AFTER and "side" not in s.told and s.rule["teams"] and len({h.team for h in s.seats.values()}) == 2: s.told["side"] = 1; s.tell(SIDE, team=0)      # after the mode's name
-            if s.phase == PREGAME and here and len(here) == len(s.seats) and t > 1: s.tour(here)
+            if s.phase == PREGAME and here and len(here) == len(s.seats) and t > 1: wait or s.tour(here)
             elif s.phase == COUNTDOWN and s.__dict__.get("showing") and t >= s.rule["film"]: s.dark()
             elif s.phase == COUNTDOWN and t >= s.rule["countdown"]: s.go(PLAY)
             elif s.phase == PLAY and (s.rule["time"] and t >= s.rule["time"] or s.nearly() or max(s.points.values(), default=0) >= (s.rule["score"] or (s.rule.get("rounds") or {}).get("wins_needed") or 1e9)): s.go(RESULTS)

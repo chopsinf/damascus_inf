@@ -20,10 +20,12 @@ STATES = ('setup:orbit', 'setup:matchmaking', 'setup:activity_session_creation',
 def where(n):
     if not (R / 'logs' / f'.now{n}').exists(): return ''      # not started: asking costs a second
     r = live(n, 'state'); return next((x + ' since' for x in STATES if x + ' since' in r), r[:60])
+ALL = [()]      # every bot the asked server knows of: only these are sent out of a search
 def lineup():
     try:
         with urllib.request.urlopen(f"http://127.0.{os.environ.get('D1_NET', '0')}.{ASK}:8090/local/lineup", timeout=2) as r: t = r.read().decode().split()
     except OSError: return None
+    ALL[0] = [int(x) for x in t[3].split(',') if x.isdigit()] if len(t) == 4 else ()
     return ('', list(C)) if len(t) != 4 else (t[0], [int(x) for x in t[2].split(',') if x.isdigit()])
 LISTS = {0x5459ec33: 'elimination', 0x40cb1b93: 'clash', 0xc0c6e343: 'trials', 0x05e233c7: 'rumble', 0xd7d8887b: 'salvage', 0x8431e527: 'control', 0x8e631e45: 'rift', 0x24a4f762: 'supremacy', 0xa69f1ab0: 'skirmish', 0xe732d0e4: 'zone', 0x5feed93e: 'doubles', 0xd7bece61: '357', 0xab87eae9: '361', 0x1bea1631: '366', 0x03d63cd2: '369', 0xea9cedd6: '362', 0xf8a55282: '363', 0x9d97917f: '364', 0xaf90f1eb: '365'}      # the last eight are not on the page yet: Mayhem Clash, Mayhem Rumble, Combined Arms, Rumble Supremacy, and the mixes Inferno 3v3 and 6v6, Freelance 3v3 and 6v6, by their numbers (shim/src/search.rs takes those as well). Without them the bots searched Elimination while the person waited (29 Dec 2026)
 TOWER = 0xdf283afb
@@ -87,7 +89,7 @@ def strand(at, seen, bots):
             go = [n for n in l if n in C and 'in_world' in at[n]]; go and say(f'every person has left the match: {go} go home'); [live(n, 'leave world') for n in go]; seen.pop(h)
 class Group:
     """What the watcher remembers between two looks."""
-    def __init__(s): s.now = None; s.new, s.since = None, 0; s.idle = {}; s.still = {}; s.slow = {}; s.seen = {}
+    def __init__(s): s.now = None; s.new, s.since = None, 0; s.idle = {}; s.still = {}; s.slow = {}; s.seen = {}; s.sent = {}
     def turn(s):
         """One look, about every second and a half. False: the server that is asked does not answer."""
         l = lineup()
@@ -97,13 +99,15 @@ class Group:
         idle = s.idle; at = {n: where(n) for n in C}
         other = sought(); wrong = [n for n in C if other and 'matchmaking' in at[n] and theirs(n) not in ('', other)]; moved = other and (other != LIST[0] or wrong)
         changed = LEAD and s.new != s.now or moved and other != LIST[0]      # everybody goes; otherwise only those in the wrong place
-        if moved: say(f'the person searches {other}, not {LIST[0]}' + (f'; {wrong} search something else' if wrong else '')); LIST[0] = other
+        if moved: say((f'the person searches {other}, not {LIST[0]}' if other != LIST[0] else f'the person searches {other}') + (f'; {wrong} search something else' if wrong else '')); LIST[0] = other
         if moved or s.new != s.now and time.time() - s.since > 2.5:             # not while somebody still goes through the choices
             if s.new != s.now: s.now = s.new; say(f"the modifier is now '{s.now[0]}': {s.now[1]} take part")
             if LEAD or moved:
                 out = [n for n in C if 'matchmaking' in at[n] and (n in wrong or changed)]; leave(out); stop = time.time() + 25
                 while time.time() < stop and any('setup:orbit' not in where(n) for n in out): time.sleep(1)
                 say(f"left the old search: { {n: where(n)[:18] for n in out} }"); idle.update({n: 0 for n in out}); time.sleep(1.5 if QUICK[0] else 6); at = {n: where(n) for n in C}      # pressed one second after orbit began, the director does not open
+        over = [n for n in C if n in ALL[0] and n not in s.now[1] and 'matchmaking' in at[n] and time.time() - s.sent.get(n, 0) > 10] if s.new == s.now else []      # who was replaced, or was never picked (a game searches on by itself after a match): in the person's group they would stand on the wrong side
+        if over: say(f'{over} take no part and leave the search'); s.sent.update(dict.fromkeys(over, time.time())); leave(over); at.update({n: where(n) for n in over})
         for n in C: idle[n] = idle.get(n, time.time()) if 'setup:orbit' in at[n] else time.time()
         mend(at, s.still, s.slow); strand(at, s.seen, BOTS or C)
         go = [n for n in s.now[1] if n in C and time.time() - idle[n] > (8 if QUICK[0] else 25)] if not (WAITS and idles()) else []      # after a match the game searches on by itself one to three seconds later

@@ -6,9 +6,9 @@ In a group everybody finds only those before them (lineup.rank()), so the first 
 import threading, time
 import near
 GRACE, START, SOON, LOST = 45, 40, 6, 8      # seconds: a fireteam waits for one of its own; a group stays together while its match loads; what somebody has just told us counts; somebody who does not answer still counts
-LOCK = threading.RLock(); GROUPS = []; TOLD = {}; BOT = [None]
+LOCK = threading.RLock(); GROUPS = []; PAST = []; TOLD = {}; BOT = [None]
 class Group:
-    def __init__(s, what): s.what = what; s.people = []; s.began = time.time(); s.last = {}; s.since = {}; s.closed = False; s.lead = 0; s.bots = (); s.way = 'both'; s.need = 2      # last: when they were last seen to search; since: when they came in; closed: its match has begun
+    def __init__(s, what): s.what = what; s.people = []; s.began = time.time(); s.last = {}; s.since = {}; s.closed = False; s.lead = 0; s.bots = (); s.way = 'both'; s.need = 2; s.seen = set(); s.away = {}; s.full = False      # last: when they were last seen to search; since: when they came in; closed: its match has begun; seen: lineup.choose(); away: which of its bots are in another match, since when; full: all its bots have been in its match
 def shared(): import activity; return activity.lists()
 def alone(): import activity; return activity.private()
 def number(x, base=10):
@@ -41,19 +41,23 @@ def turn():
                 if state == "match" and now - g.last.get(n, 0) < START: g.closed = True; return True
                 if n in g.last: return not what and now - g.last[n] < 3                          # between two states of the game
                 return not what and state != "match" and now - g.since[n] < GRACE and any(said.get(m, (0,))[0] == g.what for m in mates(n))
-            g.people = [n for n in g.people if stays(n)]
-        GROUPS[:] = [g for g in GROUPS if any(n in g.last for n in g.people)]; taken = {n for g in GROUPS for n in g.people}
+            g.ever = set(g.people); g.people = [n for n in g.people if stays(n)]
+        gone = [g for g in GROUPS if not any(n in g.last for n in g.people)]
+        GROUPS[:] = [g for g in GROUPS if any(n in g.last for n in g.people)]; PAST[:] = [x for x in PAST if now - x[0] < 30] + [(now, g.ever, g) for g in gone if g.bots and not g.closed]; taken = {n for g in GROUPS for n in g.people}
         def put(g, l): g.people += l; g.since.update(dict.fromkeys(l, now)); [g.last.setdefault(n, now) for n in l if said[n][0] == g.what]; taken.update(l)
         for n in sorted((n for n in there if said[n][0]), key=lambda n: (-number(near.UP.get("since", {}).get(n)) if n not in TOLD else 0, n)):
             if n in taken: continue
             what = said[n][0]; own = mates(n); unit = [n, *(m for m in own if m in there and m not in taken and (said[m][0] == what or not said[m][0] and said[m][1] != "match"))]; l = [g for g in GROUPS if g.what == what and not g.closed]
             g = next((g for g in l if any(m in g.people for m in own) and len(g.people) + len(unit) <= room(what)), None) or next((g for g in l if what in shared() and len(g.people) + len(unit) <= room(what)), None)
-            if not g: g = Group(what); GROUPS.append(g)
+            if not g:
+                g = Group(what); GROUPS.append(g); old = next((x for x in reversed(PAST) if x[2].what == what and n in x[1]), None)
+                if old: inherit(g, old[2]); PAST.remove(old)      # one look that missed them is no new search: the same bots
             put(g, unit)
         for g in list(GROUPS):      # two half-full ones of the same list become one
             for o in GROUPS[:GROUPS.index(g)]:
-                if o.what == g.what and g.what in shared() and not o.closed and not g.closed and len(o.people) + len(g.people) <= room(g.what): o.people += g.people; o.last |= g.last; o.since |= g.since; GROUPS.remove(g); break
+                if o.what == g.what and g.what in shared() and not o.closed and not g.closed and len(o.people) + len(g.people) <= room(g.what): o.people += g.people; o.last |= g.last; o.since |= g.since; o.bots or inherit(o, g); BOT[0] = o if BOT[0] is g else BOT[0]; GROUPS.remove(g); break
         [order(g) for g in GROUPS]; share(); return GROUPS
+def inherit(g, o): g.bots, g.seen, g.away = o.bots, o.seen, o.away
 def order(g):
     """The one whose PC holds the match first."""
     old = near.UP["old"]; l = [n for n in g.people if n in g.last]; c = near.party().get("carrier")
@@ -63,13 +67,21 @@ def share():
     """Who gets the bots, and how many each group waits for."""
     old = near.UP["old"]; all_ = crew(); busy = {b for b in all_ if near.UP.get("doing", {}).get(b, b"").startswith(b"match")}; open_ = [g for g in GROUPS if not g.closed]
     for g in GROUPS: g.way = way(g)
-    loading = next((g for g in GROUPS if g.closed and set(g.bots) & set(all_) - busy), None)                 # its match has begun and they are on their way into it: nobody calls them away
+    for g in GROUPS: g.full = g.full or g.closed and not set(g.bots) & set(all_) - busy
+    loading = next((g for g in GROUPS if g.closed and not g.full), None)                 # its match has begun and they are on their way into it: nobody calls them away. Once: those who come out of it again are free
     wants = [g for g in open_ if g.way != "off" and g.lead not in old and len(g.people) < room(g.what)]      # held by a version that cannot tell the bots how it goes: without them
     BOT[0] = loading or (BOT[0] if BOT[0] in wants else min(wants, key=lambda g: g.began, default=None))
     for g in GROUPS:
         if g.closed: continue
-        free = [b for b in all_ if b not in busy or b in g.bots] if g is BOT[0] and g is not loading and not loading else []; g.need, g.bots = seats(g, free)
+        g.away = {b: g.away.get(b, time.time()) for b in busy if b in g.bots or b in g.away}; mine = {b for b in g.bots if b not in g.away or time.time() - g.away[b] < START}
+        free = [b for b in all_ if b not in busy or b in mine]; free += [b for b in soon(busy) if b not in free and b not in g.away]; g.need, g.bots = seats(g, free if g is BOT[0] else [])
     near.LED[0] = BOT[0].lead if BOT[0] else 0; near.SOUGHT[:] = (BOT[0].what, BOT[0].began) if BOT[0] else (0, 0.0)
+def soon(busy):
+    """Bots who are still in a match that every person has left: they are free in some seconds (tools/regroup.py strand()). The game is told once how many to wait for, when its search begins, so they count from then on; otherwise somebody with five bots began one against two."""
+    d = near.UP.get("doing", {}); l = here(); old = near.UP["old"]
+    if any(n in old or n not in d for n in l): return []
+    on = {d[n] for n in l if heard(n)[1] == "match"}; tied = {b for g in GROUPS if g.closed for b in g.bots}
+    return [] if any(number(x.decode().partition(" ")[2], 16) in alone() for x in on) else sorted(b for b in busy if d[b] not in on and b not in tied)      # in a private match they stand under the list they came from
 def way(g):
     """The bots modifier: what the fireteam chose whose match it is. Fireteams that do not know each other: both sides alike, or none if nobody wants any."""
     t = near.teams(); units = {t.get(n) or n for n in g.people}; said = near.UP.get("way", {}); get = lambda n: (said.get(n) or b"").decode(errors="replace"); l = [get(u) or get(g.lead) for u in units] if len(units) > 1 else [get(t.get(g.lead) or g.lead) or get(g.lead)]
@@ -81,7 +93,7 @@ def seats(g, free):
     if n > 1 and not k and near.os.environ.get("D1_FIRETEAM") == "1" and g.what not in alone():      # one real fireteam and nobody else: the game does not tear it apart and begins nothing without an opponent (seen 28 Dec 2026), so say that somebody is missing
         t = near.teams()
         if len({t.get(x) or x for x in g.people}) == 1: return n + 1, ()
-    return max(2, n + k, m + 1 if g.way == "mine" and free else 0), tuple(free[:k])
+    import lineup; return max(2, n + k, m + 1 if g.way == "mine" and free else 0), lineup.choose(g, free, k)
 def group(n): return next((g for g in GROUPS if n in g.people), None)
 def fresh(n):
     """Somebody with an older version asks for the settings of a search, or who offers one: what they search we have to ask them ourselves, once a second at most."""

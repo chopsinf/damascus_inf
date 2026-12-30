@@ -13,6 +13,8 @@ const BACKOUT: i32 = 3; const TO_ORBIT: i32 = 10;                               
 static ORDER: std::sync::Mutex<Option<Way>> = std::sync::Mutex::new(None); static ANSWER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None); static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// By name, or any number of the table of activities (tests: 348 is Rift, 345 Supremacy).
 pub fn number(w: &str) -> Option<u16> { LISTS.iter().find(|x| x.0 == w).map(|x| x.1).or_else(|| w.parse().ok()) }
+/// The other way round, for the log.
+pub fn called(n: u16) -> Option<&'static str> { LISTS.iter().find(|x| x.1 == n).map(|x| x.0) }
 /// From the live link: hands the order to the game's thread and waits for what came of it.
 pub fn order(w: Way) -> String {
     let _one = ONE.lock(); if let Ok(mut a) = ANSWER.lock() { *a = None; } if let Ok(mut o) = ORDER.lock() { *o = Some(w); } let t = std::time::Instant::now();
@@ -36,7 +38,7 @@ unsafe fn act(b: usize, w: Way) -> String {
         Way::Into(n) => {
             if now != ORBIT { return format!("not in orbit: state {now:#x}") } if goal != ORBIT { return format!("on its way already, to {goal:#x}") }
             if n == 350 && !director::ready() { return "Trials is not ready yet".into() }
-            let r = at::<unsafe extern "system" fn() -> usize>(b, 0x5cd810)(); if r == 0 { return "no place for the order".into() }
+            let r = at::<unsafe extern "system" fn() -> usize>(b, 0x5cd810)(); if r == 0 { return "no place for the order".into() } chosen::forget();
             #[repr(C, align(16))] struct Choice([u8; 512]); let mut c = Choice([0; 512]); let p = c.0.as_mut_ptr(); at::<unsafe extern "system" fn(*mut u8)>(b, 0x2be500)(p);      // empty, as the game makes one (0x8c bytes)
             *p = 1; *(p.add(2) as *mut u16) = n; *p.add(4) = 0xff; let who = at::<unsafe extern "system" fn(i32) -> usize>(b, 0x57fb60)(4);
             if who != 0 && at::<unsafe extern "system" fn(usize, u16) -> u8>(b, 0x102f400)(who, n) != 0 { let mut l = [0u8; 16]; let q = at::<unsafe extern "system" fn(*mut u8, usize, u16) -> *const u8>(b, 0x102f560)(l.as_mut_ptr(), who, n); if !q.is_null() { *p.add(4) = *q; } }
@@ -52,7 +54,7 @@ pub unsafe fn home(b: usize) -> bool { if !known(b) { return false } let a = act
 pub unsafe fn tick() {
     static OK: AtomicU32 = AtomicU32::new(0); let b = GetModuleHandleW(std::ptr::null()) as usize;
     if OK.load(Relaxed) == 0 { let k = known(b); OK.store(if k { 1 } else { 2 }, Relaxed); if k { alone(b); } l!("SEARCH {}", if k { "ready" } else { "unexpected game code, the menus have to do" }); }
-    let Some(w) = ORDER.try_lock().ok().and_then(|mut o| o.take()) else { return }; let a = if OK.load(Relaxed) == 1 { act(b, w) } else { "unexpected game code".into() }; if let Ok(mut s) = ANSWER.lock() { *s = Some(a); }
+    chosen::tick(b); let Some(w) = ORDER.try_lock().ok().and_then(|mut o| o.take()) else { return }; let a = if OK.load(Relaxed) == 1 { act(b, w) } else { "unexpected game code".into() }; if let Ok(mut s) = ANSWER.lock() { *s = Some(a); }
 }
 /// After a match of Clash, Control, Elimination and the like the whole group stays together and searches on; after Trials everybody parts and searches again (exe+0x4afae0 says which, asked at exe+0x5ff1fd). With test players the first went
 /// wrong: they get another name now, and a changed name in a group that goes on is a wrong checksum: thrown out, the others wait up to 90 s for them (83 to 314 s to the next match, against 28 to 47 s after Trials, 26 and 27 Dec 2026).

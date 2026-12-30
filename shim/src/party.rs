@@ -38,7 +38,7 @@ unsafe extern "system" fn may(activity: u16, level: u16, o: *mut u32, x: *mut u3
 /// In the place of exe+0x4da8d0 (do we lead?) at exe+0x5f61b9, where the next step would be to set out.
 unsafe extern "system" fn heads(which: i32) -> u8 { let f: unsafe extern "system" fn(i32) -> u8 = std::mem::transmute(HEADS.load(Relaxed)); if waiting() { 0 } else { f(which) } }
 /// The `call` at this place goes to ours instead; `real` keeps where it went.
-unsafe fn instead(b: usize, place: usize, target: usize, real: &AtomicUsize, ours: usize) -> bool {
+pub unsafe fn instead(b: usize, place: usize, target: usize, real: &AtomicUsize, ours: usize) -> bool {
     let p = b + place; let mut was = [0xe8u8, 0, 0, 0, 0]; was[1..].copy_from_slice(&((target as i64 - place as i64 - 5) as i32).to_le_bytes()); if *(p as *const [u8; 5]) != was { return false } let c = mouse::room(b); if c.is_null() { return false } real.store(b + target, Relaxed);
     let mut w = vec![0x48u8, 0xb8]; w.extend(ours.to_le_bytes()); w.extend([0xff, 0xe0]); std::ptr::copy_nonoverlapping(w.as_ptr(), c as *mut u8, w.len()); let d = ((c as i64 - (p as i64 + 5)) as i32).to_le_bytes();
     let mut o = 0; VirtualProtect(p as P, 5, 0x40, &mut o); *((p + 1) as *mut [u8; 4]) = d; VirtualProtect(p as P, 5, o, &mut o); mouse::fresh(p, 5); true

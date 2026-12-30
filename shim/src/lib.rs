@@ -87,7 +87,7 @@ mod tile;
 mod apu;
 mod net;
 mod scan; mod late;
-mod cores; mod view; mod place; mod rename; mod search; mod mouse; mod turns; mod padset; mod april; mod falloff; mod window; mod acts; mod controls; mod pace; mod tick; mod blend; mod bodies; mod things; mod eyes;
+mod cores; mod view; mod place; mod rename; mod search; mod chosen; mod mouse; mod turns; mod padset; mod april; mod falloff; mod window; mod acts; mod controls; mod pace; mod tick; mod blend; mod bodies; mod things; mod eyes;
 mod buffer; mod prompts; mod pages; mod chat; mod teams;
 mod pm4;
 

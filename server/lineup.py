@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The bots modifier of the launch screen (shim/src/pages.rs writes it into lineup.txt beside the person's account): both | enemy | mine | off. Teams of three, or of six (side()).
 The person: copy 1, or copy 7 while the first PC only stands in with bots (STAND_IN); D1_PERSON for tests. Every server asks the person's; the one whose game leads the group tells its game with lineup.now (shim/src/teams.rs)."""
-import os, time
+import os, threading, time
 import near
 WAYS = ("both", "enemy", "mine", "off"); KEPT = [0.0, ""]; BIG = {0x40cb1b93, 0x8431e527}      # with D1_MORE: Clash and Control six against six, everything else three against three
 ROOMY = BIG | {0x8e631e45, 0x24a4f762, 0xe732d0e4, 0xd7bece61, 0x1bea1631, 0xf8a55282, 0xaf90f1eb}; SMALL = ("Skirmish", "Elimination", "Salvage", "Doubles", "Trials")      # with a party: the lists with room for six a side (Rift, Supremacy, Zone Control, Mayhem Clash and Combined Arms too, server/data/modes.json); of the private matches all but these
@@ -73,7 +73,21 @@ def way():
     if near.ME == person(): return "" if near.no_game() else own()
     if time.time() - KEPT[0] > .8: w = (near.ask(person(), "way") or b"").decode(errors="replace"); KEPT[:] = time.time(), w if w in WAYS else ""
     return KEPT[1]
+LOCK = threading.RLock(); NOTED = [None]
+class Pick:
+    """Who was picked for one search. bots: they; seen: those of them who were up at some time; key: the list it is for."""
+    def __init__(s, key=None): s.key = key; s.bots = (); s.seen = set()
+PICK = [Pick()]      # at home: for the host's search
+def choose(p, crew, k):
+    """k of these. One choice for a search: whoever was picked stays, although a bot further to the front is free now; only who is gone is replaced, one for one. Until 30 Dec 2026 it was always the first k: [5, 6, 20] while 2, 3 and 4 were still in the last match, [2, 3, 4] seventeen seconds later, and somebody alone against three had three bots beside them."""
+    up = near.UP["copies"]; p.seen |= {b for b in p.bots if b in up}; gone = {b for b in p.bots if b in p.seen and b not in up}; keep = [b for b in p.bots if b in crew and b not in gone]
+    p.bots = tuple((keep + sorted((b for b in crew if b not in keep), key=lambda b: (b in gone, b not in up)))[:k]); p.seen &= set(p.bots); return p.bots      # who still loads comes after those who are here
 def view(fresh=False, bots=False):
+    """look(), and while our game searches lineup.now follows it: the game reads it when the match begins, and it said what counted when the search began."""
+    v = look(fresh, bots)
+    if v and near.PARTY and (near.ME in BOTS or not bots) and near.seek() not in ("none", "loading"): note(v)
+    return v
+def look(fresh=False, bots=False):
     """What counts for this copy's search: (way, players, who takes part, all bots) or None. A second PC asks the hosting one. A star adds the people of our group, the one who holds the match first, how many of the group search already, and its fireteams.
     bots: what counts for the bots we bring, not for ourselves. fresh: not what was said a moment ago."""
     if (o := of()):
@@ -96,13 +110,27 @@ def cast(w=None):
     if w in ("both", "off", "enemy") and people > 1: people = max(1, people - idle())      # without bots, too: two who search get their match although a third sits in orbit
     m = side(people + len(crew)); k = {"both": 2 * m - people, "enemy": m, "mine": m - 1, "off": 0}[w]; k = max(0, min(k, 2 * m - people, len(crew) if near.PARTY else 99))
     if near.PARTY and w == "both" and k and (people + k) % 2: k -= 1      # as many on one side as on the other. Until 29 Dec 2026 only on a star: a PC that carries two bots gave one person two opponents
+    if near.PARTY and near.SOUGHT[1]:
+        with LOCK:
+            if PICK[0].key != near.SOUGHT[0]: PICK[0] = Pick(near.SOUGHT[0])      # the same list once more: a friend may still be in it with these
+            crew = list(choose(PICK[0], crew, k))
     return max(2, people + k, m + 1 if w == "mine" and (crew or not near.PARTY) else 0), crew[:k]
 def tell():
-    v = view() if near.PARTY else None; c = v and v[1:3] if near.PARTY else cast(); f = file("lineup.now")
-    try:
-        if c:
-            with open(f + ".new", "w") as h: h.write(f"{v[4][0] if v and len(v) > 4 and v[4] and near.ME not in v[4] else near.ME if near.PARTY and boss() != person() and near.ME not in BOTS or v and len(v) > 4 and near.ME not in BOTS else person()} {(v[0] if v else way()) or 'both'} {','.join(map(str, c[1])) or '-'}{' ' + v[6] if v and len(v) > 4 else ''}\n")      # the last word, on a star: the fireteams, 8+26,7
-            os.replace(f + ".new", f)
-        elif os.path.exists(f): os.remove(f)
-    except OSError: pass
+    v = look() if near.PARTY else None; c = v and v[1:3] if near.PARTY else cast()
+    if c: NOTED[0] = None; note(v, c)
+    else:
+        try: NOTED[0] = None; os.path.exists(file("lineup.now")) and os.remove(file("lineup.now"))
+        except OSError: pass
     return c
+def named(w, bots):
+    """The bots as lineup.now names them. With "enemy" and "mine" the leader's game (shim/src/teams.rs split) takes everybody who is not named for a person and puts them beside the person; so there every bot is named, the picked ones first (30 Dec 2026: four against one). How many come is cast()'s to say, and match.py gate() sees to it."""
+    return ",".join(map(str, [*bots, *(n for n in BOTS if n not in bots and bots and w in ("enemy", "mine") and n != person())])) or "-"
+def note(v, c=None):
+    """Write lineup.now, if it says something else by now."""
+    c = c or v[1:3]; f = file("lineup.now"); t = (f"{v[4][0] if v and len(v) > 4 and v[4] and near.ME not in v[4] else near.ME if near.PARTY and boss() != person() and near.ME not in BOTS or v and len(v) > 4 and near.ME not in BOTS else person()} {(v[0] if v else way()) or 'both'} {named((v[0] if v else way()) or 'both', c[1])}{' ' + v[6] if v and len(v) > 4 else ''}\n")      # the last word, on a star: the fireteams, 8+26,7
+    with LOCK:
+        if t == NOTED[0]: return
+        try:
+            with open(f + ".new", "w") as h: h.write(t)
+            os.replace(f + ".new", f); NOTED[0] = t
+        except OSError: pass

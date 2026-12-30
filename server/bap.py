@@ -130,7 +130,7 @@ class Talk:
         while not s.over:
             time.sleep(1); new = objects.own(), objects.bag()
             if new != s.had and s.player.chosen: s.had = new; s.give(f"the profile with {len(new[0]) + len(new[1])} other items owned")
-    had, due_at, waiting = None, 0.0, False
+    had, due_at, waiting, back = None, 0.0, False, False
     def dress(s, why):
         """The profile and the look after a change of gear, once (watch() must not send the same again)."""
         s.had = objects.own(), objects.bag(); s.due_at = time.time() + 1.2; s.waiting = False; s.give(f"the profile {why}"); s.own(lambda: s.player.delivery(0), f"the look {why}")
@@ -174,10 +174,10 @@ class Talk:
                     if t != has: has = t; put("mine.txt", t)
                 t = s.player.beginning()
                 if t != first: first = t; put("start.txt", t)      # a new character has an outfit to choose
-            if s.player.chosen and s.player.slots and time.time() > fresh_at:
+            if s.player.chosen and s.player.slots and (time.time() > fresh_at or s.back):
                 import career
-                fresh_at = time.time() + 10
-                if career.renew(s.player): s.log("   CARD: a new Trials Passage, no boons on it"); s.waiting = True
+                fresh_at = time.time() + 10; home, s.back = s.back, False
+                if career.renew(s.player, home=home): s.log("   CARD: a new Trials Passage, no boons on it"); s.waiting = True
             if s.waiting and s.player.chosen and time.time() >= s.due_at: s.dress("after orders for the closet")      # with three or four updates a second the game breaks after a minute or two, each time somewhere else (25 Dec 2026)
             if not s.player.chosen or not os.path.exists(f): continue
             try: os.replace(f, f + ".now")
@@ -289,6 +289,7 @@ class Talk:
                 s.due = "equip"
             elif n == 702:
                 was = s.player.policy(); s.player.keep_state(b[2:]) and s.log(f"   the character's own state saved, {len(b) - 2} bytes"); now = s.player.policy()
+                if now and was and was[3] and not now[3] and now[0] > 5: s.back = True      # out of a match (forbidden by 0x1 on the way) and into orbit: eleven free places, in a match five or none
                 if near.NATIVE and s.home and now and now != was: s.log(f"   FIRETEAM says the game: free places {now[0]}, who may join {now[2]}, forbidden by {now[3]:#x}, {now[8]} in it"); s.own(lambda: s.player.delivery(2), "the name plate with the fireteam")
             elif n == 701 and s.player.keep_settings(b[2:]): s.log("   settings saved")
             s.log(f"   world server message number {n}:", "NO ANSWER YET" if r is None else f"answered, {len(r)} bytes")

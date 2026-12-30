@@ -57,12 +57,12 @@ def throw(player):
 def flawless(k, now=None):
     """A full card without a loss, in its week: it stays, and one may go on playing it as long as one keeps winning."""
     return k["wins"] >= FULL and not k["losses"] and k.get("lit") == week(now)
-def renew(player, now=None):
-    """An ended card makes room for an empty one by itself, so that boons can be bought before the next match: 90 s after a third loss, ten minutes after the ninth win. -> True if it did."""
+def renew(player, now=None, home=False):
+    """An ended card makes room for an empty one by itself, so that boons can be bought before the next match: 90 s after a third loss, ten minutes after the ninth win. home: they are back in orbit, so the end screen has shown it, and a third loss makes room at once. Whoever launched Trials within the 90 s stayed in orbit without a word while the bots searched alone (30 Dec 2026). -> True if it did."""
     if not player.slots: return False
     with player.lock:
         k = of(player); full = k["wins"] >= FULL
-        if flawless(k) or not (full or k["losses"] >= END) or (now or time.time()) - k.get("ended", 0) < (600 if full else 90): return False
+        if flawless(k) or not (full or k["losses"] >= END) or (now or time.time()) - k.get("ended", 0) < (600 if full else 0 if home else 90): return False
         k.update(fresh()); player.save(); return True
 def rank(fame):
     n = 0
