@@ -6,6 +6,6 @@ Part of Project Infinity.
 
 ## Source and credits
 
-GPL-2.0-or-later. The source is in the zip, in `app`. Large parts stand on the work of Jim the big one and Project Tiger; the credits are in `app/server/data/CREDITS.md`.
+GPL-2.0-or-later. The source is in the zip, in `app`. Large parts stand on the work of NetSFP, Jim the big one, and Project Tiger; the credits are in `app/server/data/CREDITS.md`.
 
 A project for software preservation.
