@@ -37,6 +37,44 @@ def spot(t):
                     e = l + 16; a = e + 8 + Q(b, e + 8)
                     if 0 < a < len(b) - 32: p = struct.unpack_from("<3f", b, a + 16); return [round(x, 2) for x in p] if all(abs(x) < 1e5 for x in p) else None
     except (ValueError, struct.error, KeyError, IndexError): pass
+def fits(b, f, cls, n):
+    """The same kind of list with its number and class in front of it and no mark (the record of a destination)."""
+    k = Q(b, f)
+    if not k: return []
+    h = f + 8 + Q(b, f + 8)
+    if Q(b, h) != k or U(b, h + 8) != cls: raise ValueError(f"list at {f:x}: {Q(b, h)} {k} {U(b, h + 8):x}")
+    return [h + 16 + i * n for i in range(k)]
+family = lambda i: S.best[i][1].name.rsplit("_", 2)[0]
+lands, landed = {}, {}
+def landing(name, parts):
+    """Where people begin on a map: -> {part: ({other part: [names of the doors between the two]}, {name: a place of it})}, only names that have points in that very part: any other one is a black screen.
+    The record of the destination has its volumes (0 a part, 1 a door between parts) and each part's list of doors; a set of starting points hangs on an object, and a table of objects says by a mask of volumes where it belongs. A door's name is on the points just inside it, on either side.
+    Read by Project Tiger (d1-oracle crossing_derive.rs and spawn_points.rs, GPL-2.0-or-later); that the table's mask counts those same volumes is our own finding (30 Dec 2026)."""
+    if not lands:
+        for i in S.best:
+            P = S.package(i); base = 0x80000000 | ((i >> 10) + 1) << 23 | (i & 0x3FF) << 13
+            for e, x in enumerate(P.entries):
+                if x[0] == 0x80800636: d = T(base + e); lands.setdefault(U(d, 0x10), []).append((i, d))
+    called = lambda d: [U(d, Q(d, 0x30) + 0x40 + 0xA0 * k) for k in range(Q(d, 0x28))]; l = [x for x in lands.get(name, ()) if all(n == dict(enumerate(called(x[1]))).get(k) for k, n in parts)]      # the Moon has a second record for its raid: the one with all of the world's parts
+    if len(l) != 1: l and print(f"{len(l)} maps are called {name:08x}"); return {}
+    i, d = l[0]; key = i, name
+    if key in landed: return landed[key]
+    own, sets, tables = {}, {}, []
+    for j in S.best:
+        if family(j) != family(i): continue
+        P = S.package(j); base = 0x80000000 | ((j >> 10) + 1) << 23 | (j & 0x3FF) << 13
+        for e, x in enumerate(P.entries):
+            if x[0] == 0x80800701 and x[4] >= 0x30: b = S.tag(base + e); sets[base + e] = {U(b, o + 0x20): [round(v, 1) for v in struct.unpack_from("<3f", b, o + 0x10)] for o in fits(b, 8, 0x80800500, 48)}
+            elif x[0] == 0x808009A2: own[base + e] = S.tag(base + e)
+            elif x[0] == 0x80800343: tables.append(S.tag(base + e))
+    words = lambda b: set(struct.unpack_from(f"<{len(b) // 4}I", b)); own = {k: words(b) & set(sets) for k, b in own.items()}; vol = [(U(d, e + 8), H(d, e + 12), I(d, e + 16)) for e in fits(d, 0x18, 0x808006DB, 0x18)]; here = collections.defaultdict(dict)
+    for b in tables:
+        m = int.from_bytes(b[8:24], "little")
+        for o in words(b) & own.keys():
+            for v, (_, k, part) in enumerate(vol):
+                if m >> v & 1 and k == 0: [here[part].update({n: p for n, p in sets[q].items() if n != NONE}) for q in own[o]]
+    t = Q(d, 0x30) + 0x40; doors = [{H(d, e) for e in fits(d, t + 0xA0 * k + 8, 0x80800442, 2)} for k in range(Q(d, 0x28))]
+    landed[key] = r = {k: ({j: l for j, y in enumerate(doors) if j != k and (l := sorted(vol[v][0] for v in x & y if vol[v][0] in here[k]))}, here[k]) for k, x in enumerate(doors)}; return r
 def world(scenario):
     b = T(scenario); parts, areas, order = [], {}, []
     for i, e in enumerate(block(b, 0x48, 0x8080060C, 0x18)):
@@ -47,6 +85,9 @@ def world(scenario):
                 continue
             if not j: parts.append(dict(bubble=i, name=U(b, e), tags=l))
             areas[8 * i + j] = l; order += [t for t in l if t not in order]
+    try: l = landing(U(b, 0x38), [(p["bubble"], p["name"]) for p in parts])
+    except (ValueError, struct.error, KeyError, IndexError) as e: l = {}; print(f"where people begin on {scenario:08x} was not read: {e!r}")      # they come back as before
+    [p.update(doors=l[p["bubble"]][0], starts=l[p["bubble"]][1]) for p in parts if p["bubble"] in l]
     raw, facts, cells = [], collections.defaultdict(lambda: collections.defaultdict(dict)), collections.defaultdict(lambda: collections.defaultdict(set)); films = collections.defaultdict(set)
     for t in order:
         d = T(t); g = U(d, 12); rows = [(d[e], text(d, e + 8)) for e in block(d, 0x18, 0x808007D3, 0x10)]

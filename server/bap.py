@@ -157,6 +157,7 @@ class Talk:
                 except (OSError, ValueError): q = 0
                 if q != peek: peek = q; objects.banner(q or s.player.emblem())
                 if not s.waiting and objects.kind(s.player.gear.get(9)) != ship: ship, before = objects.kind(s.player.gear.get(9)), ship; before is not None and put("ship.txt", f"{ship}\n")      # gone to the game: the one in orbit is to follow (tryon.rs)
+                if objects.ESTATE and time.time() >= s.due_at and (t := __import__("uses").walk(s.player)): s.due_at = time.time() + 1.2; s.log(f"   PLACE: {t}"); s.give(f"the profile {t}")
                 t = s.player.shelf()
                 if t != told:
                     told = t

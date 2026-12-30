@@ -5,6 +5,11 @@ The Tower's four pairs of walkers go by what the real servers did (four recorded
 import os, random, struct, time
 import match
 FILE = os.path.join(match.HERE, "data", "social.tsv"); STEPS = (37, 5, 19, 5, 20, 5); REST = 60
+TEMPLE = [(0x2D745A7A, 22, k) for k in (58, 59)]      # d_tomb_door_l and _r, the two wings of the Iron Temple's great door. Nobody said a word to them until 30 Dec 2026, and it stayed shut in front of the hall and the vendor behind it (the user)
+def doors(have):
+    """{record: value} of the doors that stand open here, whoever else is there. A door's record (0x80803217): three parts, each {where 0..1, number, at once}; open from the beginning, not swinging for everybody who lands. The layout and that these two take it so: Project Infinity, temple_doors.inl (with permission).
+    d_iron_tower_gate (60), the gate to Felwinter Peak, stays shut: on the real servers only an Isenfyre Token in the fire opened it (a report of September 2016)."""
+    return {k: (0x80803217, struct.pack("<fhBx", 1.0, 1, 1) * 3) for k in TEMPLE if k in have}
 def on(): return os.environ.get("D1_SOCIAL") == "1"
 def lines(file):
     try:

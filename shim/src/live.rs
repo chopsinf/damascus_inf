@@ -25,13 +25,26 @@ pub fn trap(frame: u64, what: impl Fn() -> String) -> bool {
     static LAST: std::sync::Mutex<(u64, u64, u32, u32)> = std::sync::Mutex::new((0, 0, 0, 0)); let mut s = LAST.lock().unwrap(); if frame > s.0 + 120 && s.2 < 14 { s.2 += 1; s.1 = frame; s.3 = 0; *CLIP.lock().unwrap() = Some(Clip { name: format!("trap{}", s.2), left: 16, step: 1, next: 0, width: 960, n: 0 }); l!("TRAP {} at frame {frame}", s.2); }
     s.0 = frame; let odd = frame < s.1 + 24 && (frame - s.1) % 2 == 1; if s.3 < 12 { s.3 += 1; l!("TRAP frame {frame} {}: {}", if odd { "left out" } else { "drawn" }, what()); } odd
 }
-pub fn due(frame: u64) -> Option<u32> { if !ON.load(Relaxed) { return None } let of = |m: &std::sync::Mutex<Option<Clip>>| m.lock().unwrap().as_ref().filter(|c| c.left > 0 && frame >= c.next).map(|c| c.width); of(&CLIP).or_else(|| of(&FILM).filter(|_| FILM.lock().unwrap().as_ref().is_some_and(|c| c.n % 2 == 1) || FILMED.lock().unwrap().is_none_or(|(t, ms)| t.elapsed().as_millis() as u64 >= ms))) }
+/// And whose it is: (width, true for a clip, false for the film). Said once, here: `picture` decided anew after the wait for the chip, and a clip that had come in meanwhile got the film's small picture (30 Dec 2026).
+pub type Whose = (u32, bool);
+fn wants(c: &Option<Clip>, frame: u64) -> Option<u32> { c.as_ref().filter(|c| c.left > 0 && frame >= c.next).map(|c| c.width) }
+/// Who asked for a picture that is ready now; nobody if that one is done or another has taken its place at another width: it gets the next picture.
+fn owner(c: &mut Option<Clip>, wide: u32) -> Option<&mut Clip> { c.as_mut().filter(|c| c.left > 0 && c.width == wide) }
+pub fn due(frame: u64) -> Option<Whose> {
+    if !ON.load(Relaxed) { return None } let clip = wants(&CLIP.lock().unwrap(), frame); if let Some(w) = clip { return Some((w, true)) }      // each lock is let go at the end of its `let`
+    let film = wants(&FILM.lock().unwrap(), frame); let wide = film?; let second = FILM.lock().unwrap().as_ref().is_some_and(|c| c.n % 2 == 1); let time = FILMED.lock().unwrap().is_none_or(|(t, ms)| t.elapsed().as_millis() as u64 >= ms); (second || time).then_some((wide, false))
+}
 /// The picture itself (RGBA). It is written to disk by another thread; the game does not wait for that.
-pub fn picture(frame: u64, w: u32, h: u32, px: Vec<u8>) {
-    let clip = CLIP.lock().unwrap().as_ref().is_some_and(|c| c.left > 0 && frame >= c.next); let mut g = if clip { CLIP.lock().unwrap() } else { FILM.lock().unwrap() }; let Some(c) = g.as_mut().filter(|c| c.left > 0) else { return }; if !clip && c.n % 2 == 0 { if let Some(x) = FILMED.lock().unwrap().as_mut() { x.0 = std::time::Instant::now(); } } let f = format!("{}.live-{}-{:03}.bmp", env("D1_LOG").unwrap_or_default(), c.name, c.n); if clip { l!("CLIP {} picture {} is frame {frame}", c.name, c.n); } c.n += 1; c.left -= 1; c.next = frame + c.step; PENDING.fetch_add(1, Relaxed);
+pub fn picture(whose: Whose, frame: u64, w: u32, h: u32, px: Vec<u8>) {
+    let clip = whose.1; let mut g = if clip { CLIP.lock().unwrap() } else { FILM.lock().unwrap() }; let Some(c) = owner(&mut g, whose.0) else { return }; if !clip && c.n % 2 == 0 { if let Some(x) = FILMED.lock().unwrap().as_mut() { x.0 = std::time::Instant::now(); } } let f = format!("{}.live-{}-{:03}.bmp", env("D1_LOG").unwrap_or_default(), c.name, c.n); if clip { l!("CLIP {} picture {} is frame {frame}", c.name, c.n); } c.n += 1; c.left -= 1; c.next = frame + c.step; PENDING.fetch_add(1, Relaxed);
     std::thread::spawn(move || { let mut o = Vec::with_capacity(px.len() + 54); o.extend(b"BM"); for x in [(px.len() + 54) as u32, 0, 54, 40, w, (-(h as i32)) as u32, 0x20_0001, 0, px.len() as u32, 2835, 2835, 0, 0] { o.extend(x.to_le_bytes()); } for p in px.chunks_exact(4) { o.extend([p[2], p[1], p[0], 255]); } let _ = std::fs::write(f, o); PENDING.fetch_sub(1, Relaxed); });
 }
 /// What the program that plays a test player says all the time: some 70 lines a second in the log of each, which nobody reads there (D1_CHEAP "words").
+#[test] fn a_clip_never_gets_the_films_picture() {
+    let new = |width| Some(Clip { name: "x".into(), left: 1, step: 1, next: 0, width, n: 0 }); let (mut clip, mut film) = (None, new(640)); assert_eq!((wants(&clip, 5), wants(&film, 5)), (None, Some(640)));      // the film's turn
+    clip = new(1920); owner(&mut film, 640).unwrap().left -= 1; assert_eq!((wants(&clip, 6), wants(&film, 6)), (Some(1920), None));      // a clip came in while the chip was at it: the picture goes to the film, the clip waits for the next
+    assert!(owner(&mut clip, 640).is_none() && owner(&mut film, 640).is_none() && owner(&mut clip, 1920).is_some() && owner(&mut None, 640).is_none());
+}
 const MANY: [&str; 10] = ["eyes", "rays", "signs", "stick", "look", "track", "shoot", "tap", "hand", "folk"];
 fn nap() { std::thread::sleep(std::time::Duration::from_millis(5)); }
 /// Buttons, the cursor or a search came over this link once the game was in orbit: from then on the presses of D1_PRESS for the orbit are over (input.rs over).
@@ -61,6 +74,7 @@ fn run(l: &str) -> String {
         "folk" => return eyes::folk(num(1, 0) as usize), "signs" => return eyes::signs(a.get(1) == Some(&"raw")),
         "report" => report::mark(),      // as F8, for a test window that takes no keys; needs D1_REPORT=1
         "bounds" => scribe::BOUNDS.store(num(1, 1) != 0, Relaxed),
+        "bias" => scribe::BIAS.store(num(1, 1) != 0, Relaxed),      // bias 0/1: the depth offset of the shadow maps
         // size 1080|900: the console's own switch for how large the world is painted (exe+0x7edc60 writes it, exe+0x7edc70 takes it with the next picture)
         "size" => unsafe { let b = GetModuleHandleW(std::ptr::null()) as usize; if a.len() > 1 { vk::LARGE.store(num(1, 900) == 1080, Relaxed); let e = now + 20; while pace::beat() < e { nap(); } } return format!("{}x{}", *((b + 0x15f6bcc) as *const u32), *((b + 0x15f6bd0) as *const u32)) }
         "name" => { let new = l.trim()[4..].trim().to_string(); if new.is_empty() || new.chars().count() > 15 { return "name WHO".into() } let was = user::coded(&user::name()); *user::NEW.lock().unwrap() = Some(new.clone()); rename::now(&was, &user::coded(&new)); }      // a test player becomes somebody else (tools/roster.py)
@@ -121,6 +135,7 @@ fn run(l: &str) -> String {
         "eager" => if let Some(n) = a.get(1).and_then(|x| x.parse::<u32>().ok()) { vk::EAGER.store(n, Relaxed); },
         "scribe" => scribe::ON.store((a.get(1) == Some(&"1")) as u32, Relaxed),
         "kept" | "sets" => { let v = a.get(1).and_then(|x| x.parse().ok()).unwrap_or(0); if a[0] == "kept" { vk::KEPT.store(v, Relaxed); } else { vk::SETS.store(v, Relaxed); } return vk::checks() }
+        "ubo" => { let n = match a.get(1).and_then(|x| x.parse().ok()) { Some(n) => gcn::switch(n), None => gcn::way() }; return format!("constants: way {n}") }
         "alike" => vk::ALIKE.store((a.get(1) == Some(&"1")) as u32, Relaxed),
         "mark" => vk::MARK.store((a.get(1) == Some(&"1")) as u32, Relaxed),
         "gauge" => prof::WATCH.store((a.get(1) == Some(&"1")) as u32, Relaxed),

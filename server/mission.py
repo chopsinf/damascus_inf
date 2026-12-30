@@ -183,7 +183,7 @@ class Mission(pve.Pve):
         elif now - (b := s.__dict__.setdefault("busy", (now, 0)))[0] > 60 * (b[1] + 1): s.busy = b[0], b[1] + 1; s.log("   MISSION: nothing new for a minute; waited for: " + "; ".join(f"{x[0]}: {x[2]}" for x in r.waits() if x[2] and "main" in x[0])[:600])
         if os.environ.get("D1_STORYLOG") == "1" and now - s.__dict__.get("noted", 0) > 2: s.noted = now; s.note(r, here)
         w = r.wants; a = w.pop("region", None); now_ = repr([w.get(x) for x in ("phase", "state", "time_of_day")])
-        if now_ != s.phase_ and s.__dict__.get("home_at", 1): s.phase_ = now_; s.set(s.life, s.lasts(match.PLAY)); s.log(f"   MISSION: phase {w.get('phase')}, state {w.get('state')}")
+        if now_ != s.phase_ and s.__dict__.get("home_at", 1): s.phase_ = now_; s.set(s.life, s.lasts(match.PLAY)); s.log(f"   MISSION: phase {w.get('phase')}, state {w.get('state')}"); s.clock()      # the lifetime has a clock of its own in it and wipes ours
         sp = w.get("region_spawn")
         if a is not None and now - s.__dict__.get("film_off", 0) < 1.5: w["region"], a = a, None      # a film that ends has to end in its own area: first off, then away
         if s.__dict__.pop("resumes", None) and w.get("phase") and (b := w["phase"].get("bubble")) is not None and a is None and s.area(here[0]) >> 3 != b: a = next((x for x in s.ground if x >> 3 == b), None); s.log(f"   MISSION: begins in phase {w['phase'].get('name')}, area {a}")
@@ -191,7 +191,7 @@ class Mission(pve.Pve):
             if sp: s.spawns[a] = sp
             s.go_to(a)
         if (a := w.pop("portal", None)) is not None and any(getattr(h, "stands", None) != a for h in here): s.go_to(a)      # a gateway goes by where people stand, not by the last area they were sent to: they may have walked away from it since
-        if (w.get("ended") or (w.get("complete") or s.OVER == match.POSTGAME) and (w.get("state") or 0) >= 5) and not s.__dict__.get("over_"): s.over_ = 1; s.home_at = now + (6 if s.index in CHAINED or r.only_films else 30); x = next((x["complete"] for x in s.steps if x.get("complete")), None); s.complete(x or s.named())      # a strike says no "complete", only the phase; until 30 Dec 2026 it was over for us when its page had come already, and what was won came too late for it
+        if (w.get("ended") or (w.get("complete") or s.OVER == match.POSTGAME) and (w.get("state") or 0) >= 5) and not s.__dict__.get("over_"): s.over_ = 1; s.home_at = now + (6 if s.index in CHAINED or r.only_films else 30); x = next((x["complete"] for x in s.steps if x.get("complete")), None); s.clock(); s.complete(x or s.named())      # a strike says no "complete", only the phase; until 30 Dec 2026 it was over for us when its page had come already, and what was won came too late for it
     rules_, told_kills, scored, due_score, score_at = {}, (), None, 0, 0      # rules the activity adds to the game's own (strike.py); of the scoreboard: the last kills told, whose rows it had, when something new came, when it went out
     OVER = property(lambda s: match.OVER if not s.run or s.run.only_films or s.index in CHAINED else match.POSTGAME)      # the last phase. The real servers told 6, 30 s later 7, and no 8, in all nine recorded strikes and in The Dark Within: 7 is the page with the results, 8 sends everybody away before it is seen. 8 only after films
     # ---- the page after it: who did what (phase 7 shows the last scoreboard that came before it, and nothing else; without one it waits for ever)
@@ -214,6 +214,9 @@ class Mission(pve.Pve):
         elif FOE in names and by: [add(by, c) for c in {0, *(HOW[x] for x in names if x in HOW)}]; [add(w, 1) for w in {of[x] for role, x in k[2] if role < 2 and x in of} - {by}]
         else: return
         s.due_score = s.due_score or now
+    def clock(s):
+        """"Mission end: seconds remaining" shows the lifetime's clock, as at the end of a match (match.py go). Until 30 Dec 2026 nobody set it here, and it stood at 0 for the whole half minute until the page with the results. After the lifetime's record, never before it."""
+        if s.timer and s.OVER == match.POSTGAME and s.__dict__.get("over_") and (left := (s.__dict__.get("home_at") or 0) - time.time()) > 0: s.set(s.timer, match.timer(left, s.stamp()))
     def lasts(s, phase): t, v = match.lifetime(phase, s.rules_); return t, bytearray(s.run.lifetime(v))
     def note(s, r, here):
         """Tests (tools/storyflight.py): D1_USER/story.now, what the script waits for, which way points are on and who stands where."""

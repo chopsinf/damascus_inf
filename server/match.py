@@ -116,9 +116,13 @@ def event(number, host_id, counter, kind=0x80800C87, more=()):
     v = bytearray(schema.SIZE[kind][0]); put(v, 0, "I", counter); v[8] = 2; put(v, 16, "Q", host_id)
     for at, f, x in more: put(v, at, f, x)
     body = schema.encode(kind, v); m = bytearray(716); put(m, 0, "II", 1, number); put(m, 0xD4, "I", len(body)); m[0xD8:0xD8+len(body)] = body; return m
+def key(host):
+    """Whose side a player's body is on, as the game itself compares it: +0x49 of the record. Bodies with the same key are friends, and so are 0 and 3, where the people of the Tower, the Reef and the like belong; every other pair are foes (the packages' own list 0x80B1A00A; Project Tiger, docs/activity/pvp.md, "PvP in patrol worlds", GPL-2.0-or-later).
+    A match has 16 and up. Everywhere else the real servers left it 0. Until 30 Dec 2026 it was 16 there too, as for the first team of a match: every vendor was a foe, red on the radar and over the head (the user)."""
+    k = getattr(getattr(host, "game", None), "KEY", None); return TEAM0 + host.team if k is None else k
 def whole(host):
     """A player as events name them (layout 0x80800D28, 40 bytes), the way the consoles write themselves in theirs."""
-    j = host.join; return bytes(j[0x28:0x30][::-1]) + bytes([TEAM0 + host.team]) + bytes(7) + bytes(j[8:16]) + bytes(j[0x30:0x38]) + b"\0\1\1" + bytes(5)
+    j = host.join; return bytes(j[0x28:0x30][::-1]) + bytes([key(host)]) + bytes(7) + bytes(j[8:16]) + bytes(j[0x30:0x38]) + b"\0\1\1" + bytes(5)
 def authority(join, areas, word=1):
     """Which console runs the map's own things (crates, doors): each area's block and the last one, to this machine. word: the number of this grant. (65-bit "changed" mask, table)"""
     v = bytearray(4 + 12 * 65); mask = 0
@@ -1020,7 +1024,7 @@ class Game:
         """An event from the server to every console, about nobody, a player or a team: a line in the feed and the announcer's voice."""
         s.told["events"] = s.told.get("events", 0) + 1; s.log(f"   GAME: event {number}{'' if seat is None else f', seat {seat}'}{'' if team is None else f', team {team}'}")
         if seat is not None: kind, more = 0x80800854, [(0x18, "40s", whole(s.seats[seat]))]
-        if team is not None: kind, more = kind if kind != 0x80800C87 else 0x80800DD4, [(0x18, "b", TEAM0 + team)]
+        if team is not None: kind, more = kind if kind != 0x80800C87 else 0x80800DD4, [(0x18, "b", TEAM0 + team if getattr(s, "KEY", None) is None else s.KEY)]
         for h in [h for n, h in list(s.seats.items()) if to is None or n in to]: h.say(18, 0x8080097D, event(number, near.HOST_ID, s.told["events"], kind, more))
     COMING = 15                                         # seconds before a crate opens in which everybody sees where, with a clock; counted in videos of 2016
     rides = {}      # Combined Arms: record of a vehicle that is there -> (kind, which)
@@ -1132,13 +1136,15 @@ class Place(Game):
     def __init__(s, recs, areas, rule, log, world=""):
         Game.__init__(s, recs, areas, dict(rule, teams=0, rounds=None, time=None, score=None, points={}), log, world); s.players = s.players or [None] * 9; s.phase = PLAY; s.began = time.time(); s.set(s.life, lifetime(PLAY)); import folk as life; folk = {k: v for k, v in tower().items() if k in {r[:3] for r in s.recs}} if world.startswith("city_tower") or life.on() else {}
         if folk and life.on(): s.moves = life.Life({r[:3] for r in s.recs}, s.stamp); folk.update(s.moves.step())      # before anybody comes: a walker told once standing and then walking would be two
+        if life.on(): folk.update(life.doors({r[:3] for r in s.recs}))
         for k, v in folk.items(): s.set(k, v)
         log(f"   PLACE: {world}, no match here; {sum(k[1] == 2 for k in folk)} of its people")
     def record(s, n, h):
         """Here a player has no team (-1), and the record follows what the player's own console says of it: the area, may spawn, has spawned. It lets nobody appear before both name the same team (Project Tiger, row_encoders.rs mirror_player_state)."""
-        tag, v = player(h.join, 0); m = getattr(h, "said", None); put(v, 0x38, "i", struct.unpack_from("<i", m, 0x38)[0] if m else -1)
+        tag, v = player(h.join, 0); m = getattr(h, "said", None); put(v, 0x38, "i", struct.unpack_from("<i", m, 0x38)[0] if m else -1); v[0x49] = s.KEY
         if m: v[0:4] = m[0:4]; v[8:13] = m[8:13]; v[0x48] = v[0x48] & ~1 | m[9] & 1; v[8] = v[9] = 1
         return tag, v
+    KEY = 0      # key(): everybody here is a friend of everybody, and of the people who stand here
     moves = None      # what walks and flies here (folk.Life); None without D1_SOCIAL
     def tick(s):
         if not s.seats: return

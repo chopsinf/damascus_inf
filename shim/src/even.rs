@@ -4,6 +4,8 @@
 use super::*; use std::sync::atomic::{AtomicBool, AtomicU64};
 /// Made since the start: surfaces to draw into, textures with memory of their own, cubes and volumes. Counted in vk.rs.
 pub static MADE: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+/// Microseconds the game waited for the drawing, the drawing for the game, and the chip was busy, since the start. Of our own: the counters of prof.rs begin anew with every line of D1_PROF, and with it on this file's line said 2.5 ms for a chip that needed 57 (30 Dec 2026).
+pub static SPENT: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 const LIMITS: [u32; 5] = [17, 25, 33, 50, 100];
 static OVER: [AtomicU32; 6] = [const { AtomicU32::new(0) }; 6];      // how many went over each of them; the last: all pictures
 static WORST: AtomicU32 = AtomicU32::new(0); static USUAL: AtomicU32 = AtomicU32::new(0);      // microseconds
@@ -17,8 +19,8 @@ fn long(usual: u32, us: u32) -> bool { us > 25_000 && us as u64 * 2 > usual as u
 /// The game hands over a picture (late.rs `beat`).
 pub fn beat() {
     if !on() { return } static T: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new(); static LAST: AtomicU64 = AtomicU64::new(0); static WAS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
-    let now = T.get_or_init(std::time::Instant::now).elapsed().as_micros() as u64 + 1; let last = LAST.swap(now, Relaxed); let is = [pm4::GAME_WAITS.load(Relaxed), pm4::WE_WAIT.load(Relaxed), MADE[0].load(Relaxed), MADE[1].load(Relaxed), MADE[2].load(Relaxed)];
-    let d: [u64; 5] = std::array::from_fn(|i| is[i].saturating_sub(WAS[i].swap(is[i], Relaxed)));      // D1_PROF sets the first two back to 0 now and then
+    let now = T.get_or_init(std::time::Instant::now).elapsed().as_micros() as u64 + 1; let last = LAST.swap(now, Relaxed); let is = [SPENT[0].load(Relaxed), SPENT[1].load(Relaxed), MADE[0].load(Relaxed), MADE[1].load(Relaxed), MADE[2].load(Relaxed)];
+    let d: [u64; 5] = std::array::from_fn(|i| is[i].saturating_sub(WAS[i].swap(is[i], Relaxed)));
     if last == 0 || !PLAYS.load(Relaxed) { return } let us = now.saturating_sub(last).min(60_000_000) as u32; let usual = USUAL.load(Relaxed); USUAL.store(follow(usual, us), Relaxed);
     OVER[5].fetch_add(1, Relaxed); for (o, l) in OVER.iter().zip(LIMITS) { if us > l * 1000 { o.fetch_add(1, Relaxed); } } WORST.fetch_max(us, Relaxed);
     if usual > 0 && long(usual, us) && TOLD.fetch_add(1, Relaxed) < 40 { l!("LONG picture: {:.0} ms, usually {:.1}; the game waited {:.0} ms for the drawing, the drawing {:.0} ms for the game; made {} surfaces, {} textures, {} cubes", us as f64 / 1e3, usual as f64 / 1e3, d[0] as f64 / 1e3, d[1] as f64 / 1e3, d[2], d[3], d[4]); }
@@ -45,7 +47,7 @@ pub fn watch(follow: bool) { static ONCE: std::sync::Once = std::sync::Once::new
 /// Every 15 seconds (report.rs): the line, and everything begins anew; 40 lines LONG at most until then.
 pub fn told() {
     if !on() { return } let n: [u32; 6] = std::array::from_fn(|i| OVER[i].swap(0, Relaxed)); let worst = WORST.swap(0, Relaxed); TOLD.store(0, Relaxed); static WAS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3]; let m: [u64; 3] = std::array::from_fn(|i| { let x = MADE[i].load(Relaxed); x - WAS[i].swap(x, Relaxed).min(x) });
-    static HAD: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3]; let chip = vk::BUSY2[0].load(Relaxed) + vk::BUSY2[1].load(Relaxed); let w: [f64; 3] = std::array::from_fn(|i| { let x = [pm4::GAME_WAITS.load(Relaxed), pm4::WE_WAIT.load(Relaxed), chip][i]; x.saturating_sub(HAD[i].swap(x, Relaxed)) as f64 / 1e3 / kmd::frames().saturating_sub(BEGUN[i].swap(kmd::frames(), Relaxed)).max(1) as f64 });
+    static HAD: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3]; let w: [f64; 3] = std::array::from_fn(|i| { let x = SPENT[i].load(Relaxed); x.saturating_sub(HAD[i].swap(x, Relaxed)) as f64 / 1e3 / kmd::frames().saturating_sub(BEGUN[i].swap(kmd::frames(), Relaxed)).max(1) as f64 });
     // Who sets the pace, a picture: the chip when it is busy nearly all the time, the game when the drawing waits for it, else the drawing thread. And does the graphics card still hold everything? Over its share Windows moves some of it out to the PC's memory, and drawing gets slower for good.
     if n[5] > 0 { let (used, share) = unsafe { card() }; l!("EVEN a picture: the game waited {:.1} ms for the drawing, the drawing {:.1} ms for the game, the chip was busy {:.1} ms; graphics memory {used} of {share} MB", w[0], w[1], w[2]); }
     if n[5] > 0 { l!("EVEN memory: {}", pool::told()); }

@@ -541,6 +541,7 @@ def news(p, ring, track=None, latch=None):
     for n, i, why in ring[-16:]: struct.pack_into("<H2xIB", m, 0x2ABC + 12 * (n % 16), n, REVS.get(handle(i, i), 0), why)
     if ring: n = ring[-1][0] + 1; struct.pack_into("<hH", m, 0x2AB8, n % 16, n); absent.discard(0x2AB8)
     if track is not None: struct.pack_into("<H", m, 0x2C20, track); absent.discard(0x2C20)
+    if ESTATE and track is not None: struct.pack_into("<Hi", m, 0x2C22, 0xFFFF, 0 if track == 0xFFFF else -1); absent -= {0x2C22, 0x2C24}      # the list it was started from and its number there: none. As the real servers wrote it (recordings); a 0 is a Tower here too
     if latch is not None: m[0x2C38] = latch; absent.discard(0x2C38)      # "completed" (mission.py): only for who has been through a mission, and then its 0 is said too, or it would never rise again
     return schema.encode(0x80801714, m, absent)
 def goals(b, at):
@@ -801,7 +802,7 @@ class Player:
     MOST = 3
     def __init__(s, key, path=None):
         s.key, s.path, s.look, s.raw, s.settings, s.chosen, s.version, s.flags, s.gear, s.nodes = key, path, None, "", "", False, 0, [], {}, {}
-        s.slots, s.at, s.vault, s.loadouts, s.lock = [], 0, [], {}, threading.RLock(); s.rolls, s.ring, s.track, s.lying, s.serial, s.given, s.money, s.found = {}, [], None, {}, 0, {}, {}, []
+        s.slots, s.at, s.vault, s.loadouts, s.lock = [], 0, [], {}, threading.RLock(); s.place = 0xFFFF; s.rolls, s.ring, s.track, s.lying, s.serial, s.given, s.money, s.found = {}, [], None, {}, 0, {}, {}, []
         if path and os.path.exists(path):
             with open(path, encoding="utf-8") as f: d = json.load(f)
             if ESTATE and "serial" not in d: s.before(path)
@@ -1322,6 +1323,9 @@ class Player:
         s.at = back; s.load(); return r
     def profile(s):
         s.adopt(); b = REVS["next"]; p = __import__("uses").on_profile(s, s.profile_()); REVS["next"] != b and s.chosen and s.save(); return p
+    def whereabouts(s):
+        """The activity one is in, for the profile: a mission or a match that is being counted (track), else the place (uses.walk)."""
+        return s.track if not ESTATE or s.track not in (None, 0xFFFF) else s.place
     def profile_(s):
         with open(os.path.join(KIT, "profile-titan.bin"), "rb") as f: p = s.look.into_profile(f.read())
         import career, jobs
@@ -1331,8 +1335,8 @@ class Player:
         q = s.lying; [q.pop(c) for c in list(q) if c not in s.post()]; [q.__setitem__(c, next(k for k in POST if k not in q.values())) for c in s.post()[:len(POST)] if c not in q]; more = [(k, c, THING + c, ()) for c, k in q.items() if c not in s.vault]      # who lies where stays
         if NOVICE[0]:
             import story; own_ = {*s.planes()[3]} | {place for f in (*story.gone(s), *story.crests(s)) for k, place in [story.places().get(f, (0, 0))] if k == 3}
-            return __import__("engrams").on_ground(s, news(purse(s.marked(s.recall(level_40(plain_profile(p, s.worn(), jobs.places(s) + more, career.held(s), (*story.LOCKS, *career.weekly(s), *own_)), career.tracks(s)))), l), s.ring, s.track, s.__dict__.get("latch")))
-        return __import__("engrams").on_ground(s, news(purse(s.marked(s.recall(level_40(open_slots(dress_profile(p, s.worn(), jobs.places(s) + more, career.held(s)), (*SLOTS, *DONE, *career.weekly(s), *s.planes()[3])), career.tracks(s)))), l), s.ring, s.track, s.__dict__.get("latch")))
+            return __import__("engrams").on_ground(s, news(purse(s.marked(s.recall(level_40(plain_profile(p, s.worn(), jobs.places(s) + more, career.held(s), (*story.LOCKS, *career.weekly(s), *own_)), career.tracks(s)))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
+        return __import__("engrams").on_ground(s, news(purse(s.marked(s.recall(level_40(open_slots(dress_profile(p, s.worn(), jobs.places(s) + more, career.held(s)), (*SLOTS, *DONE, *career.weekly(s), *s.planes()[3])), career.tracks(s)))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
     def marks(s): return s.slots[s.at].setdefault("marks", {}) if s.slots else {}
     def fixed(s):
         """{item id: handle} of the gear that belongs to the basic outfit: part() lets none of it go. The game offered it for infusion and dismantling all the same, one held the button, and nothing happened (28 Dec 2026). Shown as locked it is not offered:

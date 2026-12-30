@@ -1,14 +1,31 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """uses.py: "Use" on a thing out of a stack (message 402), with D1_ESTATE=1: the three ammo syntheses. After Project Tiger (consumable_use.rs and docs/state/consumables.md, GPL-2.0-or-later), whose numbers these are, read out of the same game data:
 one leaves the stack; the profile's time number 0 is 300 s ahead (all three share it: that is the five minutes players knew); and the character's own card carries for 10 s the effect that fills the ammunition.
-Whether it may be used here the game itself decides, by flag 1618, "Combat Zone", of the activity one is in (profile +0x2C20): not in the Tower, not in the Crucible. Nothing of that is decided here."""
-import struct
+Whether it may be used here the game itself decides, by flag 1618, "Combat Zone", of the activity one is in (profile +0x2C20): not in the Tower, not in the Crucible. Nothing of that is decided here; walk() only says where one is."""
+import os, struct
 import objects, resets
 SYNTHS = {716: 2, 718: 3, 714: 1}      # Ammo, Special Ammo, Heavy Ammo Synthesis: the effect
 NAMES = {716: "Ammo Synthesis", 718: "Special Ammo Synthesis", 714: "Heavy Ammo Synthesis"}
 WAIT, LASTS, SHARED = 300, 10, 0
 TIMES, ROWS = 0x6DC0, 0x718      # 64 times in the profile (0x80800fa9); eight rows of 16 bytes in the card, {effect, -1 for none; until when} (0x80801889)
 def named(c): return NAMES.get(c) or objects.called(c)
+NOWHERE = 0xFFFF
+MATCH = {"row": None, "none": NOWHERE}.get(os.environ.get("D1_MATCH_PLACE"), 0)      # what a match of the Crucible says: 0 as it always was (a Tower: the only wrong word that costs nothing), "row" its list. Not "none": where no activity stands, the game leaves out the score and the time it shows in a match (exe+6BED72)
+def place():
+    """The number of the place our own game stands in, as the profile says it. The game copies the flags of that activity: "in the Tower", "Combat Zone" ..; 0 is a Tower too, so that number said nothing meant the Tower everywhere, and Banshee's Armsday window came up at the Lighthouse (the user, 30 Dec 2026).
+    The real servers wrote it on arriving in the Tower, the Reef, a mission, and 0xFFFF for orbit (recordings). Missions, strikes and raids write it themselves (mission.hear, player.track): that one is stronger, and it alone means that something goes on which is won or lost."""
+    import beyond, host, near
+    if not near.state().startswith("activity:in_world"): return NOWHERE
+    a = near.where(); a = beyond.DOORS.get(a, a); k = (host.ACTIVITIES.get(a) or {}).get("type", "").upper()
+    if a <= 0: return NOWHERE
+    if "SOCIAL" in k or "EXPLORE" in k: return a
+    return NOWHERE if any(x in k for x in ("STORY", "STRIKE", "RAID", "ARENA", "QUEST", "NIGHTFALL", "CREDITS")) else a if MATCH is None else MATCH
+def walk(player):
+    """Keeps it up to date. -> what to log when the profile has to go out again."""
+    a = place()
+    if a == player.place: return None
+    was, player.place = player.place, a
+    return f"with the place one is in, {a}" if a != NOWHERE else f"without a place, {was} is behind"
 def clock(): return int(resets.game())      # the time the game was told (bap.unlocks)
 def kept(player): import career; return career.of(player).setdefault("timers", {}) if player.slots else {}
 def use(player, c):

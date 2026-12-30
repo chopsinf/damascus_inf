@@ -79,12 +79,12 @@ pub fn over(m: u64) -> bool {
     while let Some(&(n, life, seq)) = q.front() { if life == g && d < seq { break } OVER.fetch_max(n, Relaxed); q.pop_front(); } OVER.load(Relaxed) >= m
 }
 fn work() { let mut read = 0u64; loop {
-    let j = { let mut l = LINE.0.lock().unwrap(); loop { if let Some(j) = l.jobs.pop_front() { l.busy = true; break j } let t = std::time::Instant::now(); l = LINE.1.wait(l).unwrap(); WE_WAIT.fetch_add(t.elapsed().as_micros() as u64, Relaxed); } }; let show = matches!(j, Work::Show(..));
+    let j = { let mut l = LINE.0.lock().unwrap(); loop { if let Some(j) = l.jobs.pop_front() { l.busy = true; break j } let t = std::time::Instant::now(); l = LINE.1.wait(l).unwrap(); let us = t.elapsed().as_micros() as u64; WE_WAIT.fetch_add(us, Relaxed); even::SPENT[1].fetch_add(us, Relaxed); } }; let show = matches!(j, Work::Show(..));
     turns(); unsafe { cores::draws(); match j { Work::Lists(d, c) => run(d, c), Work::Show(a, w, h, k, s) => { shown(a, w, h, k); kmd::flipped(s) } } }
     read += 1; if show { let e = GPU.lock().unwrap().as_ref().and_then(|g| g.vk.as_ref()).map_or(0, |v| v.ends()); ENDS.lock().unwrap().push_back((read, vk::LIFE.load(Relaxed), e)); }
     let mut l = LINE.0.lock().unwrap(); l.busy = false; if show { l.frames -= 1; } LINE.1.notify_all();
 } }
-fn hand(j: Work) { let show = matches!(j, Work::Show(..)); let mut l = LINE.0.lock().unwrap(); l.handed += 1; if show { l.frames += 1; } l.jobs.push_back(j); LINE.1.notify_all(); if show { let t = std::time::Instant::now(); while l.frames > depth() { l = LINE.1.wait(l).unwrap(); } GAME_WAITS.fetch_add(t.elapsed().as_micros() as u64, Relaxed); } }
+fn hand(j: Work) { let show = matches!(j, Work::Show(..)); let mut l = LINE.0.lock().unwrap(); l.handed += 1; if show { l.frames += 1; } l.jobs.push_back(j); LINE.1.notify_all(); if show { let t = std::time::Instant::now(); while l.frames > depth() { l = LINE.1.wait(l).unwrap(); } let us = t.elapsed().as_micros() as u64; GAME_WAITS.fetch_add(us, Relaxed); even::SPENT[0].fetch_add(us, Relaxed); } }
 /// Everything handed over so far has been read.
 pub fn settle() { if ASIDE.load(Relaxed) != 2 { return } let mut l = LINE.0.lock().unwrap(); while l.busy || !l.jobs.is_empty() { l = LINE.1.wait(l).unwrap(); } }
 pub unsafe fn submit(de: u64, ce: u64) {

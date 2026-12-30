@@ -7,7 +7,15 @@ use ash::vk; use crate::vk as vk_; use std::cell::RefCell; use std::sync::{atomi
 #[derive(Clone, Copy, PartialEq)] pub struct Face { pub ops: [vk::StencilOp; 3], pub func: i32, pub mask: u32, pub wmask: u32, pub re: u32 }
 /// Whether the depth range is heeded; `bounds 0|1` on the live link (tests).
 pub static BOUNDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-#[derive(Clone, Copy)] pub struct State { pub pipe: vk::Pipeline, pub set: vk::DescriptorSet, pub push: [u32; 38], pub vp: [f32; 6], pub sc: [u32; 4], pub dc: u32, pub bounds: [f32; 2], pub stencil: bool, pub blend: [f32; 4], pub faces: [Face; 2] }
+#[derive(Clone, Copy)] pub struct State { pub pipe: vk::Pipeline, pub set: vk::DescriptorSet, pub push: [u32; 38], pub vp: [f32; 6], pub sc: [u32; 4], pub dc: u32, pub bounds: [f32; 2], /* constant, most, slope */ pub bias: [f32; 3], pub stencil: bool, pub blend: [f32; 4], pub faces: [Face; 2] }
+/// The offset a surface's depth gets, which the game asks for in its shadow maps (slope 2 and 5 steps of 16 bits for most): without it a sunlit surface shadows itself in fine stripes. Left out until 30 Dec 2026. The registers and the slope's 16ths as in Project
+/// Tiger (native/src/draw.c, GPL-2.0-or-later). The constant part counts steps of the console's format, 2^-16 for its 16-bit shadow maps; ours hold floats, where Vulkan counts steps of 2^(exponent - 23): right for depths from 0.5 to 1, less for nearer ones.
+/// D1_BIAS=0 or `bias 0` on the live link: as before.
+pub static BIAS: std::sync::LazyLock<std::sync::atomic::AtomicBool> = std::sync::LazyLock::new(|| std::sync::atomic::AtomicBool::new(env("D1_BIAS").is_none_or(|x| x != "0")));
+pub fn bias(on: bool, c: &[u32]) -> [f32; 3] {
+    let su = c[0x205]; if !on || su >> 11 & 3 == 0 || !BIAS.load(Relaxed) { return [0.0; 3] } let f = |i: usize| { let v = f32::from_bits(c[i]); if v.is_finite() { v } else { 0.0 } }; let i = if su >> 11 & 1 != 0 { 0x2e0 } else { 0x2e2 };
+    let steps = if c[0x2de] >> 8 & 1 != 0 { 1.0 } else { 2f32.powi((c[0x2de] & 0xff) as u8 as i8 as i32 + 24).clamp(1.0, 65536.0) }; [f(i + 1) * steps, f(0x2df), f(i) / 16.0]
+}
 /// What is drawn: indices from this buffer (null: ours) at that place (short ones?), or none; nothing at all for a clear.
 #[derive(Clone, Copy)] pub enum What { Indexed(vk::Buffer, u64, bool, u32, u32), Plain(u32, u32), Nothing }
 type Call = Box<dyn FnOnce(&ash::Device, vk::CommandBuffer)>;
@@ -71,6 +79,7 @@ impl Hand {
         // The game's fourth bit: only where the depth already there lies in this stretch. It paints each stretch of the sun's shadow that way; without it every one of the four went over the whole picture (Project Tiger, tiger_vk_targets.cpp, GPL-2.0).
         let bound = |s: &State| (s.dc & 8 != 0 && BOUNDS.load(Relaxed)).then_some(s.bounds);
         if new(l.is_none_or(|l| bound(l) != bound(s))) { d.cmd_set_depth_bounds_test_enable(cb, bound(s).is_some()); let b = bound(s).unwrap_or([0.0, 1.0]); d.cmd_set_depth_bounds(cb, b[0], b[1]); }
+        if new(l.is_none_or(|l| l.bias != s.bias)) { d.cmd_set_depth_bias(cb, s.bias[0], s.bias[1], s.bias[2]); }
         if new(l.is_none_or(|l| l.blend != s.blend)) { d.cmd_set_blend_constants(cb, &s.blend); }
         if new(l.is_none_or(|l| l.stencil != s.stencil)) { d.cmd_set_stencil_test_enable(cb, s.stencil); }
         for (i, face) in [vk::StencilFaceFlags::FRONT, vk::StencilFaceFlags::BACK].into_iter().enumerate() { let f = &s.faces[i]; if new(l.is_none_or(|l| l.faces[i] != *f)) {

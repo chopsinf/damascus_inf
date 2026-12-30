@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Strikes and raids for several people: a Mission (mission.py) in which one console runs an area's enemies, its word alone counts for them, and everybody down in a dark room starts the room anew.
 Switched on by D1_STRIKE=1, with D1_STORY=1 and D1_SCRIPT=1; without it mission.py goes on as before. Parts of it by themselves:
-  D1_WIPE=0    no wipe. D1_WIPE=2: also the phase's own starting points, where the packages have them (never tried in the game: a wrong one is a black screen)
+  D1_WIPE=0    no wipe
+  D1_DOOR=0    a new start names no place to begin at (as before): the game then treats it as any single death and puts everybody 50 m from where they fell, in the middle of the enemies that come up again
   D1_CARRY=1   a console that takes an area over is told the last one's count of the dead (reasoned, never tried)
 Where it is from: the order of a wipe, whose reports count, what a dead boss looks like: Ad Astra (lovingly, Jim), from real shared strikes; the rule for named ones and the squads' counters: Project Tiger (d1-activity-host squad_kill.rs, raid_runtime.rs, GPL-2.0-or-later);
 the two bytes that lead a new round, and their times: our own Elimination (match.Game.round, README "A new round"). This is a rewrite."""
@@ -15,7 +16,6 @@ COUNT, PATIENCE = 4.0, 15   # the wipe's countdown, 3.8 to 4.3 s in three record
 GATHER = 90.0               # seconds after the first one is up in which the dark still waits for the others of the start: the patience the raids' own scripts have with all_players_are_ready
 INSIDE = 8.0                # seconds after a new start; then a trigger that was gone through before, and that the script waits for again, counts without a word: the game tells of one only when somebody comes in from outside, once for each time it is there (Project Tiger, docs/activity/raids/vog/confluxes-spec.md), and a new start puts everybody down inside (The Undying Mind's hall, 30 Dec 2026: two new starts, both times nothing until the script's own two minutes were over)
 DARK_WAIT = 0x11FEC628      # seconds until somebody comes back by himself where that is held back. In our own packages (56578): 30.0 in the strikes' two lists of rules, 80a585aa and 80a585cf
-STARTS = {"cosmo_portal_1": ("phase00", "phase02", "phase03", "phase05", "phase06", "phase07")}      # phases with starting points of their own, named WORLD_PHASE: looked up in our packages by hash; of the other strikes no such name is known
 START = {"mars_portal_3_com01": 104}      # where a strike begins, if the table of activities is wrong: there The Undying Mind of the Taken King begins in the hall of its boss; its script begins in the Lower Garden, as the recorded one of the other version does (Project Tiger, activity-insertions-0129.tsv)
 def on(): return os.environ.get("D1_STRIKE") == "1"
 class Squad(pve.Squad):
@@ -51,7 +51,7 @@ class Squad(pve.Squad):
 class Strike(mission.Mission):
     COUNT = Squad; GATHER = GATHER
     def __init__(s, *a, **k):
-        s.falls, s.kills, s.resets, s.back, s.bodies, s.slain, s.risen, s.wiping, s.last, s.changing, s.homes, s.past, s.again = [], [], None, [], {}, {}, set(), None, {}, {}, {}, {}, None; mission.Mission.__init__(s, *a, **k)
+        s.falls, s.kills, s.resets, s.back, s.bodies, s.slain, s.risen, s.wiping, s.last, s.changing, s.homes, s.past, s.again, s.came = [], [], None, [], {}, {}, set(), None, {}, {}, {}, {}, None, {}; mission.Mission.__init__(s, *a, **k)
         kind = __import__("host").ACTIVITIES.get(s.index, {}).get("type", ""); s.rules_ = {DARK_WAIT: 30.0} if "STRIKE" in kind.upper() else {}
         s.log(f"   STRIKE: {s.world}, everybody down {'starts the room anew' if s.wipes() else 'changes nothing'}")
     def wipes(s): return os.environ.get("D1_WIPE") != "0" and bool(s.run) and s.wiper() is not None
@@ -103,7 +103,7 @@ class Strike(mission.Mission):
         if "known" not in s.told: s.told["known"] = 1; [s.recs_of(a) for a in s.ground]      # all squads before the first order: one that is not known is not counted
         s.run.who = {n: bytes(h.join[0x28:0x30][::-1]) for n, h in s.seats.items()}
         for h in here: s.alive(h) and s.risen.add(h.seat)
-        s.risen &= set(s.seats); [s.digest(h, now) for h in here]; s.pair(now); s.gathers(now); s.wipe(now, here)
+        s.risen &= set(s.seats); [s.digest(h, now) for h in here]; s.pair(now); s.gathers(now); s.walked(now, here); s.wipe(now, here)
         s.inside(now)
         if s.back: l, s.back = s.back, []; [s.put(*x) for x in l]
         mission.Mission.play(s, now, here)
@@ -274,7 +274,7 @@ class Strike(mission.Mission):
                 s.set(s.wiper(), match.wipe(0, 0)); [h.__dict__.pop("anew_", None) for h in s.seats.values()]; s.lead(1); s.back = []; s.kills, s.falls = [], []
                 if w["raid"]: r.wants.pop("wipe"); r.wants.pop("release", None); r.dark()
                 else: r.h.wipe_squads(); r.drain()
-                s.flush(True); go(2, 5.7); w["end"] = now + PATIENCE; s.log("   STRIKE: dark")      # 5.7: Elimination's time, for consoles that do not tell their stage
+                s.flush(True); go(2, 5.7); w["end"] = now + PATIENCE; w["door"] = s.door(); w["door"] and s.set(s.life, s.lasts(match.PLAY)); s.log("   STRIKE: dark" + (f", to begin again in area {w['door'][0]} at {w['door'][1]:08x}" if w["door"] else ""))      # 5.7: Elimination's time, for consoles that do not tell their stage
         elif w["step"] == 2:
             x = s.stage(4)
             if not (x or x is None and late or now >= w["end"]) or w["raid"] and "release" not in r.wants: return
@@ -287,9 +287,9 @@ class Strike(mission.Mission):
             if x or x is None and late or now >= w["end"]: s.lead(0); go(4, 3)
         elif w["step"] == 4:
             if s.again and s.again["at"] > now + 1e6 and any(s.alive(h) for h in here): s.again["at"] = now + INSIDE
-            if all(s.alive(h) for h in here): s.wiping = None; s.set(s.wiper(), w["was"]); s.log("   STRIKE: everybody is back")
+            if all(s.alive(h) for h in here): s.wiping = None; s.set(s.wiper(), w["was"]); w.get("door") and s.set(s.life, s.lasts(match.PLAY)); s.log("   STRIKE: everybody is back")
             elif late and w.get("calls", 0) < 4: w["calls"] = w.get("calls", 0) + 1; s.lead(4); go(3, 1.5); w["end"] = now + PATIENCE; s.log("   STRIKE: somebody is not back yet, called again")
-            elif late: s.wiping = None; s.set(s.wiper(), w["was"])
+            elif late: s.wiping = None; s.set(s.wiper(), w["was"]); w.get("door") and s.set(s.life, s.lasts(match.PLAY))
     def flush(s, clear=False):
         """What the script wrote, at once. clear: who is asked for no more goes too; without a new life they would stand there through the dark."""
         for k, (t, b) in s.run.take():
@@ -300,9 +300,24 @@ class Strike(mission.Mission):
         t, v = mission.Mission.record(s, n, h)
         if s.wiping and s.wiping.get("up"): v = bytearray(v); v[0xA] = 0
         return t, v
+    def walked(s, now, here):
+        """Which part of the map each part was entered from last: a door has a name of its own on either side."""
+        for h in here:
+            b, a = s.area(h) >> 3, h.__dict__.get("part")
+            if b != a: h.part = b; s.alive(h) and a is not None and s.came.__setitem__(b, a)
+    def door(s):
+        """-> (area, name of the place to begin at) for a new start, or None: the game then chooses by itself. A recording of the real servers (The Devils' Lair, three wipes, Project Tiger): the lifetime names the door the fireteam came in by, at a wipe the phase's own place WORLD_PHASE, where the map has one.
+        Only names that have points in that part of the map (tools/scriptdata.py, landing): any other is a black screen. The start of the strike has no door: there the place is called "default", where everybody lands at the first."""
+        d = getattr(s.run.facts, "doors", {}) if s.run else {}; l = [s.area(h) for h in s.seats.values()]
+        if os.environ.get("D1_DOOR") == "0" or not l or s.run.h.v.is_raid(s.run.h): return
+        p = s.run.wants.get("phase") or {}; a = max(l, key=lambda x: (l.count(x), p.get("bubble") == x >> 3)); b = a >> 3      # there is one name for all; who fell in another part of the map is put back by the game's own rule
+        if a & 7 or b not in d: return
+        doors, starts = d[b]; l = doors.get(s.came.get(b), []); n = [match.fnv(f"{s.world}_{p.get('name')}")] * (p.get("bubble") == b) + l * (len(l) == 1)
+        if len(l) > 1 or s.first_area is not None and b == s.first_area >> 3: n.append(match.fnv("default"))      # two doors between the same parts (Dust Palace): which one they took is not known here, the part's own place is
+        return next(((a, x) for x in n if x in starts), None)
     def lasts(s, phase):
-        t, v = mission.Mission.lasts(s, phase); p = s.run.wants.get("phase") or {}; n = p.get("name")
-        if os.environ.get("D1_WIPE") == "2" and n in STARTS.get(s.world, ()) and p.get("bubble") is not None: a = next((x for x in s.ground if x >> 3 == p["bubble"]), None); a is None or struct.pack_into("<iI", v, 0x4C8, a, match.fnv(f"{s.world}_{n}"))
+        t, v = mission.Mission.lasts(s, phase)
+        if s.wiping and (d := s.wiping.get("door")): struct.pack_into("<iI", v, 0x4C8, *d)
         return t, v
     def leave(s, host):
         n = getattr(host, "seat", None); mission.Mission.leave(s, host); s.risen.discard(n)

@@ -61,6 +61,7 @@ class Facts:
             if b["group"] not in rows: order.append(b["group"]); rows[b["group"]] = b["rows"]
             elif len(b["rows"]) > len(rows[b["group"]]): rows[b["group"]] = b["rows"]
         s.bundles = [Bundle(g, rows[g]) for g in order]; s.groups = {b.group: b for b in s.bundles}; tag = {b["tag"]: b["group"] for b in j["bundles"]}; s.bubbles = {b["bubble"]: {tag[t] for t in b["tags"] if t in tag} for b in j["bubbles"]}; s.bubble_names = {b["bubble"]: b["name"] for b in j["bubbles"]}
+        s.doors = {b["bubble"]: ({int(k): v for k, v in b["doors"].items()}, {int(k): v for k, v in b["starts"].items()}) for b in j["bubbles"] if "doors" in b}      # where people begin (tools/scriptdata.py, landing); not in facts made before 0.1.36
         s.phases = j.get("phases") or []; s.rows = {r.key: r for b in s.bundles for r in b.rows}; s.at = {r.at: r for b in s.bundles for r in b.rows}; s.scope = Scope(s.bundles)
         s.films = {(int(k.split("/")[0]), int(k.split("/")[1])): v for k, v in (j.get("films") or {}).items()}      # film: the areas that hold it
         s.idents = {}
