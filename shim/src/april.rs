@@ -29,6 +29,8 @@ unsafe fn guns(b: usize, body: u32) -> Option<Vec<(u32, usize, u32, i32)>> {
 }
 /// Which weapon this player has in hand: 0 primary, 1 special, 2 heavy.
 pub unsafe fn slot() -> Option<u32> { let (b, body) = (GetModuleHandleW(std::ptr::null()) as usize, BODY.load(Relaxed)); if body == u32::MAX { return None } r::<u32>(object(b, r::<u32>(object(b, body)? + HAND)?)? + AMMO + 0x14).filter(|s| *s < 3) }
+/// How many rounds go into this gun. It says itself (x.3), but one that is loaded shell by shell says 1, how many a movement of the hand puts in: a shotgun came back with one of five (the user, 30 Dec 2026). Then the display knows, or what it held before.
+fn full(own: i32, shown: i32, held: i32) -> i32 { own.max(held).max(if own <= 1 && (2..=12).contains(&shown) { shown } else { 1 }) }
 pub unsafe fn frame(body: u32) {
     static N: AtomicU32 = AtomicU32::new(0); if N.fetch_add(1, Relaxed) % 8 != 0 { return } let b = GetModuleHandleW(std::ptr::null()) as usize; let t = GetTickCount64();
     let hud = |w: usize, i: usize| *((b + 0x19e6b1c + 0x30 * w + 4 * i) as *const f32) as i32; let (loaded, fits, spare) = (hud(1, 0), hud(1, 1), hud(1, 2));      // the special weapon as the HUD has it
@@ -48,13 +50,14 @@ pub unsafe fn frame(body: u32) {
     // Every round begins with what they last had, and never less than what the game gives at the start of a match (it only brings along what was left at a death: one bullet, 27 Dec 2026). Each gun says itself which of the three it is.
     let Some(x) = guns(b, body).and_then(|g| g.into_iter().find(|x| x.2 == 1)) else { return }; let Some(now) = r::<[i32; 2]>(x.1) else { return }; let sum = |n: [i32; 2]| n[0] + n[1]; UNTIL.store(0, Relaxed); GAVE.store(body, Relaxed);
     let mut f = FIRST.lock().unwrap(); if let Some(m) = rule(b, SPAWN).filter(|m| *m != 0) { *MATCH.lock().unwrap() = (m, body); }
-    if rule(b, FIRSTROUND) == Some(1) || lived == Some(true) { if sum(now) > 0 { f.retain(|y| y.0 != x.0); f.push((x.0, if sum(now) < 2 + x.3 { [2, x.3] } else { now })); l!("APRIL a match begins with {} loaded, {} spare for {:x}", now[1], now[0], x.0); } return }
-    let start = f.iter().find(|y| y.0 == x.0).map(|y| y.1).unwrap_or([2, x.3]); let brought = HELD.lock().unwrap().1.filter(|y| y.0 == x.0).map(|y| y.1).unwrap_or([0, 0]);
-    let want = if sum(brought) > sum(start) { brought } else { start }; if sum(now) >= sum(want) { return l!("APRIL special weapon {:x} keeps {} loaded, {} spare", x.0, now[1], now[0]) }
-    let l = x.3.max(now[1]).min(sum(want)); let give = [sum(want) - l, l]; *(x.1 as *mut [i32; 2]) = give; if let Some(y) = HELD.lock().unwrap().0.as_mut().filter(|y| y.0 == body) { y.3 = give; }
+    if rule(b, FIRSTROUND) == Some(1) || lived == Some(true) { if sum(now) > 0 { f.retain(|y| y.0 != x.0); let m = full(x.3, fits, now[1]); f.push((x.0, if sum(now) < 2 + m { [2, m] } else { now })); l!("APRIL a match begins with {} loaded, {} spare for {:x}", now[1], now[0], x.0); } return }
+    let start = f.iter().find(|y| y.0 == x.0).map(|y| y.1); let mag = full(x.3, if start.is_some() { 0 } else { fits } /* the display may still be at the gun before this one */, now[1].max(start.map_or(0, |s| s[1]))); let start = start.unwrap_or([2, mag]); let brought = HELD.lock().unwrap().1.filter(|y| y.0 == x.0).map(|y| y.1).unwrap_or([0, 0]);
+    let all = sum(brought).max(sum(start)).max(sum(now)); let l = mag.min(all); if sum(now) >= all && now[1] >= l { return l!("APRIL special weapon {:x} keeps {} loaded, {} spare", x.0, now[1], now[0]) }
+    let give = [all - l, l]; *(x.1 as *mut [i32; 2]) = give; if let Some(y) = HELD.lock().unwrap().0.as_mut().filter(|y| y.0 == body) { y.3 = give; }
     // The display learns of the ammo only at the next shot (it said 0 with five shells in the gun), so it is told as well.
     for (i, v) in [(0, give[1]), (2, give[0])] { *((b + 0x19e6b1c + 0x30 + 4 * i) as *mut f32) = v as f32; } l!("APRIL special weapon {:x} has {} loaded, {} spare for this round (the game gave {} and {}, last had {})", x.0, give[1], give[0], now[1], now[0], sum(brought));
 }
 #[cfg(test)] mod tests { use super::*;
+    #[test] fn a_shotgun_comes_back_full() { assert_eq!([full(1, 5, 0), full(1, 0, 5), full(1, 5, 5), full(4, 4, 1), full(4, 5, 0), full(1, 1, 1), full(1, 900, 0)], [5, 5, 5, 4, 4, 1, 1]); }
     #[test] fn every_respawn_counts_once() { assert_eq!([life((0, 5), (0, 9)), life((7, 5), (0, 9)), life((7, 5), (7, 5)), life((7, 6), (7, 5)), life((8, 6), (7, 6))], [None, Some(true), None, Some(false), Some(true)]); }
 }

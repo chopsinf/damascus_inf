@@ -103,7 +103,7 @@ pub fn launching() -> bool { if ORBIT.load(Relaxed) != 0 && !gamelog::latest().s
 /// around it. Measured from a recorded frame: sheet 0.2 -> 0.48, frame 0.4 -> 1, fill 0.66 -> 0.58, letters 0.8 -> 1, a glow of 6 at 0.15.
 struct Hung { mem: usize, turn: usize, key: (u32, usize, u32, usize), hover: f32, at: (f32, f32), frame: u64 } static HUNG: Mutex<Hung> = Mutex::new(Hung { mem: 0, turn: 0, key: (0, 0, 0, 0), hover: 0.0, at: (0.0, 0.0), frame: 0 });
 const SHEET: (f32, f32) = (392.0, 80.0); const UP_BY: f32 = 92.0; const TURNS: usize = 8; const ROOM: usize = 448 * 96 * 4;
-fn over() -> bool { let Ok(b) = HUNG.lock() else { return false }; if b.frame + 20 < kmd::frames() as u64 { return false } let at = b.at; drop(b); mouse::CURSOR.lock().is_ok_and(|c| (c.0 - at.0).abs() <= 184.5 && (c.1 - at.1).abs() <= 28.5) }
+fn over() -> bool { let Ok(b) = HUNG.lock() else { return false }; if b.frame + 20 < pm4::pictures() as u64 { return false } let at = b.at; drop(b); mouse::CURSOR.lock().is_ok_and(|c| (c.0 - at.0).abs() <= 184.5 && (c.1 - at.1).abs() <= 28.5) }
 pub fn wide(w: u32) { WIDE.store(w, Relaxed); }
 /// A button of ours on a picture: its middle, half its size, how lit, a blue fill (LAUNCH has one), dark and not see-through (the rows of the roster), the small figure with a plus, its words with where they start (-1), sit (0) or end (1) and how strong.
 struct Plate<'a> { at: (f32, f32), half: (f32, f32), hot: f32, fill: bool, solid: bool, figure: bool, words: Vec<(&'a str, f32, i32, f32, usize)> }
@@ -131,8 +131,9 @@ const SHEET4: (f32, f32) = (1284.0, 240.0); const ROOM4: usize = 1344 * 256 * 4;
 struct Four { mem: usize, turn: usize, key: (u32, [u32; 4], usize), hover: [f32; 4], slid: (f32, f32), frame: u64 } static FOUR: Mutex<Four> = Mutex::new(Four { mem: 0, turn: 0, key: (0, [0; 4], 0), hover: [0.0; 4], slid: (0.0, 0.0), frame: 0 });
 /// The middle of a button, and half its height.
 fn middle4(i: usize) -> (f32, f32, f32) { ([495.0, 1425.0, 960.0, 960.0][i.min(3)], if i == 2 && friends::on() { 773.0 } else { 893.0 }, 48.0) }
+/// All of ours is counted in the pictures the drawing itself has finished: with kmd::frames() the count went on in the middle of one, the third button was taken for the first of a new picture, and ours were drawn twice, 240 apart (the user, 30 Dec 2026).
 /// Was this drawn just now? A fifth of a second: pictures are left out now and then.
-fn seen(f: u64) -> bool { f != 0 && f + (pace::rate() as u64 / 5).max(6) >= kmd::frames() }
+fn seen(f: u64) -> bool { f != 0 && f + (pace::rate() as u64 / 5).max(6) >= pm4::pictures() }
 /// Is the settings page itself on the screen (not one of the pages behind its buttons)?
 fn main4() -> bool { FOUR.lock().is_ok_and(|b| seen(b.frame)) }
 /// Where the page lies now: 0, 0 with the cursor in the middle.
@@ -160,7 +161,7 @@ impl Rows {
             if f > 1 { if let Some(g) = got { assert!((g - slid).abs() < 0.5, "step {step}, cursor {c}: {g} and not {slid}"); } } } assert!(n > 5 && low < -250.0, "step {step}: {n} pictures with a row missing, lowest {low}"); } }
 /// The first black sheet of the page is LOG OUT's (330 x 96, up to six more under the cursor): ours are drawn with it.
 unsafe fn hang4(r: &pm4::Regs, d: &pm4::Draw) -> Option<(pm4::Regs, pm4::Draw)> {
-    let f = kmd::frames() as u64; let hung = FOUR.lock().ok()?.frame == f; if !hung { if let Some(x) = hang5(r, d, f) { return Some(x) } }
+    let f = pm4::pictures() as u64; let hung = FOUR.lock().ok()?.frame == f; if !hung { if let Some(x) = hang5(r, d, f) { return Some(x) } }
     let (t, c, _, ink) = flat(r)?; if ink[0] != 0.0 || ink[1] != 0.0 || ink[2] != 0.0 || !(0.0..=0.5).contains(&ink[3]) || (c[0] - 1.0).abs() > 0.05 { return None } let (lo, hi) = extent(r, d)?; let (w, h) = (hi[0] - lo[0], hi[1] - lo[1]); let more = w - 330.0; if !(-0.6..=7.0).contains(&more) || (h - 96.0 - more).abs() > 1.2 { return None }
     let m = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0); if m.0 > 860.0 + 0.525 * (960.0 - mouse::CURSOR.lock().ok()?.0) { return None }      // the right column, or the left one with the cursor far to the left: the page goes half of its way
     // two of its buttons in the same picture, 120 apart, are the page, whatever was pressed or written before
@@ -192,7 +193,7 @@ struct Six { mem: usize, turn: usize, key: (u32, [u32; 2], usize), who: (&'stati
 fn over6(at: (f32, f32), c: (f32, f32)) -> Option<usize> { two().iter().position(|t| (0.0..=t.1).contains(&(c.0 - at.0 - t.0)) && (0.0..=45.0).contains(&(c.1 - at.1))) }
 fn chosen6(c: (f32, f32)) -> Option<u32> { let b = SIX.lock().ok()?; if !seen(b.frame) { return None } over6(b.at, c).map(|i| two()[i].3).or_else(|| { let r = b.who.1.get(row6(b.at, c)?)?; friends::star::pick(r.n); Some(5) }) }
 unsafe fn hang6(r: &pm4::Regs, d: &pm4::Draw) -> Option<(pm4::Regs, pm4::Draw)> {
-    let f = kmd::frames() as u64; if SIX.lock().ok()?.frame == f { return None } let (lo, hi) = extent(r, d)?; let more = hi[0] - lo[0] - 474.0; if !(-1.0..=16.0).contains(&more) || (hi[1] - lo[1] - 45.0 - more).abs() > 1.5 { return None } let (t, c, _, ink) = flat(r)?; if ink[3] <= 0.0 || ink[0] + ink[1] + ink[2] == 0.0 && ink[3] < 0.9 || (c[0] - 1.0).abs() > 0.05 { return None }
+    let f = pm4::pictures() as u64; if SIX.lock().ok()?.frame == f { return None } let (lo, hi) = extent(r, d)?; let more = hi[0] - lo[0] - 474.0; if !(-1.0..=16.0).contains(&more) || (hi[1] - lo[1] - 45.0 - more).abs() > 1.5 { return None } let (t, c, _, ink) = flat(r)?; if ink[3] <= 0.0 || ink[0] + ink[1] + ink[2] == 0.0 && ink[3] < 0.9 || (c[0] - 1.0).abs() > 0.05 { return None }
     let at = (lo[0] + more / 2.0, lo[1] + more / 2.0 - 48.0); let hot = mouse::CURSOR.lock().ok().and_then(|c| over6(at, (c.0, c.1))); let mut b = SIX.lock().ok()?; b.at = at; b.frame = f; if b.mem == 0 { b.mem = mem::low(0x10000 + TURNS * ROOM6, 0x10000, 0x3000, 4) as usize; if b.mem == 0 { return None } l!("PAGES two buttons hang on the roster at {at:?}"); }
     let step = 6.0 / pace::rate() as f32; for i in 0..2 { b.hover[i] = (b.hover[i] + if hot == Some(i) { step } else { -step }).clamp(0.0, 1.0); }
     let k = WIDE.load(Relaxed) as f32 / 1920.0; let (pw, ph) = (((SHEET6.0 * k).round() as usize).min(1024), ((SHEET6.1 * k).round() as usize).min(272)); let row = mouse::CURSOR.lock().ok().and_then(|c| row6(at, (c.0, c.1))); let who = (friends::star::title(), list6(row)); let key = (pw as u32, b.hover.map(|h| (h * 10.0).round() as u32), ATLAS.lock().unwrap().len());
@@ -247,7 +248,7 @@ fn options7() -> bool { SEVEN.lock().is_ok_and(|b| seen(b.hung)) }
 fn chosen7(c: (f32, f32)) -> Option<usize> { let b = SEVEN.lock().ok()?; if !seen(b.hung) { return None } over7(b.at, b.open, c) }
 unsafe fn hang7(r: &pm4::Regs, d: &pm4::Draw) -> Option<(pm4::Regs, pm4::Draw)> {
     let (lo, hi) = extent(r, d)?; let (w, h) = (hi[0] - lo[0], hi[1] - lo[1]); if !(-0.6..=7.0).contains(&(w - 330.0)) { return None } let more = w - 330.0; let big = (h - 96.0 - more).abs() < 1.2; if !big && (h - 48.0 - more).abs() > 1.2 { return None }
-    let (t, c, _, ink) = flat(r)?; if ink[0] != 0.0 || ink[1] != 0.0 || ink[2] != 0.0 || (c[0] - 1.0).abs() > 0.05 { return None } let f = kmd::frames() as u64; let m = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0); let mut b = SEVEN.lock().ok()?;
+    let (t, c, _, ink) = flat(r)?; if ink[0] != 0.0 || ink[1] != 0.0 || ink[2] != 0.0 || (c[0] - 1.0).abs() > 0.05 { return None } let f = pm4::pictures() as u64; let m = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0); let mut b = SEVEN.lock().ok()?;
     if b.frame != f { let (x, y) = (b.big.clone(), std::mem::take(&mut b.small)); b.page = b.frame + 3 > f && x.len() == 2 && y.len() >= 2 && (x[0].0 - x[1].0).abs() < 1.0 && ((x[0].1 - x[1].1).abs() - 108.0).abs() < 1.0 && (x[0].0 - y[0].0).abs() < 1.0; b.was = y; b.big.clear(); b.frame = f; }
     if big { b.big.push(m); return None } b.small.push(m); if !b.page || b.small.len() != 1 { return None }
     let near = b.was.iter().copied().min_by(|p, q| (p.1 - m.1).abs().total_cmp(&(q.1 - m.1).abs()))?; let last = b.was.iter().map(|p| p.1).fold(f32::MIN, f32::max); let at = (m.0, m.1 + last - near.1 + 112.0); b.at = at;      // one row left free: the game's cursor holds on to its own rows up to 50 below them, and both lists would be open
@@ -299,7 +300,7 @@ pub unsafe fn hang(r: &pm4::Regs, d: &pm4::Draw) -> Option<(pm4::Regs, pm4::Draw
     if ORBIT.load(Relaxed) != 2 { return None } let (t, c, v, ink) = flat(r)?; if ink[0] != 0.0 || ink[1] != 0.0 || ink[2] != 0.0 || !(0.0..=0.5).contains(&ink[3]) || (c[0] - 1.0).abs() > 0.05 || v[0] != 0.0 || v[1] != 0.0 { return None } let (w, h) = (v[8], v[9]); let more = w - 365.0; if !(0.0..=6.5).contains(&more) || (h - 53.0 - more).abs() > 0.6 { return None }
     if !launching() { return None } let hot = over(); let mut b = HUNG.lock().ok()?; if b.mem == 0 { b.mem = mem::low(0x20000 + TURNS * ROOM, 0x10000, 0x3000, 4) as usize; if b.mem == 0 { return None } l!("PAGES the bots button hangs on LAUNCH at {},{}", c[3], c[7]); }
     { static LIT: AtomicU32 = AtomicU32::new(9); let n = (more > 3.0) as u32; if LIT.swap(n, Relaxed) != n { l!("PAGES LAUNCH lit {n}, cursor {:?}", mouse::CURSOR.lock().map(|c| (c.0, c.1)).ok()); } }
-    let f = kmd::frames() as u64; if b.frame != f { b.hover = (b.hover + if hot { 6.0 } else { -6.0 } / pace::rate() as f32).clamp(0.0, 1.0); } b.frame = f; b.at = (c[3] + w * c[0] / 2.0, c[7] + h * c[5] / 2.0 - UP_BY);
+    let f = pm4::pictures() as u64; if b.frame != f { b.hover = (b.hover + if hot { 6.0 } else { -6.0 } / pace::rate() as f32).clamp(0.0, 1.0); } b.frame = f; b.at = (c[3] + w * c[0] / 2.0, c[7] + h * c[5] / 2.0 - UP_BY);
     let k = WIDE.load(Relaxed) as f32 / 1920.0; let (pw, ph) = (((SHEET.0 * k).round() as usize).min(448), ((SHEET.1 * k).round() as usize).min(96)); let key = (pw as u32, way() + 4 * chosen::alone() as usize, (b.hover * 10.0).round() as u32, ATLAS.lock().unwrap().len());
     if b.key != key { b.key = key; b.turn = (b.turn + 1) % TURNS; let a = b.mem + 0x10000 + b.turn * ROOM; let hot = b.hover; let (mx, my) = (pw as f32 / 2.0, ph as f32 / 2.0); let one = Plate { at: (mx, my), half: (184.5 * k, 28.5 * k), hot, fill: true, solid: false, figure: false, words: vec![("BOTS", mx - 160.0 * k, -1, 0.5 + 0.25 * hot, 5), (says(way(), chosen::alone()), mx + 160.0 * k, 1, 0.8 + 0.2 * hot, 5)] };
         face(pw, ph, 448, k, &[one], std::slice::from_raw_parts_mut(a as *mut u8, 448 * ph * 4)); mem::RENEWED.lock().unwrap().push((a, a + ROOM)); }

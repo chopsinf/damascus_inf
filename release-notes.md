@@ -1,16 +1,19 @@
-**Bots shoot when they see you up close.**
+**A full magazine on every respawn, and no more flashing settings page.**
 
-**Bots, from skill 3.5 up, not yet played against people**
-- Repaired: in 0.1.42 a bot that wanted out of a sniper's line could stand still for 2 to 3 seconds.
-- Whoever sees somebody within 25 meters with a loaded gun in the hands shoots before anything else. In seven situations they never did or came much too late: a shotgun in the hands at 7 meters, an empty rocket launcher, a super that did not start, loading although the other gun was ready.
-- When no shot goes, they take aim less exactly instead of waiting. Nobody aims better than before.
-- The line per match in logs/play/matches.txt says what the time before a first shot went into.
+**Crucible**
+- Special weapons come back with a full magazine on every respawn. Shotguns came back with 1 of 5 if you died with an empty one.
 
-**Story and strikes**
-- The page after the end keeps what the real servers keep: experience and prizes together, and the way to orbit. Seen after The Dark Within and The Undying Mind, both only from near their end. If you get stuck on that page, please report it.
+**Menu**
+- Stats, Friends, Name & Clan and Report a Problem were sometimes drawn twice on the settings page.
 
-**From 0.1.42**
-- Bots react to your guns and play as a team, Restoration can be finished, five more missions got the same scan repair.
+**Bots, not yet played against people**
+- They hold the scope on an opening before somebody comes out, and come out somewhere else after a shot or a hit.
+- Average bots, from skill 2.5 up, shoot back, stay out of a sniper's line and don't run through the open to a fallen friend. Later and less reliably than good ones.
+- When the PC that promised the bots cannot start any, another one brings them after 45 seconds. Before, everybody searched forever.
+
+**From 0.1.44**
+- Good bots shoot first when they see you up close, and no longer stand still when they want out of a sniper's line.
+- The rewards page after story missions and strikes.
 
 **Known**
 - Patrols: the Walker public event does not come. The game could crash beside one. This was already so before and was missing in the notes.

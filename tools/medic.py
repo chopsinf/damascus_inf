@@ -56,15 +56,16 @@ def up(s, now, T):
     if not x: return
     new = s.crates and (s.crates.round_at or 0) > x[0]
     if new or now - x[0] > soon(s): T.down.pop(s.num, None); ended(s, now, T, s.num, 'the round was over' if new else 'stands again')
-def unseen(s, now, p):
+def unseen(s, now, p, ago=6):
     """Does nobody of them known in the last six seconds stand close to that place or see it?"""
-    F = [q for u, q in s.known() if now - u < 6]
+    F = [q for u, q in s.known() if now - u < ago]
     if any(dist(q, p) < 9 for q in F): return False
     a = F and s.k.rays([((q[0], q[1], q[2] + 1.6), (p[0], p[1], p[2] + 1.0)) for q in F]); return not F or bool(a) and all(a)      # True: something solid between
 def covered(s, now, feet, p):
     """Is the way to a friend who is down out of their sight as well, not only the place? D1_COVERED_WAY=0: only the place. 16 of the 56 who fell to the person on the evening of 30 Dec 2026 were on such a way a second before."""
-    if not unseen(s, now, p): return False
-    return not s.does('D1_COVERED_WAY') or dist(feet, p) < 5 or all(unseen(s, now, tuple(a + (b - a) * k for a, b in zip(feet, p))) for k in (.35, .7))
+    lane = s.lane_known(now); ago = 9 if lane else 6
+    if not unseen(s, now, p, ago): return False
+    return not (s.has('D1_COVERED_WAY', now) or lane) or dist(feet, p) < 5 or all(unseen(s, now, tuple(a + (b - a) * k for a, b in zip(feet, p)), ago) for k in (.35, .7))
 def rather(s, now, feet, T, pals):
     """Hurt and nobody in sight: is there a friend close by who can be helped up now, where none of them known can see? Then that before sitting in cover; for a person from further away and hurt worse."""
     if s.alone or not (s.crates and s.crates.revives): return False

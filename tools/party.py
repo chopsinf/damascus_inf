@@ -157,7 +157,8 @@ class Party:
     def offer(s):
         """To our bridge: the bots we would bring, for a host who has none (bridge.py bring())."""
         if s.state != 'joined' or not s.child: s.offered = '', 0; return
-        mine = s.carrying(); x = json.dumps(dict(bots=min(s.bots, getattr(s.crew, 'most', MOST)), expect=s.due if mine else [], names=s.names if mine else {}), separators=(',', ':')).replace(' ', '\\u0020')
+        # without test players of its own a PC promises none: until 0.1.44 it said eleven, was given the bots on a star and had nobody (three people searched for seven minutes, 30 Dec 2026)
+        mine = s.carrying(); x = json.dumps(dict(bots=min(s.bots, getattr(s.crew, 'most', MOST)) if s.crew else 0, expect=s.due if mine else [], names=s.names if mine else {}), separators=(',', ':')).replace(' ', '\\u0020')
         if x != s.offered[0] or time.time() - s.offered[1] > 5: s.offered = x, time.time(); s.tell('carry ' + x)
     def wait(s):
         """How far is our own search? Our server knows (server/near.py waiting()); asked beside everything else, as it may have to ask the others."""

@@ -23,7 +23,7 @@ def outranged(d, mine, his):
     """At d metres his gun is still good and mine is not: that is no fight to stay in. mine: metres my gun likes at most; his: the kinds of guns known to be his."""
     r = max((REACH.get(k, 0) for k in his), default=0); return d > mine + 3 and r > mine + 6 and r > d
 FAR, HOLD = 20, 4      # metres from where on people hardly walk towards somebody who sees them: the user .04 and .06 m/s (26, 27 and 30 Dec 2026, 4500 moments, one person), the test players up to 1.9; and seconds of that, then another way is looked for: nobody stands off a whole round
-WAIT, ALONE, GO = 14, 30, 12      # seconds a team that is fewer lets them come, the last one alone (13 Devils: up to 45), and seconds it then goes for them whatever the numbers are
+WAIT, ALONE, GO = 14, 14, 12      # seconds a team that is fewer lets them come, the last one alone (a good player alone in Trials, on film: 14 at most, then round another way), and seconds it then goes for them whatever the numbers are
 def known(skill, rng):
     """What somebody of that skill thinks of in this life: a beginner seldom, a good one nearly always. So the levels differ by more than their hands."""
     i = min(4, max(1, int(skill))); a, b = SURE[i], SURE[i + 1]; p = a + (b - a) * min(1, max(0, skill - i)); return {x for x in GOOD if rng.random() < p} | {'medic', 'brave'}      # how to help a friend up is known to everybody

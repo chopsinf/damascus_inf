@@ -256,7 +256,10 @@ unsafe fn wait(a: u64, r: u32, m: u32, f: u32) {
         if t.elapsed().as_millis() > 100 { return l!("GPU wait gave up: [{a:#x}]&{m:#x}={v:#x} function {f} reference {r:#x}") } std::thread::yield_now();
     }
 }
-unsafe fn shown(a: u64, w: u32, h: u32, k: u64) { if let Some(v) = GPU.lock().unwrap().as_mut().and_then(|g| g.vk.as_mut()) { v.present(a, w, h, k); v.caught_up(); /* the game may use the picture's memory again as soon as it hears of it: a step that was not drawn went on here without waiting for the second thread, which still gathered its constants (30 Dec 2026) */ } }
+static PICTURES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+/// Pictures drawn to their end, counted where they are drawn. kmd::frames() goes on when the game hands a picture in, and by then the drawing may be in the middle of it.
+pub fn pictures() -> u64 { PICTURES.load(Relaxed) }
+unsafe fn shown(a: u64, w: u32, h: u32, k: u64) { PICTURES.fetch_add(1, Relaxed); if let Some(v) = GPU.lock().unwrap().as_mut().and_then(|g| g.vk.as_mut()) { v.present(a, w, h, k); v.caught_up(); /* the game may use the picture's memory again as soon as it hears of it: a step that was not drawn went on here without waiting for the second thread, which still gathered its constants (30 Dec 2026) */ } }
 /// After a lost device: start again, at most 5 times.
 unsafe fn revive(g: &mut Gpu) {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0); if !g.vk.as_ref().is_some_and(|v| v.lost) { return } let n = N.fetch_add(1, Relaxed); if n >= 5 { if n == 5 { report::no_picture(false); } return }

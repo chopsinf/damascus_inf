@@ -203,8 +203,11 @@ def signed(j, z, version):
     if set(d) != {'version', 'size', 'sha256', 'sign'} or d['version'] != version or d['size'] != len(b) or d['sha256'] != sha(b): stop('signed for something else')
     return d
 def newer(version):
-    try: d = update.newest()
-    except update.No as e: stop(f'the last release cannot be read ({e})')
+    for k in range(8):      # GitHub's page does not answer now and then: 0.1.42 and 0.1.44 were refused for that, and went through a minute later
+        try: d = update.newest(); break
+        except (update.No, OSError, ValueError) as e:
+            if k == 7: stop(f'the last release cannot be read ({e})')
+            time.sleep(6)
     if update.version(version) <= update.version(d['version']): stop(f'{d["version"]} is out already')
 
 def star(version):
