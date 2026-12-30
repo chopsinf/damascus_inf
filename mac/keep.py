@@ -103,7 +103,7 @@ class Keep:
         s.log('chat:', t, '' if ok else '(did not get out)')
     def warn(s, now):
         """`star update 10` (the user, 29 Dec 2026): an update waits for nobody, but a match can be finished. Said when it is here, and once more a minute before."""
-        left = s.due - now; k = 2 if left <= 60 else 1
+        left = s.due - now; k = 2 if left <= 65 else 1      # 65: with one minute's notice the first look came a hair before the 60 seconds, and it was said twice
         if s.warned >= k or s.empty(): return
         s.warned = k; n = max(1, round(left / 60)); s.tell(f'Server update to {s.found["version"]} in {n} minute{"s" * (n > 1)}. You will be disconnected. Then restart your game to update it.')
     def quiet(s): return not s.state().get('busy')      # nobody searches or plays; a host that is not up holds up nobody

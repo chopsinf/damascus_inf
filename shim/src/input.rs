@@ -31,14 +31,40 @@ pub fn name(n: &str) -> Option<usize> { NAMES.iter().chain(&STICK).position(|k| 
 /// Has the time for a press at a state passed? Those for the title and the choice of a character end with the orbit: they went on for up to 17 s, and one that fell on the director just opened launched the Tower, which lies under the cursor there
 /// (all ten strays of 26 and 27 Dec 2026 had such a press, none of 207 starts without). Those for the orbit end when the live link has begun to steer: after every match their B four seconds later left the search the game had begun itself.
 fn over(state: &str, base: u64, orbit: Option<u64>, steered: bool) -> bool { if state == "setup:orbit" { steered } else if state.starts_with("bootflow:") || state.starts_with("character:") { orbit.is_some_and(|o| o > base) } else { false } }
+/// What a script's presses are timed by. The game's menus go by the clock, not by pictures, and after a slow picture the game makes up for 100 ms at most (pace.rs, catch_up); so does this. Counted in pictures of the rate asked for, as before 30 Dec 2026, a copy that drew 45
+/// a second and was asked for 120 pushed the stick 1.4 s instead of 0.5, the cursor went past the characters and the test stood there for good (first press at 1656, 1701 and 1872 across; every start with 1581 or less got through). D1_PRESS_PICTURES=1: as before.
+#[derive(Default)] struct Time { us: u64, last: Option<std::time::Instant>, /* state: its frame, our time then */ began: std::collections::BTreeMap<String, (u64, u64)>, pictures: bool }
+static TIME: std::sync::Mutex<Time> = std::sync::Mutex::new(Time { us: 0, last: None, began: std::collections::BTreeMap::new(), pictures: false });
+impl Time {
+    fn read(&mut self) {
+        let now = std::time::Instant::now(); let first = self.last.is_none(); if first { self.pictures = env("D1_PRESS_PICTURES").is_some_and(|x| x == "1"); } let by_pictures = kmd::frames() as u64 * 1_000_000 / pace::rate().max(1) as u64;
+        if first || self.pictures { self.us = by_pictures; } else { self.pass(now.duration_since(self.last.unwrap()).as_micros() as u64); } self.last = Some(now);
+    }
+    fn pass(&mut self, us: u64) { self.us += us.min(100_000); }
+    /// How long ago the game entered this state, at that frame; it counts from the first look after that.
+    fn since(&mut self, state: &str, frame: u64) -> u64 {
+        if state.is_empty() { return self.us } if self.pictures { return self.us.saturating_sub(frame * 1_000_000 / pace::rate().max(1) as u64) }
+        match self.began.get(state) { Some(b) if b.0 == frame => self.us - b.1, _ => { self.began.insert(state.into(), (frame, self.us)); 0 } }
+    }
+}
+/// Is a press due that begins `at` thirtieths of a second in and lasts `n`?
+fn held(us: u64, at: u64, n: u64) -> bool { us * 30 >= at * 1_000_000 && us * 30 < (at + n) * 1_000_000 }
+#[cfg(test)] mod time { use super::*;
+    /// How long a push of 14 thirtieths lasts, in ms, when a picture takes so long.
+    fn push(ms: u64) -> u64 { let mut t = Time::default(); t.since("character:signin", 7); let mut sum = 0; for _ in 0..4000 { t.pass(ms * 1000); if held(t.since("character:signin", 7), 70, 14) { sum += ms; } } sum }
+    #[test] fn a_push_lasts_as_long_at_any_speed() { for ms in [4, 8, 16, 22, 33, 60] { let p = push(ms); assert!(p.abs_diff(467) <= ms, "{ms} ms a picture: {p}"); } }
+    #[test] fn a_freeze_skips_no_press() { let mut t = Time::default(); t.since("s", 1); let mut n = 0; for _ in 0..100 { t.pass(5_000_000); n += held(t.since("s", 1), 95, 6) as u32; } assert!(n >= 1); }
+    #[test] fn a_state_entered_again_counts_anew() { let mut t = Time::default(); assert_eq!(t.since("s", 1), 0); t.pass(50_000); assert_eq!(t.since("s", 1), 50_000); assert_eq!(t.since("s", 9), 0); t.pass(20_000); assert_eq!(t.since("s", 9), 20_000); assert_eq!(t.since("", 0), 70_000); }
+}
 fn script(p: &mut Pad) {
     for b in live::held(pace::beat()) { if b >= NAMES.len() { push(p, b - NAMES.len()); } else { p.b[b] = true; } }
-    // Times are frames, or frames after the game entered a state: A@character:signin/90.
-    static S: std::sync::OnceLock<Vec<(usize, String, u64, u64)>> = std::sync::OnceLock::new(); let now = kmd::frames();
-    for (b, state, at, n) in S.get_or_init(|| env("D1_PRESS").unwrap_or_default().split(',').filter_map(|x| { let (b, r) = x.split_once('@')?; let (st, r) = r.split_once('/').unwrap_or(("", r)); let (f, n) = r.split_once('+').unwrap_or((r, "6"));
-        Some((NAMES.iter().chain(&STICK).position(|k| *k == b)?, st.to_string(), f.parse().ok()?, n.parse().ok()?)) }).collect()) {
-        let Some(base) = gamelog::entered(state) else { continue }; if over(state, base, gamelog::entered("setup:orbit"), live::STEERS.load(Relaxed)) { continue } let k = pace::rate() as u64; let (b, at, n) = (*b, base + at * k / 30, n * k / 30);
-        if now >= at && now < at + n { if state == "cleanup" && !gamelog::latest().starts_with("cleanup ") { continue } /* only as long as it stands there */ if b >= NAMES.len() { push(p, b - NAMES.len()); continue } p.b[b] = true; }
+    // Times are thirtieths of a second, after the start or after the game entered a state: A@character:signin/90.
+    static S: std::sync::OnceLock<Vec<(usize, String, u64, u64)>> = std::sync::OnceLock::new();
+    let list = S.get_or_init(|| env("D1_PRESS").unwrap_or_default().split(',').filter_map(|x| { let (b, r) = x.split_once('@')?; let (st, r) = r.split_once('/').unwrap_or(("", r)); let (f, n) = r.split_once('+').unwrap_or((r, "6"));
+        Some((NAMES.iter().chain(&STICK).position(|k| *k == b)?, st.to_string(), f.parse().ok()?, n.parse().ok()?)) }).collect()); if list.is_empty() { return } let mut time = TIME.lock().unwrap(); time.read();
+    for (b, state, at, n) in list {
+        let Some(base) = gamelog::entered(state) else { continue }; if over(state, base, gamelog::entered("setup:orbit"), live::STEERS.load(Relaxed)) { continue } let b = *b;
+        if held(time.since(state, base), *at, *n) { if state == "cleanup" && !gamelog::latest().starts_with("cleanup ") { continue } /* only as long as it stands there */ if b >= NAMES.len() { push(p, b - NAMES.len()); continue } p.b[b] = true; }
     }
 }
 /// Do keyboard and mouse belong to the game now: our window in front, or the live link's `keys`? Not while the live link presses gamepad buttons.
