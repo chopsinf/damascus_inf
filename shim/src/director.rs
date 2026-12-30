@@ -179,11 +179,12 @@ unsafe fn lighthouse() {
         if n > 0 { return l!("DIRECTOR: the Lighthouse, {n} areas private") } std::thread::sleep(std::time::Duration::from_millis(1500));
     });
 }
-/// D1_PVE=1 (server/pve.py): the same for every world with the game's enemies. A world's record has a list for each area (class 808006a8): 0, how many, the name's number, 0, then 1 9 3 6 for a public one and 0 0 0 0 for a private one, then a count
-/// of its own, which stays. Read out of the packages of the Moon and Mercury, 28 Dec 2026. Asked again for a while: the record comes with the load.
+/// D1_PVE=1 (server/pve.py): the same for every world with the game's enemies. A world's record has a list for each area (class 808006a8): 0, how many, the name's number, 0, then 1 and three sizes for a public one and 0 0 0 0 for a private one, then a count
+/// of its own, which stays. The sizes are 9 3 6, 6 2 6 or 9 3 9 (365, 50 and 22 areas of all worlds; the 1 agrees with the table of public areas everywhere). Until 30 Dec 2026 only 9 3 6 was looked for: the Cosmodrome's areas 0 and 96, Mars 112 and Venus 224 stayed public and nobody could go in.
+/// Read out of the packages of the Moon and Mercury, 28 Dec 2026. Asked again for a while: the record comes with the load.
 unsafe fn areas() {
     if env("D1_PVE").is_none_or(|x| x != "1") { return } static AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); let Some(f) = gamelog::entered("setup:prologue_intro_loading") else { return }; if AT.swap(f, Relaxed) == f { return }
-    std::thread::spawn(|| { let t = std::time::Instant::now(); let mut all = 0; for k in 0..12 {
+    l!("DIRECTOR: looks for public areas"); std::thread::spawn(|| { let t = std::time::Instant::now(); let mut all = 0; for k in 0..12 {
         let mut b = vec![0u8; (1 << 20) + 32]; let (mut p, mut n) = (0x10_e000_0000usize + mem::shift(), 0);
         while p < 0x11_0000_0000 + mem::shift() { if unsafe { scan::copy(p, &mut b) } { for i in public(&b) { let q = p + i * 4; unsafe { if scan::readable(q, 36) && public(std::slice::from_raw_parts(q as *const u8, 36)) == [0] { *((q + 20) as *mut [u32; 4]) = [0; 4]; n += 1; } } } } p += 1 << 20; }
         if n > 0 { all += n; l!("DIRECTOR: {n} public areas made private, look {k}, {} ms after the start", t.elapsed().as_millis()); } std::thread::sleep(std::time::Duration::from_millis(400));
@@ -192,10 +193,11 @@ unsafe fn areas() {
 /// Where in this piece of memory a public area's words begin, counted in words.
 fn public(b: &[u8]) -> Vec<usize> {
     let w = |i: usize| u32::from_le_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]]); if b.len() < 36 { return vec![] }
-    (0..=b.len() / 4 - 9).filter(|&i| w(i) == 0x808006a8 && w(i + 1) == 0 && w(i + 2) == 1 && w(i + 3) != 0 && w(i + 4) == 0 && [w(i + 5), w(i + 6), w(i + 7), w(i + 8)] == [1, 9, 3, 6]).collect()
+    (0..=b.len() / 4 - 9).filter(|&i| w(i) == 0x808006a8 && w(i + 1) == 0 && w(i + 2) == 1 && w(i + 3) != 0 && w(i + 4) == 0 && w(i + 5) == 1 && matches!([w(i + 6), w(i + 7), w(i + 8)], [9, 3, 6] | [6, 2, 6] | [9, 3, 9])).collect()
 }
 #[cfg(test)] mod areas_tests { use super::*;
-    #[test] fn finds() { let f = |v: &[u32]| public(&v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()); let one = [0x808006a8, 0, 1, 0xb45790fd, 0, 1, 9, 3, 6, 2]; let own = [0x808006a8, 0, 1, 0x528ca41a, 0, 0, 0, 0, 0, 7]; assert_eq!(f(&one), [0]); assert_eq!(f(&own), []); assert_eq!(f(&[&[5, 6][..], &one, &own, &one].concat()), [2, 22]); assert_eq!(f(&one[..8]), []); }
+    #[test] fn finds() { let f = |v: &[u32]| public(&v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()); let one = [0x808006a8, 0, 1, 0xb45790fd, 0, 1, 9, 3, 6, 2]; let own = [0x808006a8, 0, 1, 0x528ca41a, 0, 0, 0, 0, 0, 7]; assert_eq!(f(&one), [0]); assert_eq!(f(&own), []); assert_eq!(f(&[&[5, 6][..], &one, &own, &one].concat()), [2, 22]); assert_eq!(f(&one[..8]), []);
+        for s in [[6, 2, 6], [9, 3, 9]] { let mut x = one; x[6..9].copy_from_slice(&s); assert_eq!(f(&x), [0]); } let mut x = one; x[6..9].copy_from_slice(&[7, 7, 7]); assert_eq!(f(&x), []); }
 }
 /// Settings, Log Out, "Switch Profile": the console's sign-out, which is not here and ended in a crash. It now reads "Quit to Desktop" and does that (gamelog.rs: the game leaves for the reason switching_profile), after the game's own question (the user, 26 Dec 2026).
 /// The game reads its texts from the package files again with every menu, so they are changed where every block of a file comes out of the unpacker (exe+0x26998b and 0x269bf5: 128 KB, half a block, are ready and go on to whoever asked), three comparisons each. All that is changed lies in the first half.
