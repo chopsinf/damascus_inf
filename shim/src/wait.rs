@@ -16,7 +16,7 @@ pub fn line(have: &str, need: &str, why: &str) -> Option<Wait> { Some(Wait { hav
 /// no room for them waited without end.
 fn hinder(t: &str) -> String {
     let has = |w: &str| t.contains(w); if has("no room for bots") && has("memory") { let gb = t.split("Missing for the first: ").nth(1).and_then(|x| x.split(' ').next()).filter(|x| x.parse::<f32>().is_ok());
-        return format!("This PC has too little free memory for bots{}. Close other programs and they come by themselves.", gb.map_or(String::new(), |g| format!(": about {g} GB more are needed"))) }
+        return format!("Not enough free memory for bots{}. Close other programs and the bots come by themselves.", gb.map_or(String::new(), |g| format!(": about {g} GB more is needed"))) }
     if has("cannot carry bots") { return if has("became slow") { "No bots on this PC: with them your own game became slow. A friend with a stronger PC can bring them." } else { "No bots on this PC: its graphics are part of the processor, and they would slow your game down. A friend's PC can bring them." }.into() }
     if has("no room for bots") { return "No bots on this PC: the processor has nothing left for them beside your game. A friend's PC can bring them.".into() } t.into()
 }
@@ -83,11 +83,11 @@ pub fn told(t: &str) -> String {
         assert_eq!(words(Some(&read("state\tsolo\nwaiting\t1\t2\tplayers")), "Clash", 5.0, true).unwrap().1, "You are playing by yourself, without bots."); }
     /// The sentences as tools/crew.py writes them.
     const NO_ROOM: &str = "There is no room for bots on this PC right now: each one is a whole game and needs about 1.5 GB of memory, and 3 GB have to stay free. Closing other programs helps."; const SLOW: &str = "This PC cannot carry bots beside the game: with them your own game became slow. With a friend whose PC brings the bots there can be more.";
-    const SHARED: &str = "This PC cannot carry bots beside the game: its graphics are a part of the processor, and they would slow your own game down. With a friend whose PC brings the bots there can be more."; const ENDS: &str = "The game of a bot ends again and again; the next try comes by itself. The reason stands in app\\logs\\crew.";
+    const SHARED: &str = "This PC cannot carry bots beside the game: its graphics are a part of the processor, and they would slow your own game down. With a friend whose PC brings the bots there can be more."; const ENDS: &str = "The bots crash again and again. They are tried once more by themselves. The reason is in app\\logs\\crew.";
     #[test] fn says_why_no_bot_can_come() {
         let one = |short: &str, more: &str| say(&format!("{more}bots\t11\t0\nexpect\t-\nshort\t{short}\nwaiting\t1\t2\tplayers"), 5.0, true).unwrap();
-        assert_eq!(one(&format!("{NO_ROOM} Missing for the first: 1.5 GB."), ""), "Waiting for one more player. This PC has too little free memory for bots: about 1.5 GB more are needed. Close other programs and they come by themselves.");
-        assert_eq!(one(NO_ROOM, ""), "Waiting for one more player. This PC has too little free memory for bots. Close other programs and they come by themselves."); assert!(one(SLOW, "").contains("became slow") && one(SHARED, "").contains("graphics are part of the processor")); assert!(one(ENDS, "").ends_with(ENDS)); assert!(one(SLOW, "star\tconnected\tMini\t\n").contains("became slow"));
+        assert_eq!(one(&format!("{NO_ROOM} Missing for the first: 1.5 GB."), ""), "Waiting for one more player. Not enough free memory for bots: about 1.5 GB more is needed. Close other programs and the bots come by themselves.");
+        assert_eq!(one(NO_ROOM, ""), "Waiting for one more player. Not enough free memory for bots. Close other programs and the bots come by themselves."); assert!(one(SLOW, "").contains("became slow") && one(SHARED, "").contains("graphics are part of the processor")); assert!(one(ENDS, "").ends_with(ENDS)); assert!(one(SLOW, "star\tconnected\tMini\t\n").contains("became slow"));
         assert!(one("-", "").contains("Nobody else in this party")); assert_eq!(say(&format!("bots\t11\t1\nexpect\t2\nshort\t{SLOW}\nwaiting\t1\t2\tloading"), 5.0, true).as_deref(), Some("Waiting for the bot. It is ready and joins in a moment."));
         assert_eq!(say(&format!("short\t{SLOW}\nwaiting\t2\t2\t-"), 60.0, true), None);
         for t in [format!("{NO_ROOM} Missing for the first: 11.5 GB."), SLOW.into(), SHARED.into(), ENDS.into()] { let (o, b) = sheet(&("Waiting for one more player.".into(), hinder(&t)), 88.0); assert!(b[3] <= HIGH && o.len() <= 5, "{t}"); let said: String = o.iter().skip(2).filter_map(|x| if let Op::Text(_, _, _, _, _, t) = x { Some(format!("{t} ")) } else { None }).collect(); assert_eq!(said.trim(), hinder(&t), "cut off"); }

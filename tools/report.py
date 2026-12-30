@@ -225,7 +225,7 @@ class Beside:
         try: q = dict(l.split('\t', 1) for l in f.read_text(encoding='utf-8', errors='replace').splitlines() if '\t' in l); f.unlink()
         except OSError: return
         if 'open' in q: s.last and folder(s.last); return
-        try: s.last = z = make(root, user, run, log, 'problem', q.get('text', ''), q.get('sort', ''), q.get('picture') == '1'); (user / 'report.bmp').unlink(missing_ok=True); s.sent = goes(user); a = f'1\tDone: {z.name}, {max(1, z.stat().st_size >> 10)} KB, in the folder "reports". Drag it into Discord. Its folder also opens when you close the game.' if not s.sent else '1\tSent. Thank you! A copy lies in the folder "reports".' if send(z, 40) else '1\tDone. There is no line to your star right now: it is sent by itself as soon as there is one.'
+        try: s.last = z = make(root, user, run, log, 'problem', q.get('text', ''), q.get('sort', ''), q.get('picture') == '1'); (user / 'report.bmp').unlink(missing_ok=True); s.sent = goes(user); a = f'1\tDone: {z.name}, {max(1, z.stat().st_size >> 10)} KB, in the folder app\\reports. Drag it into Discord. The folder also opens when you close the game.' if not s.sent else '1\tSent. Thank you! A copy is in the folder app\\reports.' if send(z, 40) else '1\tSaved. Your star cannot be reached right now: the report is sent by itself as soon as it can.'
         except Exception as e: a = f'0\tThat did not work ({type(e).__name__}). The report was not made.'
         try: (user / 'report.say.w').write_text(a + '\n', encoding='utf-8'); os.replace(user / 'report.say.w', user / 'report.say')
         except OSError: pass
@@ -261,13 +261,13 @@ def after(root, user, run, log, code, beside=None):
 def window(root, user, run, log, kind, code):
     """What the person sees after the game."""
     if os.environ.get('D1_PARTY') and not os.environ.get('D1_NOBOX'):      # damascus_inf.exe: no black window, nothing to type outside the game
-        code = int(code); z = make(root, user, run, log, kind, code=code); (Path(user) / 'report.bmp').unlink(missing_ok=True); say = {'crash': 'The game stopped by itself. That was not you.', 'freeze': 'The game stood still and had to be ended.', 'start': 'The game did not get going.', 'problem': 'You pressed F8 in the game: that moment is kept.'}[kind]
+        code = int(code); z = make(root, user, run, log, kind, code=code); (Path(user) / 'report.bmp').unlink(missing_ok=True); say = {'crash': 'The game crashed. That was not your fault.', 'freeze': 'The game froze and had to be closed.', 'start': 'The game did not start properly.', 'problem': 'You pressed F8 in the game: that moment is saved.'}[kind]
         to = goes(user); tell = f'A small report was made on this PC:\n{z.name}\n\nOK sends it to the star you play on. Cancel keeps it here.' if to else f'A small report was made on this PC. It was NOT sent anywhere:\n{z.name}\n\nOK opens its folder. Drag the file into Discord and write one sentence with it: what were you doing, what was wrong?'
-        if ctypes.WinDLL('user32').MessageBoxW(None, f'{say}\n\n' + (ready.words(ready.CODES[code]) + '\n\n' if code in ready.CODES else '') + tell, 'Crucible', 0x51041) == 1: send(z) if to else folder(z)
+        if ctypes.WinDLL('user32').MessageBoxW(None, f'{say}\n\n' + (ready.words(ready.CODES[code]) + '\n\n' if code in ready.CODES else '') + tell, 'damascus_inf', 0x51041) == 1: send(z) if to else folder(z)
         return
     quiet = bool(os.environ.get('D1_NOBOX'))      # a test: nobody to ask
     for n, how in (('stdin', 'r'), ('stdout', 'w')) if not quiet else (): setattr(sys, n, open('CONIN$' if how == 'r' else 'CONOUT$', how, encoding='utf-8', errors='replace'))
-    quiet or os.system('title A report about the game'); code = int(code); z = make(root, user, run, log, kind, code=code); say = {'crash': 'The game stopped by itself. That was not you.', 'freeze': 'The game stood still and had to be ended.', 'start': 'The game did not get going.', 'problem': 'You pressed F8 in the game: that moment is kept.'}[kind]
+    quiet or os.system('title A report about the game'); code = int(code); z = make(root, user, run, log, kind, code=code); say = {'crash': 'The game crashed. That was not your fault.', 'freeze': 'The game froze and had to be closed.', 'start': 'The game did not start properly.', 'problem': 'You pressed F8 in the game: that moment is saved.'}[kind]
     print(f'\n  {say}\n  ' + (ready.CODES[code] + '\n  ' if code in ready.CODES else '') + f'A small report was made on this PC. It was NOT sent anywhere.\n  {z}\n'); print('\n'.join('  ' + l for l in zipfile.ZipFile(z).read('WHAT IS IN HERE.txt').decode().splitlines()[2:]))
     print('\n  What were you doing, what was wrong? One sentence helps the most. Then press Enter (or only Enter).'); t = '' if quiet else input('  > ')
     if t.strip(): make(root, user, run, log, kind, t, code=code, out=z.parent, name=z.name)

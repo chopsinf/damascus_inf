@@ -183,6 +183,11 @@ class Beside:
 def missing(free):
     """GB more that have to be free before the first bot comes, up to the next half: room() is 1 from FREE + EACH on."""
     return max(1, -int(-2 * (FREE + EACH - free) // 1)) / 2
+TOLD = [None]
+def steady(free):
+    """The free memory as it is told: another figure only after a change of 0.6 GB. It goes up and down by 0.1 all the time, and the notice said 8 and 7.5 GB in turns, every few seconds (30 Dec 2026)."""
+    if TOLD[0] is None or abs(free - TOLD[0]) >= .6: TOLD[0] = free
+    return TOLD[0]
 def tight(n, k, why, free=None):
     """The sentence for the person when only k of n can be there. free: GB that can be had now; with none there it says how much is missing (shim/src/wait.rs reads it out of this)."""
     if k >= n: return ''
@@ -335,7 +340,7 @@ class Serve:
         if (new or dead) and fit and now - s.last > s.STEP and sum(bool(c.game) and not getattr(c, 'orbit', False) and now - c.began < 80 for c in run) < ONCE: s.last = now; s.begin(dead[0] if dead else Copy(new[0]))
         if not why and len(want) < len(wish) and because != 'wait': why = because
         s.due, s.spare = due, (s.spare or now) if why else 0
-        s.words = tight(len(wish), len(due), why, memory()) if why and now - s.spare > 2 else next((f'The game of a bot ends again and again; the next try comes by itself. The reason stands in app\\logs\\crew.' for c in s.copies.values() if c.fails > 3), '') or s.wrong
+        s.words = tight(len(wish), len(due), why, steady(memory())) if why and now - s.spare > 2 else next((f'The bots crash again and again. They are tried once more by themselves. The reason is in app\\logs\\crew.' for c in s.copies.values() if c.fails > 3), '') or s.wrong
         for c in s.copies.values(): c.look()
         with s.lock: s.live = [c.n for c in s.copies.values() if c.ready]
         s.play(now); s.tell(now)

@@ -17,7 +17,7 @@ pub fn kept() -> Option<u64> { match KEPT.load(Relaxed) { 0 => None, t => Some((
 /// F8: this is the moment. The picture is taken from the next frame, before our own page and the chat are laid over it.
 pub fn mark() {
     static LAST: AtomicU64 = AtomicU64::new(0); let t = unsafe { GetTickCount64() }; if !on() || t < LAST.swap(t, Relaxed) + 1000 { return }
-    WANT.store(true, Relaxed); l!("REPORT this moment"); now(); chat::note("This moment is kept. Say what was wrong in the settings, REPORT A PROBLEM, or when you close the game.");
+    WANT.store(true, Relaxed); l!("REPORT this moment"); now(); chat::note("This moment is saved. Tell us what was wrong: settings, REPORT A PROBLEM.");
 }
 pub fn wants() -> bool { WANT.load(Relaxed) }
 /// The picture (RGBA), 960 wide at most: enough to see what is meant, and small. Shrinking and writing are done aside.
@@ -32,10 +32,10 @@ fn shrink(w: usize, h: usize, p: &[u8], most: usize) -> (usize, usize, Vec<u8>) 
 }
 /// The page's button. The answer comes within seconds; when nobody answers, the game was not started by our own starter.
 pub fn make() {
-    let ask = { let Ok(mut f) = FORM.lock() else { return }; if f.busy { return } if !on() { f.said = "Not possible in this copy: it was not started with PLAY.".into(); return } f.busy = true; f.made = false; f.said = "One moment ...".into(); format!("text\t{}\nsort\t{}\npicture\t{}\n", f.text.replace(['\t', '\n', '\r'], " "), SORTS[f.sort % SORTS.len()], (f.picture && kept().is_some()) as u8) };
+    let ask = { let Ok(mut f) = FORM.lock() else { return }; if f.busy { return } if !on() { f.said = "Not possible: the game was not started with damascus_inf.exe.".into(); return } f.busy = true; f.made = false; f.said = "One moment ...".into(); format!("text\t{}\nsort\t{}\npicture\t{}\n", f.text.replace(['\t', '\n', '\r'], " "), SORTS[f.sort % SORTS.len()], (f.picture && kept().is_some()) as u8) };
     l!("REPORT asked for"); now(); std::thread::spawn(move || { let say = file("report.say"); let _ = std::fs::remove_file(&say); let sent = std::fs::write(file("report.ask.w"), ask).and_then(|_| std::fs::rename(file("report.ask.w"), file("report.ask"))).is_ok(); let t = std::time::Instant::now();
         let got = loop { if !sent { break None } std::thread::sleep(std::time::Duration::from_millis(100)); if let Ok(x) = std::fs::read_to_string(&say) { if x.ends_with('\n') { break Some(x) } } if t.elapsed().as_secs() > 60 { break None } };
-        if let Ok(mut f) = FORM.lock() { f.busy = false; let (ok, t) = got.as_deref().and_then(|x| x.trim_end().split_once('\t')).unwrap_or(("0", "Nobody answered. Is the window you started the game with still open?")); f.made = ok == "1"; f.said = t.to_string(); if f.made { f.text.clear(); KEPT.store(0, Relaxed); } } pages::again(); });
+        if let Ok(mut f) = FORM.lock() { f.busy = false; let (ok, t) = got.as_deref().and_then(|x| x.trim_end().split_once('\t')).unwrap_or(("0", "No report was made. Close the game, start it again and try once more.")); f.made = ok == "1"; f.said = t.to_string(); if f.made { f.text.clear(); KEPT.store(0, Relaxed); } } pages::again(); });
 }
 /// The folder with the reports, in Windows' own window. Only on a click: it comes in front of the game.
 pub fn folder() { if on() { let _ = std::fs::write(file("report.ask.w"), "open\t1\n").and_then(|_| std::fs::rename(file("report.ask.w"), file("report.ask"))); } }
@@ -58,7 +58,7 @@ pub fn start() {
 pub fn no_picture(first: bool) {
     l!("NO PICTURE: the renderer {}", if first { "did not start" } else { "could not go on" }); if !on() { return } logbook::flush();
     #[link(name = "user32")] extern "system" { fn MessageBoxW(h: P, t: *const u16, c: *const u16, f: u32) -> i32; } extern "system" { fn TerminateProcess(p: P, c: u32) -> i32; fn GetCurrentProcess() -> P; }
-    let t = if first { "The graphics card did not start, so the game has no picture.\n\nMost often the driver is too old: get the newest one from NVIDIA, AMD or Intel, restart the PC and try again. The card has to know Vulkan 1.3." } else { "The graphics driver stopped several times and did not come back, so the game has no picture any more.\n\nMost often this is an overclocked card, one that gets too hot, or a driver with a fault. Start the game again; if it comes back, try another driver." };
-    unsafe { MessageBoxW(std::ptr::null_mut(), w(&format!("{t}\n\nAfter OK a small report about it is made on this PC. It lies in the folder logs. In a friend's party a cleaned copy also goes to that host.")).as_ptr(), w("Destiny").as_ptr(), 0x5_1010); TerminateProcess(GetCurrentProcess(), 0xD1D1_0001); }
+    let t = if first { "The graphics card did not start, so the game has no picture.\n\nMost often the driver is too old: get the newest one from NVIDIA, AMD or Intel, restart the PC and try again. The card has to support Vulkan 1.3." } else { "The graphics driver stopped several times and did not come back, so the game has no picture any more.\n\nMost often this is an overclocked card, one that gets too hot, or a driver with a fault. Start the game again; if it comes back, try another driver." };
+    unsafe { MessageBoxW(std::ptr::null_mut(), w(&format!("{t}\n\nAfter OK a small report is made on this PC, in the folder logs. If you play on a star or in a friend's game, a cleaned copy goes there too.")).as_ptr(), w("damascus_inf").as_ptr(), 0x5_1010); TerminateProcess(GetCurrentProcess(), 0xD1D1_0001); }
 }
 #[cfg(test)] #[test] fn smaller_by_the_mean() { let p: Vec<u8> = [[0u8, 10, 100, 9], [100, 30, 200, 9], [0, 10, 100, 9], [100, 30, 200, 9]].concat(); assert_eq!(shrink(2, 2, &p, 1), (1, 1, vec![150, 20, 50, 255])); let (w, h, o) = shrink(2560, 1080, &vec![7; 2560 * 1080 * 4], 960); assert_eq!((w, h, o.len()), (960, 405, 960 * 405 * 4)); assert_eq!(shrink(0, 0, &[], 9).0, 0); assert_eq!(shrink(2, 1, &p[..8], 960), (2, 1, vec![100, 10, 0, 255, 200, 30, 100, 255])); }

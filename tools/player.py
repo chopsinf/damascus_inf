@@ -710,14 +710,14 @@ class Player(threading.Thread):
         if s.legs.count['arrived'] > before and s.mode == 'look': s.wait = now + (s.r.uniform(.2, 1.3) if s.r.random() < .5 else 0); s.gaze = s.view(feet)
         return None, h, u, r
     def spot(s, p):
-        """What people call the place: A, B and C as Control has them (they are in the maps' files, also when the mode is another), heavy."""
-        c = s.crates; m = c.places(c.sets[c.now][0]) if c and c.now in c.sets else {}; z = sorted(i for i in s.abc(m)); best = min(((dist(q, p), i) for i, q in m.items()), default=None)
-        if not best or best[0] > 20: return ''
-        i = best[1]; return f'at {"ABC"[z.index(i)]}' if i in z and z.index(i) < 3 else 'by heavy' if i in c.big.get(c.sets[c.now][0], ()) else 'by special'
+        """What people call the place: A, B and C as Control has them (they are in the maps' files, also when the mode is another); the crates only while ammo is there or its mark counts down. Until 30 Dec 2026 every fight within 20 m of a heavy crate's empty place was "by heavy", most of what they wrote in a Clash."""
+        c = s.crates; m = c.places(c.sets[c.now][0]) if c and c.now in c.sets else {}; z = sorted(i for i in s.abc(m)); l = [(dist(m[i], p), f'at {"ABC"[k]}') for k, i in enumerate(z[:3]) if i in m]
+        if m: l += [(dist(q, p), 'by heavy' if k[0] else 'by special') for k, q in {**c.soon(), **c.there()}.items()]
+        d, name = min(l, default=(99, '')); return name if d <= (20 if name.startswith('at') else 12) else ''
     def abc(s, m): c = s.crates; return c.flat.get(c.sets[c.now][0], ()) if c.now in c.sets else ()
     def talk(s, now, feet, all_, seen, pals, T):
         """A word to the team about what is so right now, and an ear for what a person of the team writes."""
-        W = s.words[s.team]
+        W = s.words[s.team]; W.match = s.crates.match if s.crates else None
         if s.alone or not (pals or T.down): return
         new = [i for i in seen if now - s.told.get(i, -99) > 9]
         for i in seen: s.told[i] = now

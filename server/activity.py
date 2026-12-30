@@ -75,7 +75,7 @@ def few():
     try:
         with open(os.path.join(os.environ.get("D1_USER") or ".", "bots.txt")) as f: return 6 if int(f.read().strip() or 0) else 2
     except (OSError, ValueError): return 2
-WAY = [""]        # the bots modifier when this copy began to gather a group: a group from before a change is not joined
+TOLD = [""]; WAY = [""]        # the bots modifier when this copy began to gather a group: a group from before a change is not joined
 def matchmaking(t, b):
     """0x2a -> 0x2b. Kind 1 search, 2 advertise, 3 take the advertisement back, 4 configuration for an activity. Kind and nonce are echoed."""
     r = read(b); kind, head = r.get(2), [(1, r.get(2, 4)), (2, r.get(3, 0))]
@@ -91,18 +91,22 @@ def matchmaking(t, b):
     if kind == 1:
         near.PARTY and near.party().get("nogame") and lineup.view(True)                          # on a star somebody may have come into our group just now
         star = lineup.starred()      # who offers a session for this activity (field 5)? Their own words go to the searcher unchanged: connection card and name
-        l = [a for a in near.adverts() if a["what"] == r.get(5, 0) and a["slot"] == r.get(4, 0) and a["session"] and lineup.rank(a["copy"]) < lineup.rank(near.ME)]      # only those below oneself: two who found each other both went on hosting, for up to 20 s; so the lowest number hosts, the user when they play
-        if near.PARTY: own = {a["session"] for a in list(near.ADS.values())}; l = [a for a in l if a["session"] not in own and (not star or a["copy"] in star) and (a["copy"] != lineup.boss() or lineup.boss() == lineup.person())]      # a host without a game only repeats what whoever brings the bots offers (near.py "ads"), for older versions
+        why = {}; all_ = near.adverts(); heard = dict(near.HEARD); l = [a for a in all_ if a["what"] == r.get(5, 0) and a["slot"] == r.get(4, 0) and a["session"]]; [why.setdefault(a["copy"], "another list" if a["what"] != r.get(5, 0) else "another slot" if a["slot"] != r.get(4, 0) else "no session yet") for a in all_]
+        def left(l, reason, was): [why.__setitem__(a["copy"], reason) for a in was if a not in l]; return l
+        l = left([a for a in l if lineup.rank(a["copy"]) < lineup.rank(near.ME)], "comes after us", l)      # only those below oneself: two who found each other both went on hosting, for up to 20 s; so the lowest number hosts, the user when they play
+        if near.PARTY: own = {a["session"] for a in list(near.ADS.values())}; l = left([a for a in l if a["session"] not in own and (not star or a["copy"] in star) and (a["copy"] != lineup.boss() or lineup.boss() == lineup.person())], "our own, or not of our group", l)      # a host without a game only repeats what whoever brings the bots offers (near.py "ads"), for older versions
         ours = (*range(2, 7), *lineup.MORE)
-        if near.ME in ours and near.PARTY: l = [a for a in l if a["copy"] not in ours and (a["copy"] in star[:1] or a["copy"] == lineup.person() or not near.party().get("carrier") or near.ask(a["copy"], "seek") is not None)]      # with a host without a game a match may be held by somebody whose version cannot tell our heads how it goes (tools/crew.py Far)
-        elif near.ME in ours and (os.environ.get("D1_WITH") or "1").split(",")[0] == "1": l = [a for a in l if a["copy"] not in ours]      # the user's test players come to people only: a group of their own took up to 40 s to merge with the user's
+        if near.ME in ours and near.PARTY: l = left([a for a in l if a["copy"] not in ours and (a["copy"] in star[:1] or a["copy"] == lineup.person() or not near.party().get("carrier") or near.ask(a["copy"], "seek") is not None)], "a test player, and so are we", l)      # with a host without a game a match may be held by somebody whose version cannot tell our heads how it goes (tools/crew.py Far)
+        elif near.ME in ours and (os.environ.get("D1_WITH") or "1").split(",")[0] == "1": l = left([a for a in l if a["copy"] not in ours], "a test player, and so are we", l)      # the user's test players come to people only: a group of their own took up to 40 s to merge with the user's
         c = lineup.view()
-        if c: out = set(c[3]) - set(c[2]); l = [] if near.ME in out else [a for a in l if a["copy"] not in out and (star or a.get("way", "") == c[0] or near.PARTY and not a.get("way"))]      # a group begun before the host had friends or bots has no way yet, and the host's friends shall find it; the bots modifier: who does not take part finds nobody and is found by nobody
+        if c: out = set(c[3]) - set(c[2]); l = left([] if near.ME in out else [a for a in l if a["copy"] not in out and (star or a.get("way", "") == c[0] or near.PARTY and not a.get("way"))], "WE ARE NOT PICKED for this match" if near.ME in out else "not picked, or another choice of bots", l)      # a group begun before the host had friends or bots has no way yet, and the host's friends shall find it; the bots modifier: who does not take part finds nobody and is found by nobody
         # A private match is announced too, but nobody ever searches there: a bot in a search is told of the person's, whatever it searches for, and comes into it as into a running match.
         if near.ME in lineup.BOTS and c and near.ME in c[2]:
-            p = [a for a in near.adverts() if a["copy"] == (star[0] if star else lineup.PERSON) and a["what"] in private() and a["session"] and not a["slot"]]
+            p = [a for a in all_ if a["copy"] == (star[0] if star else lineup.PERSON) and a["what"] in private() and a["session"] and not a["slot"]]
             if p: l = p[-1:]; t.log(f"   the person has a private match open: {PRIVATE[p[-1]['what']]}")
         l.sort(key=lambda a: lineup.rank(a["copy"]))
+        found = {a["copy"] for a in l}; told = "; ".join(x for x in ("asked " + (", ".join(map(str, heard)) or "nobody, no other server is up"), "NO ANSWER in time from " + ", ".join(str(n) for n, k in heard.items() if k is None) if None in heard.values() else "", "no offer from " + ", ".join(str(n) for n, k in heard.items() if k == 0) if 0 in heard.values() else "", *(f"left out, {x}: " + ", ".join(str(n) for n in sorted(why) if why[n] == x and n not in found) for x in dict.fromkeys(why.values()) if any(why[n] == x and n not in found for n in why))) if x)
+        if told != TOLD[0]: TOLD[0] = told; t.log("   " + told)      # who was asked, who was silent and who was left out, only when that changes
         t.log(f"   matchmaking search for {r.get(5, 0):#x}: " + (", ".join(f"copy {a['copy']}" for a in l) or "nobody found"))
         return msg(head + [(3, [(1, [(1, bytes.fromhex(a["session"])), (2, bytes.fromhex(a["name"])), (3, {"f32": 1.0}), (5, {"f32": 1.0})]) for a in l[:50]] + [(2, 400)])])
     if kind == 2:

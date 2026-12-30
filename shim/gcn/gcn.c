@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// Changed for this project since 23 December 2026: see CREDITS.md, "d1native".
 // d1native: GCN (Sea Islands / GFX7) decoder and disassembler. Opcode numbering follows the
 // AMD "Sea Islands Series Instruction Set Architecture" reference.
 #include "gcn.h"

@@ -49,7 +49,7 @@ def graphics(c, want=''):
     if c['error'] in (-9, 'no driver') or not c['cards']: return [(True, 'No graphics card with a Vulkan driver was found. ' + NEW)]
     if c['error']: return [(True, f'The graphics driver does not start (Vulkan answers {c["error"]}). ' + NEW)]
     p = picked(c['cards'], want)
-    if tuple(map(int, p['vulkan'].split('.')))[:2] < (1, 3): return [(True, f'The driver of your {p["name"]} is too old: it knows Vulkan {p["vulkan"]}, the game needs 1.3. {NEW} If it is the newest already, the card itself is too old for this version.')]
+    if tuple(map(int, p['vulkan'].split('.')))[:2] < (1, 3): return [(True, f'The driver of your {p["name"]} is too old: it has Vulkan {p["vulkan"]}, the game needs 1.3. {NEW} If it is the newest already, the card itself is too old for this version.')]
     if p['missing']: return [(True, f'Your {p["name"]} with driver {p["driver"]} lacks something the game needs: {", ".join(p["missing"])}. {NEW} If that does not help, tell us these words: other cards may lack it too.')]
     return []
 
@@ -91,7 +91,7 @@ def beyond(root, user):
     try:
         sys.path.insert(0, str(root / 'tools')); import worldbook as b; b.U, b.STATE = user, user / 'worldbook.json'; gone, x = b.missing(), [s[1] for s in b.steps() if s[0] not in b.skipped() and not all(p.is_file() for p in s[2])]
     except (OSError, ValueError, KeyError, StopIteration) as e: gone, x = [type(e).__name__], []
-    return [(False, 'Missions, strikes and patrols are not ready on this PC' + (f'; missing: {", ".join(x)}' if x else '') + (f'; gone from the download: {", ".join(gone[:3])}' if gone else '') + '. The Crucible works all the same. The reason is in logs/start.txt; starting again after a repair makes the rest.')] if gone or x else []
+    return [(False, 'Missions, strikes and patrols are not ready on this PC' + (f'; missing: {", ".join(x)}' if x else '') + (f'; gone from the download: {", ".join(gone[:3])}' if gone else '') + '. The Crucible works all the same. Starting again makes what is missing; the reason is in app\\logs\\start.txt.')] if gone or x else []
 PORTS = [('tcp', 3075), ('tcp', 8090), ('udp', 1200), ('udp', 3074), ('udp', 3075)]
 def ports(ip, live=0):
     """The game's own servers answer at these, on this PC only."""
@@ -123,7 +123,7 @@ def tell(text, ask=False):
     """Written, and in a window of its own: what stands in a black window is closed or never seen. True: go on. D1_NOBOX=1: written only."""
     text = words(text); print('*** ' + text, flush=True)
     if os.environ.get('D1_NOBOX'): return ask
-    return ctypes.WinDLL('user32').MessageBoxW(None, text + ('\n\nStart anyway?' if ask else ''), 'Destiny', (0x31 if ask else 0x10) | 0x51000) == 1 and ask
+    return ctypes.WinDLL('user32').MessageBoxW(None, text + ('\n\nStart anyway?' if ask else ''), 'damascus_inf', (0x31 if ask else 0x10) | 0x51000) == 1 and ask
 def before(root, run, ip, live=0):
     """False: do not start."""
     l = wrong(root, run, ip, live); stop = [t for s, t in l if s]

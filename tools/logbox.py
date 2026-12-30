@@ -11,7 +11,7 @@ NAME = re.compile(r'session-\d{8}-\d{6}-(?:closed|problem|crash|freeze|start)\.z
 REPORT = re.compile(r'D1-REPORT-(?:problem|crash|freeze|start)-\d{4}-\d{6}\.zip'); REPORTS, STORE_REPORTS, EACH_REPORTS, BIG_REPORT = 300, 200 << 20, 40, 4 << 20      # what somebody wrote under "Report a problem": kept apart and longer, so that no ordinary package pushes one out
 def most(name): return BIG_REPORT if REPORT.fullmatch(name) else BIGGEST if NAME.fullmatch(name) else 0
 MORE = [(re.compile(r'\bD1[JAS]\s*-\s*[A-Z2-7=]{4,}', re.I), '<address or code>'), (re.compile(r'\b(?:secret|token|password|authorization|bearer)\b\s*[=:]?\s*\S+', re.I), '<key>')]
-WHAT = {'closed': 'The game was closed.', 'problem': 'The game said that something is wrong.', 'crash': 'The game stopped by itself.', 'freeze': 'The game stood still.', 'start': 'The game did not get going.'}
+WHAT = {'closed': 'The game was closed.', 'problem': 'The game said that something is wrong.', 'crash': 'The game crashed.', 'freeze': 'The game froze.', 'start': 'The game did not start properly.'}
 def allowed(user):
     try: return (Path(user) / 'logs.txt').read_text(encoding='utf-8-sig', errors='replace').strip().lower() not in ('no', 'off', '0')
     except OSError: return True
@@ -42,7 +42,7 @@ class Box:
              '  Where       ' + (', '.join(str(x) for x in (f.get('state'), f.get('mode') or f.get('searched'), f.get('map')) if x) or 'not known'), *([f'  Pictures    {f["pictures"]} a second, the worst second {f["worst"]}'] if 'pictures' in f else []),
              f'  PC          {p["windows"]}; {p["processor"]}; {p["memory_gb"]} GB, {p["memory_free_gb"]} free', *[f'  Card        {c["name"]}, driver {c["driver"]}' for c in p['cards']], '', '  game.log.txt, server.log.txt: chosen lines of the logs. start.log.txt: what damascus_inf.exe did. report.json: this page once more, for a program.', '',
              'Taken out: names of people, the PC and its folders, addresses, invitations, accounts, chat.',
-             'It lies in the folder "logs" on this PC. If you were in somebody\'s party, a copy also goes to that host, over the line of the party, and to nobody else.', 'You do not want that? Make a file app\\user\\logs.txt with the word no in it: then nothing is kept here and nothing sent.', '']
+             'It lies in the folder "logs" on this PC. If you were on a star or in a friend\'s game, a copy also goes to its owner, and to nobody else.', 'You do not want that? Make a file app\\user\\logs.txt with the word no in it: then nothing is kept here and nothing sent.', '']
         for n in ('game.log.txt', 'server.log.txt'): got[n] = '\n'.join(x for x in (clean(private, l) for l in got.get(n, '').splitlines()) if x is not None) + '\n'
         files = {'READ THIS FIRST.txt': '\r\n'.join(t), 'start.log.txt': starter(s.root / 'logs' / 'start.txt', private), 'game.log.txt': got['game.log.txt'], 'server.log.txt': got['server.log.txt'], 'report.json': json.dumps(d, indent=1)}
         name = f'session-{time.strftime("%Y%m%d-%H%M%S")}-{kind}.zip'; z = tmp / name

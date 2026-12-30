@@ -106,8 +106,8 @@ def born(pid):
     k = ctypes.WinDLL('kernel32'); k.OpenProcess.restype = ctypes.c_void_p; h = k.OpenProcess(0x101000, False, pid)
     if not h: return '', 0
     h = ctypes.c_void_p(h); b = ctypes.create_unicode_buffer(1024); n = ctypes.c_uint32(1024); t = [ctypes.c_uint64() for _ in range(4)]; ok = k.QueryFullProcessImageNameW(h, 0, b, ctypes.byref(n)); k.GetProcessTimes(h, *map(ctypes.byref, t)); on = k.WaitForSingleObject(h, 0) == 0x102; k.CloseHandle(h); return (b.value, t[0].value) if ok and on else ('', 0)
-WHY = dict(address='The address in the invitation is not found. Is this PC on the internet?', nobody='That PC is there, but nobody hosts at the moment. It goes on by itself as soon as they do.', silent='No answer from the host yet. Are they hosting, and is the invitation the one of today?', full='All places are taken there. It goes on by itself when one is free.',
-           stopped='The host has stopped. You are back by yourself when they host again; LEAVE ends the waiting.', lost='The line to the host is gone. Trying again; LEAVE ends it.', code='The host does not let us in: the invitation is an old one. Ask for the one of today.')
+WHY = dict(address='The address in the invitation is not found. Is this PC on the internet?', nobody='That PC is there, but nobody hosts at the moment. It goes on by itself as soon as they do.', silent='No answer from the host yet. Are they hosting, and is the invitation the newest one?', full='All places are taken there. It goes on by itself when one is free.',
+           stopped='The host has stopped. The game joins again by itself when they host; STOP ends the waiting.', lost='The connection to the host is gone. Trying again; STOP ends it.', code='The host did not let you in: this invitation is an old one. Ask for a new one.')
 SAID = dict(full='Unable to join the target player. Their Fireteam is now full.', own='Your fireteam is full: six are the most.', gone='They are not here any more.', late='The Fireteam you tried to join is no longer available.', declined='{} would rather not join right now.', came='{} has joined your fireteam.', left='{} has left your fireteam.', booted='You are no longer in a Fireteam.')      # tools/fireteams.py says the word; full, late and booted are the game's own sentences
 class Star:
     """user/star.txt: the key as it was given, where the star is by its own last word, its name. Private; never logged."""
@@ -214,7 +214,7 @@ class Party:
             if s.state == 'hosting': s.code = c; s.tell('code ' + c); s.say('This is a new invitation. The old one lets nobody in any more; who is here stays.')
         elif k: s.log('PARTY an order nobody knows' + (f': {k[:20]!r}' if k.isalpha() else ''))      # a key by itself is none, and stays out of the log
     def team(s, do, n):
-        if not (s.state == 'joined' and s.last.get('star')): return s.say('Fireteams are for a star, and there is no line to one at the moment.')
+        if not (s.state == 'joined' and s.last.get('star')): return s.say('Fireteams need a star, and you are not connected to one right now.')
         s.tell('team ' + json.dumps(dict(do=do, n=n), separators=(',', ':')))
     def able(s):
         """The star hears that our game says itself when it is in a fireteam, until it knows. Whoever never says it (an older version, or real fireteams switched off) counts as in at once, as before."""
@@ -253,7 +253,7 @@ class Party:
             put(s.file('number.txt'), str(n)); s.drop(); s.docked = False; s.again = 'star'; s.state, s.words = 'again', f'Your number is taken on the star. The game starts again as player {n} and connects by itself.'; s.log(f'PARTY start again as player {n}'); return
         if k == 'failed':
             s.quit(); s.state = 'solo'; s.log(f'PARTY the star does not let us in: {why}')
-            s.shine = 'refused', ('The star has a newer version of the game: download the newest release.' if d.get('newer') else 'The star has an older version of the game. Its owner has to update it.') if why == 'versions' else 'The star does not know this key any more. Ask its owner for a new one.'; return
+            s.shine = 'refused', ('The star has a newer version of the game. Close the game and start it again: it updates itself.' if d.get('newer') else 'The star has an older version of the game. Its owner has to update it.') if why == 'versions' else 'The star does not know this key any more. Ask its owner for a new one.'; return
         if k == 'joined':
             x = d.get('star') or {}
             if x and d.get('at') != s.heard: s.heard = d.get('at'); s.star.heard(x.get('at', ''), x.get('name', ''))
@@ -261,7 +261,7 @@ class Party:
             s.shine = 'connected', ''
         else:
             if s.state == 'joined': s.state = 'solo'; s.log('PARTY the line to the star is gone')
-            s.shine = ('away', dict(twice='This key is in use on another PC at the moment.', full='All places on the star are taken. It goes on by itself when one is free.', address='The address of the star is not found. Is this PC on the internet?').get(why, 'The star does not answer. You play on this PC meanwhile; it goes on by itself.')) if why else ('connecting', '')
+            s.shine = ('away', dict(twice='This key is in use on another PC at the moment.', full='All places on the star are taken. It goes on by itself when one is free.', address='The address of the star is not found. Is this PC on the internet?').get(why, 'The star does not answer. You can play on this PC meanwhile. It connects again by itself.')) if why else ('connecting', '')
     def say(s, t): s.note = t, time.time() + 12      # for a moment; then again what is going on
     def hear(s, n, k, t):
         """What the star has told this person alone. A no, or that it could not be done, is said in the game as well (line `told`); who comes and goes the game sees by itself."""
@@ -335,7 +335,7 @@ class Party:
         d = dict(s.last); p = s.child
         if s.docked:
             if d.get('state'): s.moon(d)
-            if s.docked and p and p.poll() is not None and s.child is p: s.log(f'PARTY the bridge ended by itself, code {p.poll()}'); s.quit(); s.slips += 1; s.next = time.time() + min(300, 5 * s.slips); s.shine = 'away', 'The line to the star could not be opened. Trying again.'
+            if s.docked and p and p.poll() is not None and s.child is p: s.log(f'PARTY the bridge ended by itself, code {p.poll()}'); s.quit(); s.slips += 1; s.next = time.time() + min(300, 5 * s.slips); s.shine = 'away', 'The star could not be reached. Trying again.'
             return
         if s.state == 'starting' and d.get('port') and (d.get('nat') or time.time() - s.since > 4): s.state = 'hosting'; s.log('PARTY hosting')
         if s.state in ('joining', 'joined') and d.get('state'):
@@ -344,12 +344,12 @@ class Party:
                 if n in PEOPLE: j = s.join; put(s.file('number.txt'), str(n)); s.drop(); s.again = j; s.state, s.words = 'again', f'Your number is taken at the host. The game starts again as player {n} and joins by itself.'; s.log(f'PARTY start again as player {n}'); return
                 s.drop(); s.state, s.words = 'failed', 'The host gave out a number that does not exist.'; return
             if d['state'] == 'failed':
-                s.words = ('The two versions do not fit: ' + ('the host has a newer one. Download the newest release.' if d.get('newer') else 'the host has an older one and has to download the newest release.')) if d['why'] == 'versions' else WHY['code'] if d['why'] == 'code' else 'The host was not reached. ' + ('Try the invitation again when they host.' if d['why'] in ('stopped', 'lost', 'nobody', 'full') else 'Is it the invitation of today, and are they hosting? If they are, one of the two routers keeps you apart: let somebody else host, or the host needs a tunnel.')
+                s.words = ('The two versions do not match: ' + ('the host has a newer one. Close the game and start it again: it updates itself.' if d.get('newer') else 'the host has an older one and has to close the game and start it again.')) if d['why'] == 'versions' else WHY['code'] if d['why'] == 'code' else 'The host was not reached. ' + ('Try the invitation again when they host.' if d['why'] in ('stopped', 'lost', 'nobody', 'full') else 'Is it the newest invitation, and are they hosting? If they are, one of the two routers keeps you apart: let somebody else host, or the host needs a tunnel.')
                 s.drop(); s.state = 'failed'; s.log(f'PARTY not joined: {d["why"]}'); return
             if d['state'] != s.state: s.state = d['state']; s.log('PARTY ' + s.state)
         if p and p.poll() is not None and s.child is p and s.state in ('starting', 'hosting', 'joining', 'joined'):      # it fell over
             s.log(f'PARTY the bridge ended by itself, code {p.poll()}'); s.child = None; s.tries += 1
-            if s.tries > 3: was = s.state; s.tunnel.stop(); s.state = 'failed'; s.words = 'This PC does not let us open the line. Is another copy of this game hosting here?' if was in ('starting', 'hosting') else 'The line to the host broke off several times. Try to join once more; if it stays like this, press F8 and send the report.'
+            if s.tries > 3: was = s.state; s.tunnel.stop(); s.state = 'failed'; s.words = 'This PC does not let the game open the connection. Is another copy of this game hosting here?' if was in ('starting', 'hosting') else 'The connection to the host broke off several times. Try to join once more; if it stays like this, press F8 and send the report.'
             elif s.state in ('starting', 'hosting'): s.state = 'starting'; s.listen()
             else: s.state = 'joining'; s.call()
     def speak(s):
@@ -362,7 +362,7 @@ class Party:
             elif d.get('nat') == 'many': s.outside = ''
             home = [f'{a}:{d.get("port", PORT)}' for a in s.homes()]; out = ['=' + s.tunnel.at] if s.tunnel.at else ['~' + s.outside] if s.outside else []; s.way = 'internet' if s.tunnel.answers or not s.tunnel.at and out else 'home'; s.invite = bridge.invitation(','.join(home + out), s.code) if home or out else ''
             if s.tunnel.at: s.words = 'Friends can join, from anywhere. Send them the invitation.' if s.tunnel.answers else 'Friends in your home network can join. The tunnel to the internet does not answer yet; the invitation is good for both.'
-            elif s.outside: s.words = 'Send your friends the invitation. At home it works at once. From the internet it depends on your routers: does somebody not get in, their game shows an answer; let them send it to you, copy it and paste it here.'
+            elif s.outside: s.words = 'Send your friends the invitation. At home it works at once. From the internet it depends on your routers: if somebody does not get in, their game shows an answer. They send it to you, you copy it and paste it here.'
             elif d.get('nat') == 'many': s.words = 'Only friends in your home network can join: your router does not let anybody find this PC from the internet. For friends elsewhere let one of them host.'
             else: s.words = 'Only friends in your home network can join: this PC could not learn its address on the internet.'
             if not home and not out: s.words = 'This PC is in no network: nobody can join.'
@@ -371,10 +371,10 @@ class Party:
         elif s.state == 'joining':
             s.words = WHY.get(d.get('why'), 'Joining ...'); open_ = any(k == '~' for _, _, k in bridge.places(s.where[0]))
             if open_ and d.get('why') in ('silent', 'nobody') and now - s.since > 6:
-                if d.get('public'): s.answer = bridge.invitation(d['public'], 'answer', 'D1A'); s.words = 'The host\'s router does not let us in yet. Send your answer to the host: they copy it and paste it on this page of theirs. Then it goes on by itself.'
-                elif d.get('nat') == 'many': s.words = 'The host\'s router does not let us in, and yours lets nobody answer. Try the other way round: you host and they join.'
+                if d.get('public'): s.answer = bridge.invitation(d['public'], 'answer', 'D1A'); s.words = 'The host\'s router does not let you in yet. Send your answer to the host: they copy it, open this page and paste it. Then it goes on by itself.'
+                elif d.get('nat') == 'many': s.words = 'The host\'s router does not let you in, and yours lets nobody answer. Try the other way round: you host and they join.'
         elif s.state == 'joined' and d.get('star'): s.words = s.starlit(d['star'], d.get('carry') or {})
-        elif s.state == 'joined': s.words = s.alike(d['carry']) if d.get('carry') else 'You are in. Pick the same playlist as the host.' if any(x[0] == d.get('person') for x in d.get('on', ())) else 'The line to the host stands. Waiting for their game.'
+        elif s.state == 'joined': s.words = s.alike(d['carry']) if d.get('carry') else 'You are in. Pick the same playlist as the host.' if any(x[0] == d.get('person') for x in d.get('on', ())) else 'Connected to the host. Waiting for their game.'
         if s.state in ('hosting', 'joined'): s.words += s.line(d)
         if taken and s.state in ('hosting', 'joined'): s.words = f'Player {taken[0]} cannot be shown here: another copy of the game on this PC has that number. Close it.'
     def alike(s, c):

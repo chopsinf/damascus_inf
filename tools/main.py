@@ -34,7 +34,7 @@ def game():
     if f.update:
         if not f.disc: raise Stop('One of the two folders of the game is missing: the first one, the version from the disc (often called "Destiny (Update)", with "Mount" and "EmbeddedXvd" inside). The update to it is there.' + two, OUT)
         if x := f.missing(): raise Stop(f'The two folders of the game are not whole: {len(x)} files are missing, for example {x[0]}. If you have moved things between them, unpack both once more and leave them as they are.' + two, OUT)
-        try: n = gamefiles.make(f, made, lambda i, of: progress(2 + 3 * i / of, 'Putting the two folders of the game together. This happens only once ...'))
+        try: n = gamefiles.make(f, made, lambda i, of: progress(2 + 3 * i / of, 'Putting the two game folders together, only this once ...'))
         except gamefiles.Wrong as e:
             if str(e).startswith('room'): raise Stop(f'This folder is on another drive than the game, so the game has to be copied, and {str(e)[5:]} GB are not free here. Move both folders of the game here, beside damascus_inf.exe, on the same drive: then nothing is copied.', OUT)
             raise Stop(f'The two folders do not belong together, or a file is damaged ({str(e)[7:]}). They have to be Destiny for the Xbox One and its update to build 56578. Unpack both once more and leave them as they are.' + two, OUT)
@@ -69,7 +69,7 @@ def link(m):
         try: os.rmdir(j)          # only ever our own link: rmdir refuses a folder with something in it
         except OSError: raise Stop(f'In {j.parent} is a folder "mount" that is not ours. The folders of the game belong beside damascus_inf.exe, not into "app". Move it there and start again.', j.parent)
     try: _winapi.CreateJunction(str(m.resolve()), str(j))
-    except OSError as e: log('no link:', repr(e)); raise Stop(f'This drive cannot hold what the game needs (a link from one folder to another): it is a USB stick, a network drive or one with the format exFAT. Move the whole folder to a drive with the format NTFS, such as C:.', OUT)
+    except OSError as e: log('no link:', repr(e)); raise Stop(f'This drive cannot hold what the game needs (a link from one folder to another): it may be a USB stick, a network drive or one with the format exFAT. Move the whole folder to a drive with the format NTFS, such as C:.', OUT)
 
 # ---- our run folder
 def system_files(s32):
@@ -120,7 +120,7 @@ def story():
     p = subprocess.Popen([sys.executable, '-u', str(P), 'start'], cwd=R, env=dict(os.environ, D1_USER=str(U)), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8', errors='replace', creationflags=HIDDEN); said = False
     for l in p.stdout:
         log('worlds:', l.rstrip()); a, _, b = l.strip().partition(' '); x, _, w = b.partition(' ')
-        if a == 'PART' and w: said or say('NOTE', 'Only at the first start of a version that needs it: half a minute on a quick PC, some minutes on a slow one. It stays on this PC. If you stop it, it goes on from there the next time.'); said = True; progress(93 + int(2 * float(x)), f'Missions, enemies, vendors: reading {w} out of your game files ({100 * float(x):.0f} %) ...')
+        if a == 'PART' and w: said or say('NOTE', 'Only once: half a minute on a quick PC, some minutes on a slow one. If you stop it, it goes on from there next time.'); said = True; progress(93 + int(2 * float(x)), f'Reading your game files ({100 * float(x):.0f} %): {w} ...')
     if p.wait() or said: say('NOTE', '' if not p.returncode else 'Not everything for the missions could be read. The Crucible works all the same.')
 
 # ---- who this is
@@ -182,7 +182,7 @@ def written(me, since):
     """The game's log of this run, as run.py has noted it."""
     try: f = R / 'logs' / f'.now{me}'; return R / f.read_text().strip() if f.stat().st_mtime >= since else None
     except OSError: return None
-STILL = 'The game has not gone on for more than a minute, and it does not look as if it comes back by itself.\n\nEnd it and start it again? What you have earned is kept.\n\nYes: it starts again.   No: go on waiting.'
+STILL = 'The game has been stuck for more than a minute and will probably not recover.\n\nEnd it and start it again? What you have earned is kept.\n\nYes: start again.   No: keep waiting.'
 class Hang:
     """The last resort: the game itself (shim/src/halt.rs) writes hang.txt when a state that only lies between two places has not ended after a minute, or its main loop stands still, and takes it away when it goes on. Asked once for each time, beside everything else; `yes` when the person wants it ended."""
     def __init__(s): s.f = U / 'hang.txt'; s.f.unlink(missing_ok=True); s.asked = None; s.yes = False; s.what = ''
@@ -193,7 +193,7 @@ class Hang:
         return s.yes
     def ask(s, k):
         if os.environ.get('D1_NOBOX'): return
-        a = ctypes.WinDLL('user32').MessageBoxW(None, STILL, 'Damascus', 0x51034)      # yes or no, in front of the game
+        a = ctypes.WinDLL('user32').MessageBoxW(None, STILL, 'damascus_inf', 0x51034)      # yes or no, in front of the game
         try: s.yes = a == 6 and s.f.stat().st_mtime_ns == k      # it may have gone on in the meantime
         except OSError: pass
 AGAIN = ' '      # what play() gives back to be started once more as the same player

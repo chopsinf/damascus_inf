@@ -38,7 +38,7 @@ fn draw(o: &mut Vec<Op>, hits: &mut Hits, at: (f32, f32), x: f32, y: f32, b: &Bo
     // the last ten
     let y = y + 268.0; let right = [930.0, 1030.0, 1140.0, 1246.0]; for (t, at) in [("Last matches", 14.0), ("Mode", 244.0), ("Map", 524.0), ("Result", 746.0)] { text(o, x + at, y, 0, GREY, -1, t.into()); } for (t, at) in ["Kills", "Deaths", "Assists", "K/D"].into_iter().zip(right) { text(o, x + at, y, 0, GREY, 1, t.into()); } o.push(Op::Box([x, y + 15.0, 1260.0, 1.5], LINE));
     let last: Vec<&Game> = s.map_or(vec![], |s| s.last.iter().filter_map(|n| b.games.iter().find(|g| g.n == *n)).take(10).collect());
-    if last.is_empty() { text(o, x + 14.0, y + 42.0, 0, WHITE, -1, "None like this yet.".into()); }
+    if last.is_empty() { text(o, x + 14.0, y + 42.0, 0, WHITE, -1, "No matches of this kind yet.".into()); }
     for (i, g) in last.iter().enumerate() { let r = [x, y + 21.0 + 36.0 * i as f32, 1260.0, 32.0]; let m = r[1] + 16.0; o.push(Op::Box(r, DARK)); let won = g.end == "Victory"; if won { o.push(Op::Box([r[0], r[1], 4.0, r[3]], WHITE)); }
         for (t, at, wide, c) in [(&g.when, 14.0, 222.0, GREY), (&g.mode, 244.0, 270.0, WHITE), (&g.map, 524.0, 212.0, WHITE), (&g.end, 746.0, 100.0, if won { WHITE } else { GREY })] { text(o, x + at, m, 0, c, -1, short(t, wide)); }
         let z = |j: usize| g.z.get(3 * key[0] + j).cloned().unwrap_or_default(); let kd = match (z(0).parse::<f32>(), z(1).parse::<f32>()) { (Ok(k), Ok(d)) => format!("{:.2}", k / d.max(1.0)), _ => "-".into() }; for (v, at) in [z(0), z(1), z(2), kd].into_iter().zip(right) { text(o, x + at, m, 0, WHITE, 1, v); } }

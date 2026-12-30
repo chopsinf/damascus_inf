@@ -823,7 +823,7 @@ def invited(text, tag='D1J'):
             if struct.pack('>I', zlib.crc32(d)) == b[-4:]: speaks, where, code = d.decode().split(' '); break
         except ValueError: pass
     if not speaks: raise ValueError(f'This {"invitation" if tag == "D1J" else "answer"} is not whole. Copy all of it, from {tag}- to the end.')
-    if PARTY and speaks != str(SPEAKS): raise ValueError('This is from ' + ('a newer version of the game: download the newest release, as the other one did.' if speaks.isdigit() and int(speaks) > SPEAKS else 'an older version of the game: the other one has to download the newest release.'))
+    if PARTY and speaks != str(SPEAKS): raise ValueError('This is from ' + ('a newer version of the game. Close the game and start it again: it updates itself.' if speaks.isdigit() and int(speaks) > SPEAKS else 'an older version of the game: the other one has to close the game and start it again.'))
     if int(speaks) != SPEAKS: raise ValueError('This invitation is from ' + ('a newer version: ask the host for the new friend-kit.zip and unpack it over this folder.' if int(speaks) > SPEAKS else 'an older version: the host has to update, or it is an old invitation.'))
     return where, code
 def call(where, port, code, name, has):

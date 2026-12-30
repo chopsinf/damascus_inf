@@ -59,9 +59,12 @@ def idle(who=None):
     get = lambda k, n: near.UP.get(k, {}).get(n); list_ = f"{near.SOUGHT[0]:x}".encode() if near.ME == boss() else get("sought", boss())
     out = lambda n: (ago(n) or 0) > RECENT and ago(n) > me + 120 or bool(list_ and get("sought", n)) and get("sought", n) not in (b"none", list_) or get("seek", n) == b"none" and (ago(n) or 0) > me + 3
     return sum(out(n) for n in tuple(near.UP["copies"]) if n in GUESTS and n not in (boss(), near.ME) and who in (None, n))
+def absent():
+    """The person is none of those we may ask: test copies by themselves (tools/farm.py names copy 99). Nobody is counted then who cannot come, and no place kept for them: until 30 Dec 2026 copy 7 and the absent one were two, that left four places for bots, and copy 6 was the bot too many; it searched 37 times and was given nobody. With a party there is always one."""
+    return os.environ.get("D1_ABSENT", "1") == "1" and not near.PARTY and not STANDS_IN and person() != near.ME and person() not in near.copies()
 def there():
     """Is the person here at all? Nobody plays on a host without a game. While the first PC stands in, friends may play without them."""
-    return int(not (near.no_game() or near.PARTY and near.party().get("nogame")) and (not STANDS_IN or near.ME == person() or not near.UP["watched"] or person() in near.UP["copies"]))
+    return int(not absent() and not (near.no_game() or near.PARTY and near.party().get("nogame")) and (not STANDS_IN or near.ME == person() or not near.UP["watched"] or person() in near.UP["copies"]))
 def file(name): return os.path.join(os.environ.get("D1_USER") or ".", name)
 def own():
     try:
@@ -71,6 +74,7 @@ def own():
 def way():
     """What the person chose; "" when they never chose or cannot be asked. For a host without a game: what whoever brings the bots chose."""
     if near.ME == person(): return "" if near.no_game() else own()
+    if absent(): return ""      # asking them took a second in every search
     if time.time() - KEPT[0] > .8: w = (near.ask(person(), "way") or b"").decode(errors="replace"); KEPT[:] = time.time(), w if w in WAYS else ""
     return KEPT[1]
 LOCK = threading.RLock(); NOTED = [None]
@@ -99,16 +103,16 @@ def look(fresh=False, bots=False):
             a = SAID[bots] = time.time(), o, v, k
             if v and len(v) > 4 and not bots and len(v[4]) and near.seek() != "none": MATES.clear(); MATES.update(v[4])
         return a[2]
-    if near.ME not in (boss(), *BOTS): return None
+    if near.ME not in (boss(), *BOTS) or absent(): return None      # nobody has chosen: all of them find each other
     w = way(); c = cast(w); return (w or "both", *c, BOTS) if c else None
 def cast(w=None):
     """(players a match waits for, the bots who take part), or None: no choice made, everything as before."""
-    w = way() if w is None else w; people = there() + friends(); may = near.copies() if near.PARTY else (); crew = [b for b in BOTS if b in near.UP["copies"] and b in may or b in near.party()["expect"]] if near.PARTY else BOTS      # with a party the test players come and go: those count who are there or on the way. Only those who were there, until 27 Dec 2026: whoever searched while they still loaded got a match with two of five, both against them
+    w = way() if w is None else w; people = there() + friends(); may = near.copies() if near.PARTY else (); crew = [b for b in BOTS if b in near.UP["copies"] and b in may or b in near.party()["expect"]] if near.PARTY else [b for b in BOTS if not absent() or b in near.copies()]      # with a party the test players come and go: those count who are there or on the way. Only those who were there, until 27 Dec 2026: whoever searched while they still loaded got a match with two of five, both against them
     if near.no_game() and crew and near.LED[0] in near.UP["old"] and (idle(person()) or person() not in near.UP["copies"]): crew = []      # the match would be held by somebody whose version cannot tell the bots how it goes
-    if not w and (people > 1 or near.PARTY and crew): w = "both" if STANDS_IN or near.PARTY and crew or near.UP["copies"] & set(BOTS) else "off"      # more than one person and nobody chose: the bots, if there are any, fill up what is left
+    if not w and (people > 1 or near.PARTY and crew or people and crew and absent()): w = "both" if STANDS_IN or near.PARTY and crew or near.UP["copies"] & set(BOTS) else "off"      # more than one person and nobody chose: the bots, if there are any, fill up what is left
     if not w: return None
     if w in ("both", "off", "enemy") and people > 1: people = max(1, people - idle())      # without bots, too: two who search get their match although a third sits in orbit
-    m = side(people + len(crew)); k = {"both": 2 * m - people, "enemy": m, "mine": m - 1, "off": 0}[w]; k = max(0, min(k, 2 * m - people, len(crew) if near.PARTY else 99))
+    m = side(people + len(crew)); k = {"both": 2 * m - people, "enemy": m, "mine": m - 1, "off": 0}[w]; k = max(0, min(k, 2 * m - people, len(crew) if near.PARTY or absent() else 99))
     if near.PARTY and w == "both" and k and (people + k) % 2: k -= 1      # as many on one side as on the other. Until 29 Dec 2026 only on a star: a PC that carries two bots gave one person two opponents
     if near.PARTY and near.SOUGHT[1]:
         with LOCK:

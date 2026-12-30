@@ -81,11 +81,18 @@ def checkout(version, notes, dry, last, seen_):
     elif not C.exists(): git(WORK, 'clone', '-q', f'https://github.com/{REPO}', C); git(C, 'remote', 'set-url', '--push', 'origin', f'git@github.com:{REPO}.git')
     else:
         git(C, 'fetch', '-q', 'origin', 'main'); mine, theirs = git(C, 'rev-parse', 'HEAD'), git(C, 'rev-parse', 'origin/main')
+        if mine != theirs and git(C, 'merge-base', '--is-ancestor', theirs, mine, quiet=True) is None and git(C, 'diff', '--name-only', git(C, 'merge-base', mine, theirs), theirs).split() == ['README.md'] and not git(C, 'status', '--porcelain'):      # the front page alone was edited in the browser (30 Dec 2026): it is the owner's, taken as it is
+            git(C, 'merge', '-q', '--no-ff', '-m', 'Take in the front page as edited on GitHub', theirs); mine = git(C, 'rev-parse', 'HEAD'); say('the front page was edited on GitHub: taken in as it is')
         if mine != theirs and git(C, 'merge-base', '--is-ancestor', theirs, mine, quiet=True) is None: stop(f'the source on GitHub was changed from another machine since the last release from here. Look, and bring it into the project first: git -C {C} diff HEAD origin/main ; then git -C {C} merge --ff-only origin/main')
     say(written(R, C), 'files written into', C)
     n = Path(notes) if notes else R / f'release/v{version}/notes.md'
     if not n.is_file(): stop('what is new? --notes FILE')
     (C / 'release-notes.md').write_bytes(n.read_bytes().replace(b'\r\n', b'\n')); looked(C, last, seen_); git(C, 'add', '-A'); git(C, 'diff', '--cached', '--quiet', quiet=True) is None and git(C, 'commit', '-q', '-m', f'v{version}'); return C
+
+def anonymous(C):
+    """No commit goes up with another name than the project's: git takes the PC's own name and address when somebody commits by hand (30 Dec 2026, caught before it went out)."""
+    l = [x for x in git(C, 'log', 'origin/main..HEAD', '--format=%ae %ce').split() if not x.endswith('@users.noreply.github.com') and x != 'noreply@github.com']
+    if l: stop(f'{len(l)} private addresses in commits that are not on GitHub yet. Nothing was sent. git -C {C} commit --amend --reset-author, with the name of the project')
 
 # ---- building, on GitHub's runner or on a PC of our own
 def why(t):
@@ -221,7 +228,7 @@ def main(a):
         if not only and not SIGN.is_file(): stop(f'no signing key here ({SIGN})')
         up = there(b)
         if up and up != commit: stop(f'{b} is on GitHub already, for another source: take the next number')
-        if not up and '--from-github' not in a: git(C, 'push', '-q', '--atomic', f'git@github.com:{REPO}.git', *([] if only else [f'{commit}:refs/heads/main']), f'{commit}:refs/tags/{b}')
+        if not up and '--from-github' not in a: anonymous(C); git(C, 'push', '-q', '--atomic', f'git@github.com:{REPO}.git', *([] if only else [f'{commit}:refs/heads/main']), f'{commit}:refs/tags/{b}')
         z = fetched(commit, b, WORK / f'v{v}' / ZIP)
     look(z, C, v, last, seen_)
     if dry: say('DRY RUN: here it would be signed', 'with the key that lies here' if SIGN.is_file() else '(NO signing key on this machine)', 'and sent', 'with the key for GitHub that lies here' if KEY.is_file() else '(NO key for GitHub on this machine)', '. Nothing has left this PC:', z); return

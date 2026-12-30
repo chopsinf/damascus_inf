@@ -6,33 +6,67 @@ import ast, hashlib, json, os, re, shutil, sys, zipfile; from pathlib import Pat
 sys.path.insert(0, str(Path(__file__).resolve().parent)); import checkzip as cz, make_exe, make_python, vc110
 R = cz.R; OUT = Path(os.environ.get('D1_OUT') or R).resolve(); os.chdir(R); sys.path[1:1] = [str(R / 'tools'), str(R / 'server')]; import objects as o, starter, crew; RUN = R / os.environ.get('D1_RUN', 'run')
 START = ('main.py', 'update.py', 'logbox.py', 'run.py', 'kit/books.py', *(f'{n}.py' for n in crew.TOOLS)); BEHIND = {'build.py', 'imports.py', 'make_exe.py', 'make_python.py', 'make_release.py', 'checkzip.py', 'packscripts.py', 'release.py', 'sign.py', 'python-files.json'}      # BEHIND: for whoever builds, goes to source/
-READ = '''DAMASCUS_INF: DESTINY 1 CRUCIBLE ON PC
+READ = '''DAMASCUS_INF: DESTINY 1 ON PC
 
+A fan project. Your own copy of Destiny for the Xbox One runs on Windows: alone, with bots or with friends.
+Nothing of the game is in this download.
+
+WHAT YOU NEED
+- Your own copy of Destiny for the Xbox One with its last update (build 56578).
+  That is two folders, often called "Destiny (Game)" and "Destiny (Update)".
+- Windows 10 or 11, 64 bit, and a drive with the format NTFS (such as C:).
+- A graphics card that supports Vulkan 1.3, with a current driver from NVIDIA, AMD or Intel.
+- Free memory for bots: each one is a whole game without a picture and needs about 1 GB, and 3 GB stay free for you.
+  With less, fewer bots come. The game says so.
+
+HOW TO START
 1. Unpack this zip into a folder of its own (right click, Extract All). Not inside "Program Files".
-2. Put your two folders of the game, "Destiny (Game)" and "Destiny (Update)", into it, beside damascus_inf.exe.
-   Just as you got them: do not move, rename or merge anything inside. The program puts them together by itself,
-   and it takes no extra room on the same drive.
-   They are not in this download. It has to be your own copy of Destiny for the Xbox One with its last update (build 56578).
-3. Double-click damascus_inf.exe. The first start takes about three minutes (longer on a slow PC); later ones a few seconds.
+2. Put your two folders of the game into it, beside damascus_inf.exe. Do not move, rename or merge anything inside.
+   The program puts them together by itself. On the same drive that takes hardly any extra room.
+3. Double-click damascus_inf.exe. The first start reads names, pictures and missions out of your game files.
+   That takes a minute or two on a quick PC and longer on a slow one. Later starts are quick.
 
-Everything else is in the game: Connect with a star and friends (in the roster), bots, your name, controls, picture.
+If Windows says "Windows protected your PC": More info, Run anyway. Windows does not know this program yet.
+If the Windows firewall asks about Python: Allow. That is the connection to your friends.
 
-You need Windows 10 or 11 (64 bit) and a graphics card with a current driver from NVIDIA, AMD or Intel.
-Windows does not know this program yet. If it says "Windows protected your PC": More info, Run anyway.
-If the Windows firewall asks when you host: Allow, or friends cannot get in directly.
+HOW TO PLAY WITH FRIENDS
+Open the roster and choose CONNECT WITH A STAR. It is on the settings page too.
+- A star is a server that is always on. Its owner gives you a key: copy it, choose "Paste a key or an invitation", done.
+  From then on your friends are in your friends list, and you invite each other to a fireteam.
+- Without a star: "Open this game to friends" on the same page, then COPY INVITATION. Your friend copies what you send
+  and pastes it on that page. You can then see each other's internet address, so only invite people you trust.
+Everybody needs their own copy of the game. For a mission, form a fireteam first; then the leader starts it.
+You want a star of your own? app\\tools\\mac\\MAKE YOUR OWN STAR.md (for Windows and Mac).
 
-It looks for a newer version at every start and gets it by itself. Your characters stay (app\\user).
-You do not want that? Make a file app\\user\\update.txt with the word no in it.
-Do not pass on this folder once you have started it: it then holds pictures and texts of the game, and your account. Pass on the zip.
-Something is wrong? F8 in the game at that moment, or REPORT A PROBLEM in the settings.
+GOOD TO KNOW
+- Bots: the BOTS button above LAUNCH. Loadouts and armor: D-pad up (arrow up) on the character page.
+- Keys, controller, picture, name and clan: the game's settings page. F11 is full screen, Enter in a match is text chat.
+- What works and what does not yet stands in the notes of each version:
+  https://github.com/chopsinf/damascus_inf/releases
+- It looks for a newer version at every start and gets it by itself. Your characters stay (app\\user).
+  You do not want that? Make a file app\\user\\update.txt with the word no in it.
 
-The folder "logs" beside damascus_inf.exe: after every game, and when it falls over or shows an error, a small
-package of what the game wrote is put there, the newest ten. Taken out are names, addresses, invitations and accounts.
-WHEN YOU PLAY IN SOMEBODY'S PARTY, a copy of it is sent to that host by itself, over the line of the party, when you
-close the game or it falls over. To nobody else. When you host, those of your friends arrive in logs\\from-friends.
-You do not want that? Make a file app\\user\\logs.txt with the word no in it: nothing is kept and nothing is sent.
+SOMETHING IS WRONG?
+Press F8 at that moment, then REPORT A PROBLEM on the settings page, and write one sentence.
+On a star the report is sent to the star. Without one it stays on your PC in app\\reports: send us the file on Discord.
+Its picture shows what was on your screen, names too.
 
-Free software, GPL-2.0-or-later, the source is in app\\source. The game belongs to Bungie; nothing of it is in here.
+WHAT IS SENT
+After every game a small cleaned log is put into the folder "logs" beside damascus_inf.exe, the newest ten.
+Names, addresses, invitations and accounts are taken out. If you were on a star or in a friend's game, a copy goes
+to the owner of that star or to that friend by itself, to find faults. To nobody else.
+When you open your game to others, their logs arrive in logs\\from-friends.
+You do not want that? Make a file app\\user\\logs.txt with the word no in it: no log is kept, and nothing is sent,
+your reports included.
+
+HOW TO GET RID OF IT
+Close the game, move your two folders of the game out of this folder, then delete the folder. Your characters are in it.
+Nothing is installed anywhere else. If you allowed Python in the Windows firewall, that entry stays until you remove it.
+
+Do not pass on this folder once you have started it: it then holds parts of the game and your account. Pass on the zip.
+
+Free software, GPL-2.0-or-later, the source is in app\\source. Whose work it stands on: app\\server\\data\\CREDITS.md.
+Not affiliated with Bungie. The game belongs to Bungie.
 '''
 STORY = os.environ.get('D1_PACK_STORY') != '0'      # the missions, their scripts (2 MB) and Project Tiger's tables for them go along since 0.1.29 (the user, 30 Dec 2026); 0: without, as before; also in make_kit.py
 VERSION = os.environ.get('D1_VERSION') or '0.1.36'      # one higher for every release: people's copies only take a higher one

@@ -36,7 +36,7 @@ def resources(f):
     """A .res file, as Microsoft's rc would write it; the linker takes it as it is."""
     def one(kind, n, d): h = struct.pack('<IIHHHHIHHII', len(d), 32, 0xFFFF, kind, 0xFFFF, n, 0, 0x1030, 0x409, 0, 0); return h + d + bytes(-len(d) % 4)
     im = [(n, image(n)) for n in (16, 20, 24, 32, 40, 48, 64, 256)]; group = struct.pack('<HHH', 0, 1, len(im)) + b''.join(struct.pack('<BBBBHHIH', n & 255, n & 255, 0, 0, 1, 32, len(d), i + 1) for i, (n, d) in enumerate(im))
-    f.write_bytes(struct.pack('<IIHHHHIHHII', 0, 32, 0xFFFF, 0, 0xFFFF, 0, 0, 0, 0, 0, 0) + b''.join(one(3, i + 1, d) for i, (_, d) in enumerate(im)) + one(14, 1, group) + one(16, 1, version('damascus_inf: Destiny 1 Crucible on PC', (0, 1, 3))) + one(24, 1, MANIFEST))
+    f.write_bytes(struct.pack('<IIHHHHIHHII', 0, 32, 0xFFFF, 0, 0xFFFF, 0, 0, 0, 0, 0, 0) + b''.join(one(3, i + 1, d) for i, (_, d) in enumerate(im)) + one(14, 1, group) + one(16, 1, version('damascus_inf: Destiny 1 on PC', (1, 0, 0))) + one(24, 1, MANIFEST))
 def make(out):
     T.mkdir(parents=True, exist_ok=True); res = T / 'crucible.res'; resources(res); home = Path.home()
     flags = ['-Ctarget-feature=+crt-static', f'--remap-path-prefix={L}=launcher', f'--remap-path-prefix={T}=target', f'--remap-path-prefix={home / ".cargo"}=cargo', f'--remap-path-prefix={home / ".rustup"}=rustup', f'--remap-path-prefix={home}=home', f'-Clink-arg={res}', '-Clink-arg=/BREPRO', '-Clink-arg=/DEBUG:NONE']      # crt-static: it must start on a PC without any runtime, to be able to say so

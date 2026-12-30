@@ -1,3 +1,21 @@
+# Credits
+
+This project stands on other people's work. First of all: **Project Tiger**, the **Destiny 1 Preservation Project**, **Project Infinity**, and **Ad Astra**. This page says what comes from whom. First the program, then the files in this folder one by one.
+
+## The program
+
+- **Project Tiger** and the Destiny 1 Preservation Project by aknumbers (GPL-2.0-or-later): the formats and messages of the game's services, and many solutions, rewritten here with changes and named in a comment beside the code. Among them the pictures between the world's steps, the rules for frame rates, recoil and the mouse, the Tower, bounties, the flow of a match, and the team play of the bots.
+- **d1native**, from Project Tiger's `native/` folder (GPL-2.0-or-later): the translator of the console's shaders, `app/source/shim/gcn`. Its own credits are in `CREDITS-d1native.md` there. Changed here since 23 December 2026: `gcn_translate.c`, `gcn_translate.h`, `gcn.c`, `spirv.h`; `rect_gs.c` is one function taken out of its `draw.c`; `gcn.h` and `spirv.c` are unchanged. `shim/src/vk.rs` follows the structure of `draw.c`, rewritten in Rust.
+- **shadPS4** (GPL-2.0-or-later, Copyright shadPS4 Emulator Project): d1native and Project Tiger build on it.
+- **ash** (MIT or Apache-2.0, Maik Klein and contributors): Vulkan for Rust, unchanged, with both licence texts in `app/source/shim/vendor/ash`.
+- **tiger-pkg** (v4nguard) and the package notes that Project Tiger names: the layout of the game's package files.
+- **AMD**: the public manual "Sea Islands Series Instruction Set Architecture".
+- **Python** (Python Software Foundation) and **OpenSSL** (The OpenSSL Project Authors, Apache License 2.0): `app/python`, licence texts in `LICENSE.txt` there. `vcruntime140.dll` and `vcruntime140_1.dll` are Microsoft's.
+
+Destiny, its name, code, texts, pictures and sounds belong to Bungie. This project is not affiliated with Bungie, Microsoft or Sony. If your work is in here and not named, or named wrongly, please tell us: it will be put right.
+
+## The files in this folder
+
 `profile-titan.bin` is `ps4/fixtures/56578/characters/profile-tutorial-t.bin` from the Project Tiger source (Destiny 1
 Preservation Project, GPL-2.0-or-later), unchanged: a new Titan's profile, encoded for build 56578.
 `f2t1-d100000000000501.bin` (level, light, emblem of the name plate) is from `rosters-f0-tutorial` of the same project, unchanged.

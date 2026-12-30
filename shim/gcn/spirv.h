@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// Changed for this project since 23 December 2026: see CREDITS.md, "d1native".
 // d1native: a small SPIR-V module builder (our own; no external libraries).
 #pragma once
 #include <stddef.h>

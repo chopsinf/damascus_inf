@@ -254,12 +254,16 @@ def look_of(p, fam, log):
 def clan():
     try: return os.stat(os.path.join(os.environ["D1_USER"], "player.json")).st_mtime_ns
     except (KeyError, OSError): return 0
+HEARD = {}      # the last time: copy -> how many offers it named, None: it did not answer in time
 def adverts():
+    """What the others offer."""
+    HEARD.clear()
     import lineup; l = lineup.starred()
-    if not l: return [x for n, a in others("ads") for x in checked(n, a)]
-    l = [n for n in l if n != ME]      # on a star nobody else's offer is for us
+    if l: l = [n for n in l if n != ME]      # on a star nobody else's offer is for us
+    else: watch(); l = copies() if PARTY else (); l = sorted(n for n in tuple(UP["copies"]) if not PARTY or n in l)
     if not l: return []
-    with concurrent.futures.ThreadPoolExecutor(len(l)) as x: return [y for n, a in zip(l, x.map(lambda n: ask(n, "ads"), l)) if a for y in checked(n, a)]
+    with concurrent.futures.ThreadPoolExecutor(len(l)) as x: o = [(n, None if a is None else checked(n, a)) for n, a in zip(l, x.map(lambda n: ask(n, "ads"), l))]
+    HEARD.update((n, None if a is None else len(a)) for n, a in o); return [y for _, a in o for y in a or ()]
 def checked(n, a):
     """What copy n says it advertises."""
     o = []
