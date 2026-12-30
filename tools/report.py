@@ -173,7 +173,7 @@ def png(bmp):
 # ---- the zip
 def about(d, pic):
     p = d['pc']; f = d['facts']; row = lambda n, x: f'  {n:<12}{x}'
-    return '\n'.join(['A report about a problem with the game. It was made on the PC of the person who reports, and it was not sent. A cleaned log is another thing: only somebody who was in the party of a friend sends a cleaned copy to that host (READ ME, "logs").', '', 'In it:', row('Sentence', f'"{d["text"]}"' if d['text'] else '(none was written)'), row('About', d['sort']), row('Build', f'{d["build"]}, other parts {d["parts"]}'),
+    return '\n'.join(['A report about a problem with the game. It was made on the PC of the person who reports. If that PC plays on a star, it goes to that star when they press the button, and to nobody else; without a star it is not sent.', '', 'In it:', row('Sentence', f'"{d["text"]}"' if d['text'] else '(none was written)'), row('About', d['sort']), row('Build', f'{d["build"]}, other parts {d["parts"]}'),
         row('Where', ', '.join(str(x) for x in (f.get('state'), f.get('mode') or f.get('searched'), f.get('map')) if x) or 'not known'), row('Pictures', f'{f["pictures"]} a second, the worst second {f["worst"]}' if 'pictures' in f else 'not known'), row('Windows', p['windows']), row('Processor', f'{p["processor"]}, {p["threads"]} threads'), row('Memory', f'{p["memory_gb"]} GB, {p["memory_free_gb"]} free'),
         *[row('Card', f'{c["name"]}, driver {c["driver"]} of {c["date"]}, {c["memory_gb"]} GB') for c in p['cards']], *[row('Screen', x) for x in p['screens']], row('Settings', ', '.join(d['settings']) or 'as at first'), row('Logs', f'the start and the last {AROUND // 60} minutes of the game\'s and the server\'s log, chosen lines only'), row('Picture', 'what was on the screen when F8 was pressed, unchanged: NAMES THAT WERE ON THE SCREEN CAN BE READ IN IT. Delete picture.png from the zip if you do not want that' if pic else 'none'),
         '', 'Taken out: the Windows name and folders, the name of the PC, addresses, invite and join codes, chat, numbers of accounts and consoles. Other people are called Player 1, Player 2 and so on.', 'You can open every file in here with a double click and read it before you give it to anybody.', ''])
@@ -196,6 +196,15 @@ def make(root, user, run, log, kind='problem', text='', sort='', picture=True, c
         for n in NAMES:
             if n in files: i = zipfile.ZipInfo(n); i.compress_type = zipfile.ZIP_DEFLATED; q.writestr(i, files[n])      # no times and no rights of the files here
     os.replace(str(z) + '.new', z); return z
+def goes(user):
+    """Do reports go to a star from this PC by themselves? With a key to one, and unless user/logs.txt says no."""
+    try: import logbox; return logbox.allowed(user) and 'D1S' in (Path(user) / 'star.txt').read_text(encoding='utf-8', errors='replace')
+    except (OSError, ImportError): return False
+def send(z, wait=0):
+    """Lay it out for tools/logbox.py Mail in the program that started the game. -> has the star got it within so many seconds?"""
+    w = Path(str(z) + '.wait'); w.write_text('', encoding='utf-8'); e = time.time() + wait
+    while w.exists() and time.time() < e: time.sleep(.2)
+    return not w.exists()
 def folder(z):
     """Windows' own window with the file marked."""
     if not os.environ.get('D1_NOBOX'): subprocess.Popen(f'explorer /select,"{z}"')
@@ -207,7 +216,7 @@ def wanted(e):
 class Beside:
     """Answers the page in the game while it runs."""
     def __init__(s, root, user, run, log):
-        s.a = (Path(root), Path(user), Path(run), Path(log)); s.last = None; s.over = False; [(s.a[1] / f).unlink(missing_ok=True) for f in ('report.ask', 'report.say', 'report.bmp')]; threading.Thread(target=s.go, daemon=True).start()
+        s.a = (Path(root), Path(user), Path(run), Path(log)); s.last = None; s.over = s.sent = False; [(s.a[1] / f).unlink(missing_ok=True) for f in ('report.ask', 'report.say', 'report.bmp')]; threading.Thread(target=s.go, daemon=True).start()
     def go(s):
         while not s.over: time.sleep(.3); s.look()
     def look(s):
@@ -216,7 +225,7 @@ class Beside:
         try: q = dict(l.split('\t', 1) for l in f.read_text(encoding='utf-8', errors='replace').splitlines() if '\t' in l); f.unlink()
         except OSError: return
         if 'open' in q: s.last and folder(s.last); return
-        try: s.last = z = make(root, user, run, log, 'problem', q.get('text', ''), q.get('sort', ''), q.get('picture') == '1'); (user / 'report.bmp').unlink(missing_ok=True); a = f'1\tDone: {z.name}, {max(1, z.stat().st_size >> 10)} KB, in the folder "reports". Drag it into Discord. Its folder also opens when you close the game.'
+        try: s.last = z = make(root, user, run, log, 'problem', q.get('text', ''), q.get('sort', ''), q.get('picture') == '1'); (user / 'report.bmp').unlink(missing_ok=True); s.sent = goes(user); a = f'1\tDone: {z.name}, {max(1, z.stat().st_size >> 10)} KB, in the folder "reports". Drag it into Discord. Its folder also opens when you close the game.' if not s.sent else '1\tSent. Thank you! A copy lies in the folder "reports".' if send(z, 40) else '1\tDone. There is no line to your star right now: it is sent by itself as soon as there is one.'
         except Exception as e: a = f'0\tThat did not work ({type(e).__name__}). The report was not made.'
         try: (user / 'report.say.w').write_text(a + '\n', encoding='utf-8'); os.replace(user / 'report.say.w', user / 'report.say')
         except OSError: pass
@@ -242,7 +251,7 @@ def after(root, user, run, log, code, beside=None):
     if beside: beside.over = True
     kind = how_it_ended(code, log); kept = (Path(user) / 'report.bmp').exists()
     if not kind and not kept:
-        if beside and beside.last: folder(beside.last)
+        if beside and beside.last and not beside.sent: folder(beside.last)
         return None
     a = [sys.executable, str(Path(__file__).resolve()), 'after', str(root), str(user), str(run), str(log), kind or 'problem', str(code or 0)]
     if kind and code in ready.CODES: print('*** ' + ready.CODES[code], flush=True)
@@ -253,7 +262,8 @@ def window(root, user, run, log, kind, code):
     """What the person sees after the game."""
     if os.environ.get('D1_PARTY') and not os.environ.get('D1_NOBOX'):      # damascus_inf.exe: no black window, nothing to type outside the game
         code = int(code); z = make(root, user, run, log, kind, code=code); (Path(user) / 'report.bmp').unlink(missing_ok=True); say = {'crash': 'The game stopped by itself. That was not you.', 'freeze': 'The game stood still and had to be ended.', 'start': 'The game did not get going.', 'problem': 'You pressed F8 in the game: that moment is kept.'}[kind]
-        if ctypes.WinDLL('user32').MessageBoxW(None, f'{say}\n\n' + (ready.words(ready.CODES[code]) + '\n\n' if code in ready.CODES else '') + f'A small report was made on this PC. It was NOT sent anywhere:\n{z.name}\n\nOK opens its folder. Drag the file into Discord and write one sentence with it: what were you doing, what was wrong?', 'Crucible', 0x51041) == 1: folder(z)
+        to = goes(user); tell = f'A small report was made on this PC:\n{z.name}\n\nOK sends it to the star you play on. Cancel keeps it here.' if to else f'A small report was made on this PC. It was NOT sent anywhere:\n{z.name}\n\nOK opens its folder. Drag the file into Discord and write one sentence with it: what were you doing, what was wrong?'
+        if ctypes.WinDLL('user32').MessageBoxW(None, f'{say}\n\n' + (ready.words(ready.CODES[code]) + '\n\n' if code in ready.CODES else '') + tell, 'Crucible', 0x51041) == 1: send(z) if to else folder(z)
         return
     quiet = bool(os.environ.get('D1_NOBOX'))      # a test: nobody to ask
     for n, how in (('stdin', 'r'), ('stdout', 'w')) if not quiet else (): setattr(sys, n, open('CONIN$' if how == 'r' else 'CONOUT$', how, encoding='utf-8', errors='replace'))

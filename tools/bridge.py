@@ -976,8 +976,10 @@ def join_party(l, code, me, hole):
             try: y = json.loads(x[1]); wish[0] = y if isinstance(y, dict) else {}
             except ValueError: pass
         elif x[0] == 'logs' and len(x) == 2 and (k := link[0]) and k.up:
-            try: logbox.send(lambda b: k.frame(LOGS, 0, b), x[1])
-            except OSError: pass
+            def off(k=k, f=x[1]):      # beside the other orders: a report with a picture takes some seconds
+                try: logbox.send(lambda b: k.frame(LOGS, 0, b), f)
+                except OSError: pass
+            threading.Thread(target=off, daemon=True).start()
     def end(state, why, **k): now.update(state=state, why=why, **k); tell(**now); time.sleep(.3); os._exit(0)
     def redial(k):
         if not turn.acquire(blocking=False): return                                               # just moving over to the direct way

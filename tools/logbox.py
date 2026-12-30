@@ -8,6 +8,8 @@ import hashlib, json, os, re, shutil, struct, sys, threading, time, zipfile; fro
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 KEEP, BIGGEST, PIECE = 10, 1 << 20, 24 << 10; FROM_FRIENDS, STORE, HOURLY, EACH, ALL, SPARE = 40, 20 << 20, 6, 8, 40, 1 << 30      # own packages kept; bytes of one; bytes of a frame; packages from friends kept, their bytes together, how many an hour from one of them; how many of one number are kept, so that nobody can push out what others sent; how many an hour from all (who comes in again may get another number); bytes of disk that stay free
 NAME = re.compile(r'session-\d{8}-\d{6}-(?:closed|problem|crash|freeze|start)\.zip'); ZIP = b'PK\x03\x04'
+REPORT = re.compile(r'D1-REPORT-(?:problem|crash|freeze|start)-\d{4}-\d{6}\.zip'); REPORTS, STORE_REPORTS, EACH_REPORTS, BIG_REPORT = 300, 200 << 20, 40, 4 << 20      # what somebody wrote under "Report a problem": kept apart and longer, so that no ordinary package pushes one out
+def most(name): return BIG_REPORT if REPORT.fullmatch(name) else BIGGEST if NAME.fullmatch(name) else 0
 MORE = [(re.compile(r'\bD1[JAS]\s*-\s*[A-Z2-7=]{4,}', re.I), '<address or code>'), (re.compile(r'\b(?:secret|token|password|authorization|bearer)\b\s*[=:]?\s*\S+', re.I), '<key>')]
 WHAT = {'closed': 'The game was closed.', 'problem': 'The game said that something is wrong.', 'crash': 'The game stopped by itself.', 'freeze': 'The game stood still.', 'start': 'The game did not get going.'}
 def allowed(user):
@@ -79,16 +81,35 @@ def by_party(box, party, z, wait=15):
         time.sleep(.1)
     return False
 WAYS = [by_party]
+class Mail:
+    """Reports go to the star by themselves (the user, 30 Dec 2026: "it doesnt autosubmit on your end lol thats stupid"). report.py lays NAME.zip.wait beside a report that may go; here it is sent as soon as there is a line to a star, and the .wait taken away when the star has it. Only to a star: a friend who hosts for an evening is not the one who repairs things."""
+    def __init__(s, box, party, folder): s.box, s.party, s.folder = box, party, Path(folder); s.next = {}; s.tries = {}; s.over = False; s.lock = threading.Lock()
+    def start(s): threading.Thread(target=s.go, daemon=True).start(); return s
+    def go(s):
+        while not s.over: time.sleep(1); s.look()
+    def look(s, wait=60):
+        """-> how many have arrived."""
+        n = 0
+        with s.lock:
+            for w in sorted(s.folder.glob('D1-REPORT-*.zip.wait')):
+                z = w.with_suffix('')
+                if not REPORT.fullmatch(z.name) or not z.is_file() or s.tries.get(z.name, 0) >= 4: w.unlink(missing_ok=True); continue      # a star from before this knows no reports and says nothing: four times are enough
+                if not s.box.on() or getattr(s.party, 'state', '') != 'joined' or not s.party.last.get('star') or time.time() < s.next.get(z.name, 0): continue
+                try: ok = by_party(s.box, s.party, z, wait)
+                except Exception as e: s.box.log('REPORT not sent:', type(e).__name__); ok = False
+                if ok: w.unlink(missing_ok=True); n += 1; s.box.log('REPORT sent to the star:', z.name)
+                else: s.tries[z.name] = s.tries.get(z.name, 0) + 1; s.next[z.name] = time.time() + 120
+        return n
 
 # ---- in bridge.py. The folder is in D1_LOGBOX, which only main.py sets, and only when user/logs.txt does not say no
 def send(frame, name):
     """The guest's side. frame(bytes): one piece to the host, in order."""
-    d = os.environ.get('D1_LOGBOX')
-    if not d or not NAME.fullmatch(name): return
-    b = (Path(d) / name).read_bytes()
-    if not b.startswith(ZIP) or len(b) > BIGGEST: return
+    d = os.environ.get('D1_LOGBOX'); mine = REPORT.fullmatch(name)
+    if not d or not most(name): return
+    b = ((Path(os.environ.get('D1_REPORTS') or Path(__file__).resolve().parents[1] / 'reports') if mine else Path(d)) / name).read_bytes()
+    if not b.startswith(ZIP) or len(b) > most(name): return
     frame(b'\1' + struct.pack('>I', len(b)) + hashlib.sha256(b).digest() + name.encode())
-    for i in range(0, len(b), PIECE): frame(b'\2' + b[i:i + PIECE])
+    for i in range(0, len(b), PIECE): frame(b'\2' + b[i:i + PIECE]); mine and time.sleep(.05)      # a report with a picture may go in the middle of a match: slowly, so that the match has the line
 class Inbox:
     """The host's side, one for all guests. What comes is checked for its size, its sum and its first bytes and laid down under a name made here; it is not unpacked and not opened."""
     def __init__(s): d = os.environ.get('D1_LOGBOX'); s.to = Path(d) / 'from-friends' if d else None; s.lock = threading.Lock(); s.open = {}; s.when = {}; s.many = []
@@ -99,9 +120,9 @@ class Inbox:
             if d[0] == 1:
                 s.open.pop(n, None); now = time.time(); t = s.when[n] = [x for x in s.when.get(n, ()) if now - x < 3600]
                 s.many = [x for x in s.many if now - x < 3600]
-                if not 41 <= len(d) <= 120 or not 100 <= (size := struct.unpack('>I', d[1:5])[0]) <= BIGGEST or len(t) >= HOURLY or len(s.many) >= ALL: return
+                if not 41 <= len(d) <= 120 or not 100 <= (size := struct.unpack('>I', d[1:5])[0]) <= most(d[37:].decode('ascii', 'ignore')) or len(t) >= HOURLY or len(s.many) >= ALL: return
                 name = d[37:].decode('ascii', 'ignore')
-                if NAME.fullmatch(name): t.append(now); s.many.append(now); s.open[n] = [size, d[5:37], name, bytearray()]
+                if most(name): t.append(now); s.many.append(now); s.open[n] = [size, d[5:37], name, bytearray()]
             elif d[0] == 2 and (o := s.open.get(n)):
                 o[3].extend(d[1:])
                 if len(o[3]) < o[0]: return
@@ -114,11 +135,12 @@ class Inbox:
         s.to.mkdir(mode=0o700, parents=True, exist_ok=True)
         if shutil.disk_usage(s.to).free < SPARE: raise OSError('the disk is nearly full')
         (s.to / 'ABOUT THESE.txt').write_text('From friends who played in your party: what their game wrote, cleaned, as they left or it fell over.\r\nThey come from other PCs. To see one as text:  python app\\tools\\logbox.py look FILE.zip\r\n', encoding='utf-8', newline='')
-        f = s.to / f'player{int(n)}-{name}'; w = f.with_suffix('.new'); w.write_bytes(b); os.replace(w, f)
-        l = sorted((p for p in s.to.glob('player*-session-*.zip')), key=lambda p: p.stat().st_mtime, reverse=True); size = 0; of = {}
+        mine = REPORT.fullmatch(name); to = s.to / 'reports' if mine else s.to; to.mkdir(mode=0o700, exist_ok=True); most_n, store, each = (REPORTS, STORE_REPORTS, EACH_REPORTS) if mine else (FROM_FRIENDS, STORE, EACH)
+        f = to / f'player{int(n)}-{name}'; w = f.with_suffix('.new'); w.write_bytes(b); os.replace(w, f)
+        l = sorted((p for p in to.glob('player*-D1-REPORT-*.zip' if mine else 'player*-session-*.zip')), key=lambda p: p.stat().st_mtime, reverse=True); size = 0; of = {}
         for i, p in enumerate(l):
             who = p.name.partition('-')[0]; of[who] = of.get(who, 0) + 1; size += p.stat().st_size
-            if i >= FROM_FRIENDS or size > STORE or of[who] > EACH: p.unlink(missing_ok=True)
+            if i >= most_n or size > store or of[who] > each: p.unlink(missing_ok=True)
 def arrived(d): return d[1:].decode('ascii', 'ignore')[:60] if d[:1] == b'\3' else ''      # the guest's side: which one the host has
 def look(z):
     with zipfile.ZipFile(z) as q:

@@ -212,6 +212,9 @@ def play(who, me, party, join=''):
         try: import crew as c; crew = c.Crew(str(R), me, lambda *a: log('CREW', *a))
         except Exception as x: log('without test players:', repr(x))
         p = party.Party(str(U), me, log, crew); join.strip() and p.do('join ' + join); p.start()
+    mail = None
+    if b and p and not os.environ.get('D1_NOBOX'):
+        import logbox; mail = logbox.Mail(b, p, R / 'reports').start()      # reports go to the star by themselves
     out = R / 'logs' / 'run.txt'; shown = False; hang = Hang()
     try:
         with open(out, 'w', encoding='utf-8') as h: q = subprocess.Popen([sys.executable, str(R / 'tools' / 'run.py'), '259200'], cwd=R, env=e, stdin=subprocess.DEVNULL, stdout=h, stderr=subprocess.STDOUT, creationflags=HIDDEN)
@@ -230,6 +233,7 @@ def play(who, me, party, join=''):
         t = out.read_text(encoding='utf-8', errors='replace'); log('the game has ended:', t.splitlines()[:1]); m = re.search(r'^\*\*\* (.+)', t, re.M); keep(None if shown else 'start', m[1] if m else '' if shown else (t.strip().splitlines() or [''])[-1][:300])
         if not shown and '*** ' not in t and 'exited by itself' not in t: raise Stop('The game did not start: ' + (t.strip().splitlines() or ['no reason was given'])[-1][:300], R / 'logs')      # with *** the person has been told
     finally:
+        if mail: mail.over = True; mail.look(20)      # one written in the window after the game
         p and p.stop(); crew and crew.stop()
 def newer():
     """A newer version is put in place before anything else (tools/update.py); then this program starts afresh and we only pass on what it says. Tests (D1_NET) never ask, except with D1_UPDATE=http://127.0.0.1:PORT/."""

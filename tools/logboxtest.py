@@ -44,7 +44,7 @@ if 'logbox' not in src:
     for a, c in HOOKS: ok(f'    place found: {a.strip()[:40]}', src.count(a) == 1); src = src.replace(a, c)
     B = C / 'tools' / 'bridge.py'; B.write_text(src, encoding='utf-8')
 def bridge(*a, **e):
-    p = subprocess.Popen([sys.executable, '-u', str(B), *a], env=dict({k: v for k, v in os.environ.items() if k[:3] != 'D1_'}, D1_PARTY='1', D1_CODE=CODE, D1_STUN='', D1_DIRECT='0', D1_FRIENDS=str(T / 'fr.txt'), **e), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8'); p.last = {}; p.out = []
+    p = subprocess.Popen([sys.executable, '-u', str(B), *a], env=dict({k: v for k, v in os.environ.items() if k[:3] != 'D1_'}, D1_REPORTS=str(T / 'app' / 'reports'), D1_PARTY='1', D1_CODE=CODE, D1_STUN='', D1_DIRECT='0', D1_FRIENDS=str(T / 'fr.txt'), **e), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8'); p.last = {}; p.out = []
     def read():
         for l in p.stdout: p.last.update(json.loads(l[1:])) if l[:1] == '@' else p.out.append(l)
     threading.Thread(target=read, daemon=True).start(); return p
@@ -57,7 +57,9 @@ try:
     ok('the host is up', until(lambda: h.last.get('port'))); port = h.last.get('port'); g = bridge('join', D1_NET='92', D1_ME='27', D1_WHO='guest', D1_AT=f'127.0.0.1:{port}', D1_LOGBOX=str(logs), D1_LAG='90,5,2'); ok('the guest is in', until(lambda: g.last.get('state') == 'joined'))
     class P: state, child, last = 'joined', g, g.last; tell = staticmethod(lambda x: (g.stdin.write(x + '\n'), g.stdin.flush()))
     fat = logs / 'session-20260101-120000-crash.zip'; fat.write_bytes(b'PK\3\4' + os.urandom(900_000)); s = time.time(); d = b.hand_over(P, fat); took = time.time() - s; f = T / 'hostlogs/from-friends' / f'player27-{fat.name}'; ok(f'900 KB cross the line with 180 ms there and back and 2 % loss in {took:.1f} s, whole', d and f.exists() and f.read_bytes() == fat.read_bytes())
-    d = b.hand_over(P, z); ok('the real package too', d and (f.parent / f'player27-{z.name}').read_bytes() == z.read_bytes()); ok('and the line still stands', g.last.get('state') == 'joined' and h.poll() is None and g.poll() is None)
+    d = b.hand_over(P, z); ok('the real package too', d and (f.parent / f'player27-{z.name}').read_bytes() == z.read_bytes()); rep = T / 'app' / 'reports'; rep.mkdir(exist_ok=True); os.environ['D1_REPORTS'] = str(rep); r = rep / 'D1-REPORT-problem-1230-192618.zip'; r.write_bytes(b'PK\3\4' + os.urandom(1_500_000)); (rep / (r.name + '.wait')).write_text('')
+    m = logbox.Mail(b, P, rep); ok('no report goes to somebody who is no star', m.look(5) == 0 and (rep / (r.name + '.wait')).exists()); g.last['star'] = {'name': 'x'}; s = time.time(); n = m.look(60); f = T / 'hostlogs/from-friends/reports' / f'player27-{r.name}'; ok(f'a report of 1.5 MB is at the star after {time.time() - s:.1f} s, whole, and asked for no longer', n == 1 and f.exists() and f.read_bytes() == r.read_bytes() and not (rep / (r.name + '.wait')).exists())
+    ok('and the line still stands', g.last.get('state') == 'joined' and h.poll() is None and g.poll() is None)
 finally:
     for p in (g, h): p and p.poll() is None and p.kill()
     for p in (g, h): p and p.wait(9)

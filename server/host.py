@@ -17,7 +17,7 @@ def pool(mode, now=None):
     """The maps of a mode (data/pools.json). Trials has one a week, from Friday on; all others draw at random."""
     import json, resets; now = now or time.time() + resets.AHEAD
     with open(os.path.join(HERE, "data", "pools.json"), encoding="utf-8") as f: p = json.load(f)
-    if mode == "Trials of Osiris" and (m := next((m for m, t in p.get("until", ()) if t > now), None)): return [m]      # maps until a certain moment, one after the other (the user, 29 and 30 Dec 2026: Black Shield until Friday, 8 January, noon, then Last Exit for a week)
+    if mode == "Trials of Osiris" and (m := next((m for m, t in p.get("until", ()) if t > now), None)): return [m]      # maps until a certain moment, one after the other (the user, 30 Dec 2026: Last Exit until Friday, 1 January, noon, The Burning Shrine for the first weekend of version 1, from 8 January Last Exit for a week)
     if mode == "Trials of Osiris": l = p[mode]; return [l[int((now - 86400) // 604800) % len(l)]]
     l = p.get(mode) or p.get((mode or "").removeprefix("Iron Banner ")) or p["year2"]; knows = lambda m: os.path.exists(f := os.path.join(HERE, "data", "paths", ACTIVITIES[m]["world"] + ".nav")) and os.path.getsize(f) > 300000      # the test players find their way on maps they have learnt (tools/tour_maps.sh)
     l = [m for m in l if m not in p.get("resting", ())] or l; return [m for m in l if knows(m)] or l      # resting: maps taken out for a while. In a release there are no .nav files, so nobody is known to know anything: until 29 Dec 2026 the resting ones came back in there

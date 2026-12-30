@@ -191,9 +191,9 @@ def runner():
     names(g, l[0], ['rescue', '0xd7b9cac9'], l[2]); assert shown == [(2, 'runner_defense', 50)] and g.points[0] == was + 50 and g.stats[2]['score'] == 50, (shown, g.points)
 @test
 def maps_of_trials():
-    """Black Shield until Friday, 8 January 2027, noon here; then Last Exit until the Friday after; then the usual one."""
+    """Last Exit until Friday, 1 January 2027, noon here; then The Burning Shrine for a week, Last Exit for a week; then the usual one."""
     import calendar, host; noon = lambda d: calendar.timegm((2027, 1, d, 11, 0, 0)); at = lambda t: host.pool('Trials of Osiris', t)
-    assert [at(noon(8) - 60), at(noon(8) + 60), at(noon(15) - 60), at(noon(15) + 60)] == [[147], [376], [376], [140]], [at(noon(d) + x) for d in (8, 15) for x in (-60, 60)]
+    assert [at(noon(1) - 60), at(noon(1)), at(noon(1) + 60)] == [[376], [141], [141]]; assert host.ACTIVITIES[141]["world"] == "pvp_vex_tube"; assert [at(noon(8) - 60), at(noon(8) + 60), at(noon(15) - 60), at(noon(15) + 60)] == [[141], [376], [376], [140]], [at(noon(d) + x) for d in (8, 15) for x in (-60, 60)]
     assert host.ACTIVITIES[376]['world'] == 'pvp_subway' and at(noon(8)) == [376] and at(noon(15)) == [140] and 376 not in host.pool('Clash', noon(9)), 'only the Trials go there'
 if __name__ == '__main__':
     bad = 0
