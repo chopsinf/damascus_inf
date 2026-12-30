@@ -91,12 +91,13 @@ class Ground:
         return 1 + 1.2 * s.trust * (1 - s.lane.get(i, 0)) if s.lane else 1
     def stairs(s):
         """The survey called every metre that rises by more than half of one a jump, and stairs rise by just that: whole flights had no steps, only a hop from their edge, and off it bots fell again and again (the way to the overtime's zone on Asylum, 28 Dec 2026).
-        So: two cells side by side, one .35 to .56 higher, and the slope goes on just so below or above them: one can walk there."""
+        The stairs of Last Exit rise by .58 to .63: with the limit at .56 eleven hops in a row, and nobody got up there (the user, 30 Dec 2026).
+        So: two cells side by side, one .35 to .70 higher, and the slope goes on just so below or above them: one can walk there."""
         P = s.cells; at = lambda x, y, z: next((k for k in s.col.get((math.floor(x / C), math.floor(y / C)), ()) if abs(P[k].p[2] - z) < .16), None); new = []
         for i, c in P.items():
             x, y, z = c.p
             for dx, dy in ((C, 0), (-C, 0), (0, C), (0, -C)):
-                j = next((k for k in s.col.get((math.floor((x + dx) / C), math.floor((y + dy) / C)), ()) if .35 < P[k].p[2] - z < .56), None)
+                j = next((k for k in s.col.get((math.floor((x + dx) / C), math.floor((y + dy) / C)), ()) if .35 < P[k].p[2] - z < .70), None)
                 if j is None or j in c.out: continue
                 r = P[j].p[2] - z
                 if at(x - dx, y - dy, z - r) is not None or at(x + 2 * dx, y + 2 * dy, z + 2 * r) is not None: new.append((i, j))
