@@ -92,7 +92,7 @@ fn run(l: &str) -> String {
         "reads" => unsafe { let p = a.get(1).and_then(|x| usize::from_str_radix(x, 16).ok()).unwrap_or(0); scan::READS.store(p != 0, Relaxed); return format!("{} threads", scan::watch(p)) }   // who reads this byte; `writers` tells
         "watch" => unsafe { let p = a.get(1).and_then(|x| usize::from_str_radix(x, 16).ok()).unwrap_or(0); return format!("{} threads", scan::watch(p)) }   // who writes there; 0 stops
         "writers" => unsafe { return scan::writers() }
-        "stages" => { vk::STAGE_FROM.store(num(1, 0) as u32, Relaxed); vk::STAGES.store(1, Relaxed); }   // a photograph after every step of the next frame (stages-*.bmp next to the log)
+        "stages" => { vk::STAGE_FROM.store(num(1, 0) as u32, Relaxed); vk::STAGE_WIDE.store((num(2, 800) as u32).clamp(80, 2048), Relaxed); vk::STAGES.store(1, Relaxed); }   // a photograph after every step of the next frame (stages-*.bmp next to the log)
         "dump" => { pm4::DUMP.store(3, Relaxed); }   // every draw of the next whole frame, as text next to the log (.frame.txt)
         "rule" => return a[1..].iter().filter_map(|x| x.parse().ok()).map(|i| unsafe { rules(i) }).collect::<Vec<_>>().join(" | "),   // which unlock flags an activity asks for
         "type" => { let t = l.splitn(2, ' ').nth(1).unwrap_or("").replace("<enter>", "\r").replace("<tab>", "\t").replace("<back>", "\u{8}"); let n = t.chars().filter(|c| chat::typed(0x102, *c as usize, false) != 0 || unsafe { pages::typed(0x102, *c as usize) }).count(); return format!("{n} letters taken") }      // into a line of our own page

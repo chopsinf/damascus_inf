@@ -158,7 +158,7 @@ unsafe impl Send for Vk {}
 /// The live link asks for photographs of every step of the next frame.
 /// `live flow`: every copy, clear and pass of the next whole frame goes into the log (tools/flow.py reads it).
 pub static FLOW: AtomicU32 = AtomicU32::new(0); fn flow() -> bool { FLOW.load(Relaxed) == 2 }
-pub static STAGES: AtomicU32 = AtomicU32::new(0); pub static STAGE_FROM: AtomicU32 = AtomicU32::new(0); static STAGE_N: AtomicU32 = AtomicU32::new(0);
+pub static STAGES: AtomicU32 = AtomicU32::new(0); pub static STAGE_FROM: AtomicU32 = AtomicU32::new(0); /** Widest photograph. Above 800 only the screen's own large steps are kept, unscaled if they fit, with their real fourth channel (the smoothing reads brightness there). */ pub static STAGE_WIDE: AtomicU32 = AtomicU32::new(800); static STAGE_N: AtomicU32 = AtomicU32::new(0);
 static HWND: AtomicUsize = AtomicUsize::new(0);
 /// Frames that reached the screen. The game counts its steps, and a step that came too late is not drawn.
 pub static SHOWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -830,12 +830,12 @@ impl Vk {
     unsafe fn stage(&mut self, k: (u64, i32), what: &str) {
         if !self.staging() || self.lastonly > 0 && !what.starts_with("screen") { return }
         let n = STAGE_N.fetch_add(1, Relaxed); let from = STAGE_FROM.load(Relaxed); if n < from || n >= from + 90 || k.0 >> 48 != 0 { return } let (img, w, h, fmt) = { let t = &self.targets[&k].im; (t.img, t.w, t.h, t.fmt) }; if fmt == vk::Format::D32_SFLOAT_S8_UINT || format!("{fmt:?}").contains("INT") { return }
-        let (dw, dh) = (w.min(800), (h * w.min(800) / w).max(1)); let Ok(tmp) = self.image(dw, dh, vk::Format::R8G8B8A8_UNORM, vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED) else { return };
+        let wide = STAGE_WIDE.load(Relaxed); let big = wide > 800; if big && w < 1280 { return } let (dw, dh) = (w.min(wide), (h * w.min(wide) / w).max(1)); let Ok(tmp) = self.image(dw, dh, vk::Format::R8G8B8A8_UNORM, vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED) else { return };
         let l = vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, layer_count: 1, ..Default::default() }; let e = |x: u32, y: u32| vk::Offset3D { x: x as i32, y: y as i32, z: 1 };
         self.begin(); self.barrier(); self.rec.cmd_blit_image(img, GEN, tmp.img, GEN, &[vk::ImageBlit { src_subresource: l, src_offsets: [Default::default(), e(w, h)], dst_subresource: l, dst_offsets: [Default::default(), e(dw, dh)] }], vk::Filter::NEAREST); self.barrier();
         let len = (dw * dh * 4) as usize; if self.up_off + len + 256 > self.up_end() { self.finish(); self.begin(); } let o = (self.up_off + 255) & !255; self.up_off = o + len;
         self.rec.cmd_copy_image_to_buffer(tmp.img, GEN, self.up_buf, &[vk::BufferImageCopy { buffer_offset: o as u64, image_subresource: l, image_extent: vk::Extent3D { width: dw, height: dh, depth: 1 }, ..Default::default() }]); self.finish();
-        let p = std::slice::from_raw_parts(self.up.add(o), len); let mut f = Vec::with_capacity(len + 54); f.extend(b"BM"); for x in [(len + 54) as u32, 0, 54, 40, dw, (-(dh as i32)) as u32, 0x20_0001, 0, len as u32, 2835, 2835, 0, 0] { f.extend(x.to_le_bytes()); } let mut mx = [0u8; 4]; for c in p.chunks_exact(4) { f.extend([c[2], c[1], c[0], 255]); for i in 0..4 { mx[i] = mx[i].max(c[i]); } }
+        let p = std::slice::from_raw_parts(self.up.add(o), len); let mut f = Vec::with_capacity(len + 54); f.extend(b"BM"); for x in [(len + 54) as u32, 0, 54, 40, dw, (-(dh as i32)) as u32, 0x20_0001, 0, len as u32, 2835, 2835, 0, 0] { f.extend(x.to_le_bytes()); } let mut mx = [0u8; 4]; for c in p.chunks_exact(4) { f.extend([c[2], c[1], c[0], if big { c[3] } else { 255 }]); for i in 0..4 { mx[i] = mx[i].max(c[i]); } }
         let _ = std::fs::write(format!("{}.stages-{n:02}.bmp", env("D1_LOG").unwrap_or_default()), f); l!("STAGE {n:02} {what} {:#x} {w}x{h} {fmt:?} max {mx:?} after draw {}", k.0, self.draws); self.destroy(tmp);
     }
     /// The console driver's copy program: `size` pixels from image s (offset in its words 6 and 7) to image d. The game draws into
@@ -1163,7 +1163,7 @@ impl Vk {
         self.layout(img, vk::ImageAspectFlags::COLOR, GEN, vk::ImageLayout::PRESENT_SRC_KHR);
         if let Some((im, tw, th)) = src { if env("D1_SELFTEST").is_some() && frame == 90 { self.barrier(); self.rec.cmd_clear_color_image(im, GEN, &vk::ClearColorValue { float32: [1.0, 0.0, 1.0, 1.0] }, &[COLOR]); } if gamelog::due("D1_SHOT", frame) { self.shot(im, w.min(tw), h.min(th), frame); } }
         // The live link's clips: shrunk by the GPU, read after the wait that happens here anyway.
-        let mut snap = None; if let (Some((im, tw, th)), Some(sw)) = (src, live::due(frame)) { let (w, h) = (w.min(tw), h.min(th)); let sh = ((sw * h) as f32 / w.max(1) as f32 * view::WIDE / view::shape()) as u32; let n = (sw * sh * 4) as usize; let off = (self.up_off + 255) & !255;
+        let mut snap = None; if let (Some((im, tw, th)), Some(sw)) = (src, live::due(frame)) { let (w, h) = (w.min(tw), h.min(th)); let (sw, sh) = if sw >= w { (w, h) } else { (sw, ((sw * h) as f32 / w.max(1) as f32 * view::WIDE / view::shape()) as u32) };      /* asked for the whole size: pixel for pixel. A window that is not quite 16:9 made 1071 lines of 1080, and edges cannot be judged by that (30 Dec 2026) */ let n = (sw * sh * 4) as usize; let off = (self.up_off + 255) & !255;
             if self.small.as_ref().is_some_and(|i| (i.w, i.h) != (sw, sh)) { let i = self.small.take().unwrap(); self.destroy(i); self.begin(); }
             if self.small.is_none() { self.small = self.image(sw, sh, vk::Format::R8G8B8A8_UNORM, vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED).ok(); }
             if let (Some(t), true) = (self.small.as_ref().map(|i| i.img), off + n <= self.up_end()) { self.barrier(); self.rec.cmd_blit_image(im, GEN, t, GEN, &[vk::ImageBlit { src_subresource: s, dst_subresource: s, src_offsets: [Default::default(), o(w, h)], dst_offsets: [Default::default(), o(sw, sh)] }], vk::Filter::LINEAR); self.barrier();

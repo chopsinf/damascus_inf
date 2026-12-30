@@ -286,8 +286,8 @@ unsafe fn draw(g: &mut Gpu, mut d: Draw, _ib: u64) {
     revive(g); if let Some(v) = g.vk.as_mut() { v.draw(&g.r, &d); if !v.idles_now() { drag(); } }
     if let Some(t) = g.dump.as_mut() {
         let (c, s, u) = (&g.r.ctx, &g.r.sh, &g.r.uc); let pg = |r: usize| (s[r] as u64) << 8 | (s[r + 1] as u64 & 0xff) << 40;
-        let _ = writeln!(t, "  DRAW #{} prim={} count={} inst={} index={:#x}/{} vs={:#x} ps={:#x} stages={:#x} mask={:#x} colctl={:#x} dbctl={:#x} dbrender={:#x} z={:#x}@{:#x} vte={:#x} su={:#x} ena={:#x}/{:#x}",
-            g.draws, u[0x242], d.count, d.instances, d.index, d.index_size, pg(0x48), pg(0x08), c[0x2d5], c[0x8e], c[0x202], c[0x200], c[0], c[0x10], (c[0x12] as u64) << 8, c[0x206], c[0x205], c[0x1b3], c[0x1b4]);
+        let _ = writeln!(t, "  DRAW #{} prim={} count={} inst={} index={:#x}/{} vs={:#x} ps={:#x} stages={:#x} mask={:#x} colctl={:#x} dbctl={:#x} dbrender={:#x} z={:#x}@{:#x} vte={:#x} su={:#x} ena={:#x}/{:#x} aa={:x}/{:x}/{:x} a2m={:x} mask={:x}/{:x} loc={:x?}",
+            g.draws, u[0x242], d.count, d.instances, d.index, d.index_size, pg(0x48), pg(0x08), c[0x2d5], c[0x8e], c[0x202], c[0x200], c[0], c[0x10], (c[0x12] as u64) << 8, c[0x206], c[0x205], c[0x1b3], c[0x1b4], c[0x2f8], c[0x201], c[0x292], c[0x2dc], c[0x30e], c[0x30f], &c[0x2fe..0x302]);
         for i in 0..8 { if c[0x8e] >> (i * 4) & 15 != 0 { let b = 0x318 + i * 15; if c[b] != 0 { let _ = writeln!(t, "     RT{i} base={:#x} pitch={:#x} slice={:#x} view={:#x} info={:#x} attrib={:#x} dcc/cmask={:#x} blend={:#x}", (c[b] as u64) << 8, c[b + 1], c[b + 2], c[b + 3], c[b + 4], c[b + 5], c[b + 7], c[0x1e0 + i]); } } }
         let f = |r: usize| f32::from_bits(c[r]); let _ = writeln!(t, "     viewport scale=({},{},{}) offset=({},{},{}) screen={:x}-{:x} generic={:x}-{:x} vsuser={:x?} psuser={:x?}", f(0x10f), f(0x111), f(0x113), f(0x110), f(0x112), f(0x114), c[0xc], c[0xd], c[0x90], c[0x91], &s[0x4c..0x5c], &s[0x0c..0x1c]);
         for (n, k) in [("VS", 0x4e), ("PS", 0x0c)] { peek(t, n, q(s[k], s[k + 1]), 20); }
