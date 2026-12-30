@@ -30,7 +30,7 @@ class Sink:
         n = st["bodies"] or 0; old = s.sent.get(key) or dict(bodies=0, wave=0, killed=None, deleted=None); life, how = s.life.get(key, 0), s.killed.get(key, 0); s.sent[key] = st
         if (st["killed"] or 0) != (old["killed"] or 0): life += 1; how = 1; s.sent[key] = {**st, "_gone": n}; n = 0
         elif (st["deleted"] or 0) != (old["deleted"] or 0): life += 1; how = 0; n = 0
-        elif old.get("_gone") == n and st["wave"] == old["wave"]: s.sent[key]["_gone"] = n; n = 0      # nothing new since the kill: it stays empty
+        elif old.get("_gone") == n and st["wave"] == old["wave"]: s.sent[key] = {**st, "_gone": n}; n = 0      # nothing new since the kill: it stays empty
         elif st["wave"] != old["wave"] or n and (not old["bodies"] or "_gone" in old) and key in s.life: life += 1
         s.life[key] = life; s.killed[key] = how
         if not st["carried"] and not n: s.cargo.pop(key, None); s.waves.pop(key, None)
