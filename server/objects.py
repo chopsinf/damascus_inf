@@ -415,7 +415,7 @@ def fill_card(b, chosen={}, light=0):
     return schema.encode(CARD, m, absent)
 # A gun's attack (stat 11) is that gun's own Light, as on the real cards. Where levels count (Trials) the game does 1.02^(level of the gun - level of who is hit), the level of 400 being 60, and less for who is far below. Never a number of our own here:
 # 200 for every gun, fitted on 26 Dec 2026 to people of level 40, made every hit 0.67 of what it should be once they stood at 60 (28 Dec 2026, The Last Word: 51 for 75). Defence (stat 1) stands on no real card and is not read.
-KIT_NODES = {710: "111110010110110000011000101000"}   # the Striker as the kit has it
+KIT_NODES = {710: "111110010110110000011000101000"}   # the Striker as the kit has it. As a thing of one's own it is made from the plain template and needs its tree written in: without it the worn subclass had none (30 Dec 2026)
 def rolls(): return once(os.path.join(HERE, "data", "rolls.json"), read_rolls)
 def read_rolls():
     """data/rolls.json: name and roll of the guns handed out. seeds = the eight bytes that say which option each node has; on = nodes chosen at first."""
@@ -512,7 +512,7 @@ def grow(b, t, chosen={}):
     m, absent, _ = schema.decode(ITEM_LAYOUT, b); h = mark_of(b); c = kind(h)
     it = book().get(c, {}); full = lambda: struct.pack_into("<iiiH", m, 0x38, *((GROWN.get(h, 0), 0, 0) if NOVICE[0] and it.get("slot") == "subclass" else xp(c)), it["track"]) if it.get("nodes") else None   # experience on the tree's own track: every node may be chosen
     skills(m, it, chosen.get(h) or starts(c))
-    if c in KIT_NODES: full(); m[NODES_AT:NODES_AT+36] = bytes(int(x) for x in (chosen.get(h) or KIT_NODES[c]).ljust(36, "0")[:36]); return schema.encode(ITEM_LAYOUT, m, absent)
+    if c in KIT_NODES: m[TREE_AT:TREE_AT+2] = (t[c][0] if c in t else struct.unpack_from("<H", m, TREE_AT)[0]).to_bytes(2, "little"); full(); m[NODES_AT:NODES_AT+36] = bytes(int(x) for x in (chosen.get(h) or KIT_NODES[c]).ljust(36, "0")[:36]); return schema.encode(ITEM_LAYOUT, m, absent)
     if c not in t or not t[c][1] or int.from_bytes(m[TREE_AT:TREE_AT+2], "little") != 0xFFFF: return schema.encode(ITEM_LAYOUT, m, absent)
     full(); m[TREE_AT:TREE_AT+2] = t[c][0].to_bytes(2, "little"); n = (chosen.get(h) or t[c][1]).ljust(36, "0")[:36]; z = ornament(c, n); m[0x26:0x28] = (z["content"] if z else 0xFFFF).to_bytes(2, "little");      # the ornament it carries: from there the game dresses the own figure (Project Tiger, talent_node.py)
     q = seeds_of(h); m[NODES_AT:NODES_AT+36] = bytes(int(x, 36) if x == "0" or j >= len(it.get("nodes", [])) or len(it["nodes"][j]["steps"]) < 2 else step(it["nodes"][j], x, q) + 1 for j, x in enumerate(n)); m[SEEDS_AT:SEEDS_AT+len(q)] = q
