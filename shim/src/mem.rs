@@ -122,6 +122,7 @@ pub unsafe fn low(size: usize, align: usize, ty: u32, prot: u32) -> P {
     if size <= PIECE && align <= PIECE && ty == 0x3000 && prot == 4 { return piece() }
     let size = if ty == 0x3000 && prot == 4 { (size + 0xfff) & !0xfff } else { size }; let ours = ty == 0x3000 && prot == 4 && size != BLOCK && size <= 8 << 20; if ours { let p = taken(size, align.max(0x10000)); if !p.is_null() { return p } }
     let a = align.max(0x10000); let n = (size + 0xffff) & !0xffff;
+    if cargo::in_its_way(size) { let s = (NEXT.load(Relaxed) + a - 1) & !(a - 1); let r = VirtualAlloc(s as P, 0x10000, 0x2000, 1); l!("TEST AID D1_TEST_HEAP={}: {:#x} is taken before the heap comes: {}", cargo::aid(), s, !r.is_null()); }
     for _ in 0..4096 {
         let c = NEXT.load(Relaxed); let s = (c + a - 1) & !(a - 1); if s + n > HI { break }
         if NEXT.compare_exchange(c, s + n + 0x10000, Relaxed, Relaxed).is_err() { continue }

@@ -113,7 +113,7 @@ class Mission(pve.Pve):
         import base64, threading
         who = [h.join[0x20:0x28][::-1].hex() for h in s.seats.values()]; q = base64.urlsafe_b64encode(json.dumps(dict(what=what, act=s.index, id=f"{near.ME}-{s.start:.0f}", who=who, **more)).encode()).decode()
         def tell():
-            got = [hear(q, s.log), *(a for _, a in near.others(f"mission?{q}"))]; w = {}
+            got = [hear(q, s.log), *(a for _, a in near.others(f"mission?{q}", 8.0 if what == "end" else 1.0))]; w = {}      # the end: their server writes the reward down before it answers, 1.2 s on a laptop on 30 Dec 2026, and with one second to answer their places on the page stayed empty
             for a in got:      # what somebody's own server gave him stands in his row of the page
                 if what == "end" and a[:4] == b"won ":
                     try: x = json.loads(a[4:]); w[str(x["who"])] = [(int(c), bytes.fromhex(b)) for c, b in x["got"] if 0 < int(c) < 0xFFFF and len(b) == 368][:4]
@@ -279,6 +279,7 @@ class Mission(pve.Pve):
                 if k not in s.crossed: s.crossed.append(k); s.log(f"   MISSION: seat {host.seat} went through {k[0]:08x}:{k[1]}:{k[2]}")
 # ---- the player of this very server, told by whoever runs the mission
 SEEN = set()      # missions that are written down
+WON = {}      # what the end of each brought, for whoever asks again
 FOE, DEATHS = "0x9b60ab3f", 22      # the event "somebody killed an enemy", and the numbers of the scoreboard (statdefs 0x80aa3d95): 0 kills, 1 assists, 3 melee, 6 super, 8 grenade, 10 primary, 12 special, 14 heavy, 18 precision
 HOW = {"0x723ef0e5": 18, "0xa3b5012e": 10, "0x2ee2104f": 12, "0xc7803293": 14, "0x596ad118": 3, "0x43ed578b": 6, "0xe8a01496": 8}      # events that come with it and ask nothing but this, by the filters in the game's own table of events (0x81656529)
 ENDING = os.environ.get("D1_ENDING") == "1"      # tests: "completed" and the mission's own mark are written down before the last film and stay until the next activity begins (recorded first mission and City arrival; Ad Astra, city_arrival.go, guardian_final.go). Off: after the film, for 0.4 s. Project Tiger warns that a "completed" older than two seconds can stop the game ("unable to activity-chain"), so look at it in the game first
@@ -316,6 +317,7 @@ def hear(q, log):
     except (ValueError, KeyError, TypeError, OverflowError): return b"no"
     t = near.game()
     if not me or not t or t.over or not t.player.chosen or not on() or not 0 < act < 0xFFFF: return b"not here"
+    if what == "end" and i in WON: return WON[i]      # told again: the same answer, nothing is given twice
     p = t.player; again = VISIT.get("id") == i and VISIT.get("at") == max(near.HELD.values(), default=None)
     if what in ("goal", "event", "fell", "found") and not stay(i, act, what): log(f"   MISSION: {what} of {act} refused: not where our game is, or more than can be"); return b"not here"
     if what in ("goal", "event"):      # on patrol (payout.py, SMALL)
@@ -342,7 +344,7 @@ def hear(q, log):
             if stays > .4 and p.track != act: return      # the next one has begun meanwhile
             p.latch = 0; p.track = 0xFFFF; t.over or t.dress("with the mission behind")
         threading.Timer(stays, rest).start()
-        if won: import objects; return b"won " + json.dumps(dict(who=f"{near.MINE:016x}", got=[(objects.kind(c), objects.one(c).hex()) for c in won[:4]])).encode()
+        if won: import objects; WON[i] = b"won " + json.dumps(dict(who=f"{near.MINE:016x}", got=[(objects.kind(c), objects.one(c).hex()) for c in won[:4]])).encode(); return WON[i]
     return b"seen"
 def give(t, c, log):
     """A gun of the mission, for a character who has none for that place yet (D1_STORY_GIVE=1, tests: for everybody); worn at once."""

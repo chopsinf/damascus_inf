@@ -201,8 +201,8 @@ unsafe fn fades() {
 unsafe fn lighthouse() {
     static AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); let Some(f) = gamelog::entered("setup:prologue_intro_loading") else { return }; if AT.swap(f, Relaxed) == f { return }
     std::thread::spawn(|| for _ in 0..3 {
-        let mut b = vec![0u8; 1 << 20]; let (mut p, mut n) = (0x10_e000_0000usize + mem::shift(), 0);
-        while p < 0x11_0000_0000 + mem::shift() { if unsafe { scan::copy(p, &mut b) } { for (i, c) in b.chunks_exact(4).enumerate() { if c == [0x96, 0xed, 0x8a, 0xe0] { for o in [0xccusize, 0x11c] { unsafe {
+        let mut b = vec![0u8; 1 << 20]; let (mut p, mut n) = (0x10_e000_0000usize + cargo::moved(), 0);
+        while p < 0x11_0000_0000 + cargo::moved() { if unsafe { scan::copy(p, &mut b) } { for (i, c) in b.chunks_exact(4).enumerate() { if c == [0x96, 0xed, 0x8a, 0xe0] { for o in [0xccusize, 0x11c] { unsafe {
             let q = (p + i * 4 + o) as *mut u32; if scan::readable(p + i * 4, 0x140) && *((p + i * 4 + 4) as *const [u32; 2]) == [0xbfcedaa5, 0x72730527] && matches!(*q, 0x0bd96ea1 | 0xd2775a2b) && *(q.add(1) as *const [u32; 5]) == [0, 1, 9, 3, 6] { *(q.add(2) as *mut [u32; 5]) = [0; 5]; n += 1; } } } } } } p += 1 << 20; }
         if n > 0 { return l!("DIRECTOR: the Lighthouse, {n} areas private") } std::thread::sleep(std::time::Duration::from_millis(1500));
     });
@@ -225,8 +225,8 @@ unsafe fn areas() {
 fn anew(entered: Option<u64>, had: &std::sync::atomic::AtomicU64) -> Option<u64> { entered.filter(|f| had.swap(*f, Relaxed) != *f) }
 /// Every public area that is in memory now becomes a private one. How many there were.
 unsafe fn shut_public() -> usize {
-    let mut b = vec![0u8; (1 << 20) + 32]; let (mut p, mut n) = (0x10_e000_0000usize + mem::shift(), 0);
-    while p < 0x11_0000_0000 + mem::shift() { if scan::copy(p, &mut b) { for i in public(&b) { let q = p + i * 4; if scan::readable(q, 36) && public(std::slice::from_raw_parts(q as *const u8, 36)) == [0] { *((q + 20) as *mut [u32; 4]) = [0; 4]; n += 1; } } } p += 1 << 20; } n
+    let mut b = vec![0u8; (1 << 20) + 32]; let (mut p, mut n) = (0x10_e000_0000usize + cargo::moved(), 0);
+    while p < 0x11_0000_0000 + cargo::moved() { if scan::copy(p, &mut b) { for i in public(&b) { let q = p + i * 4; if scan::readable(q, 36) && public(std::slice::from_raw_parts(q as *const u8, 36)) == [0] { *((q + 20) as *mut [u32; 4]) = [0; 4]; n += 1; } } } p += 1 << 20; } n
 }
 /// Where in this piece of memory a public area's words begin, counted in words.
 fn public(b: &[u8]) -> Vec<usize> {

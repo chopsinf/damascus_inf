@@ -82,12 +82,12 @@ def standing():
         f = os.path.join(os.environ["D1_USER"], "standing.txt")
         with open(f) as h: return h.read(99).strip() if time.time() - os.path.getmtime(f) < 3 else ""
     except (KeyError, OSError): return ""
-def others(path):
+def others(path, wait=1.0):
     """(copy, answer) of every other server that is up."""
     watch(); l = copies() if PARTY else (); l = sorted(n for n in tuple(UP["copies"]) if not PARTY or n in l)
-    if len(l) < 2: a = [ask(n, path) for n in l]
+    if len(l) < 2: a = [ask(n, path, wait) for n in l]
     else:
-        with concurrent.futures.ThreadPoolExecutor(len(l)) as x: a = list(x.map(lambda n: ask(n, path), l))      # all at once: each may be on another PC
+        with concurrent.futures.ThreadPoolExecutor(len(l)) as x: a = list(x.map(lambda n: ask(n, path, wait), l))      # all at once: each may be on another PC
     yield from ((n, y) for n, y in zip(l, a) if y is not None)
 UP = {"copies": set(), "watched": False, "since": {}, "sought": {}, "seek": {}, "doing": {}, "way": {}, "old": set()}      # of people: when they began their last search, for which list, and what they search at this moment; old: people whose version cannot tell a match held on their PC to the bots of another one (tale())
 def watch():

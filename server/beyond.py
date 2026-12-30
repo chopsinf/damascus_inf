@@ -7,9 +7,9 @@ NAMES = ("partysize", "pve", "mission", "strike", "raid", "openworld", "hall"); 
 if ON:
     try: M = {n: importlib.reload(sys.modules[n]) if AGAIN and n in sys.modules else importlib.import_module(n) for n in NAMES}
     except (ImportError, OSError) as e: M, WHY = {}, f"{type(e).__name__}: {e}"
-DOORS = {397: 398, 551: 162}      # nodes of the Director that are lists without a map, and the place behind each: the one activity of the same name and sort that has a map all year round (this build's table of activities; 399 is the Iron Temple during the Iron Banner, 554 the Lighthouse at Halloween)
+DOORS = {397: 398, 551: 162, 332: 27}      # nodes of the Director that are lists without a map, and the place behind each: the one activity of the same name and sort that has a map all year round (this build's table of activities; 399 is the Iron Temple during the Iron Banner, 554 the Lighthouse at Halloween; 27 is the Prison of Elders whose script runs to its end in the model, nobody has seen it in the game; 333 and 334, Challenge of the Elders, have a scoring of their own that nothing here runs: refused)
 def mapless(mode, a, worlds):
-    """A list outside the Crucible that nothing here can play (Prison of Elders 332, the weekly stories 573 to 577): refused by closed() below. Without this it got a map of the Crucible (30 Dec 2026)."""
+    """A list outside the Crucible that nothing here can play (Challenge of the Elders 333 and 334): refused by closed() below. Without this it got a map of the Crucible (30 Dec 2026)."""
     return os.environ.get("D1_REFUSE") == "1" and a.get("world") not in worlds and any(w in (a.get("type") or "").upper() for w in ENEMIES)
 def strike(mode, chosen, log):
     """A strike playlist or the Nightfall: the strike it plays now, in place of the list. -> (activity, what the console chose, with that number in it); everything else as it came."""

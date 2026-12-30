@@ -196,9 +196,9 @@ def answer(player, vendor, question, pick=-1):
     if i and i.get("line") and k.get(i["line"][0]) == 0xFFFFFFFF: raise ValueError(f"{i['name']} was finished before")
     return take(player, c)
 VISITS = {8234: {38: 0, 37: 1, 35: 2}}      # "Welcome to the Reef": Variks, Master Ives, Brother Vance
-WALKED = 1448, 1473      # "Bad Blood" and "King of the Mountain" to "A New Flame", the story of Rise of Iron
+WALKED = 1439, 1448, 1473      # "Pretender to the Throne" to "Blighted Chalice", "Bad Blood" and "King of the Mountain" to "A New Flame", the story of Rise of Iron
 def finished(player):
-    """{value number: -1} of the quest lines this character has behind it. Those with the ready-made outfit have the ten missions of WALKED marked as done (objects.DONE), but the value of the line stayed at 0, "never begun", and by that the game's own director (nodes 26, 30, 32, 33, 44 of the page
+    """{value number: -1} of the quest lines this character has behind it. Those with the ready-made outfit have the missions of WALKED marked as done (objects.DONE), but the value of the line stayed at 0, "never begun", and by that the game's own director (nodes 26, 30, 32, 33, 44 of the page
     0x80A6004D) hides Bad Blood, the patrol of the Plaguelands, Wrath of the Machine, the Iron Temple and The Wretched Eye: "its not there" (30 Dec 2026). Who carries a step of such a line is still on it, and a character from the beginning (novice) has to walk it. What the lines open at the vendors opens with them."""
     k = {int(v): n for v, n in career.of(player).get("lines", {}).items()}
     if os.environ.get("D1_PVE") == "1" and player.slots and not player.novice():

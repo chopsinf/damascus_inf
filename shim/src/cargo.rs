@@ -1,10 +1,20 @@
 //! What is loaded into the heap for pictures and shapes of a copy without a picture (27 Dec 2026): every memcpy of the game into it, by caller and size. D1_CARGO=1 writes a table every ten seconds. Only measuring.
 use super::*; use std::collections::BTreeMap;
 type Copy = unsafe extern "system" fn(*mut u8, *const u8, usize) -> *mut u8; static REAL: AtomicUsize = AtomicUsize::new(0); const HEAP: std::ops::Range<usize> = 0x10_4642_0000..0x10_e642_0000;
-/// Where that heap lies in this copy: always at the same place on Windows. Higher with D1_HIGH, and there wherever the game's reservation of exactly this size came to lie, should something else on a Mac have been in the way.
+/// Where that heap lies in this copy: wherever the game's reservation of exactly this size came to lie. Nearly always the same place, higher with D1_HIGH; but should something else be in the way, mem::low goes on to the next place, on Windows too (30 Dec 2026: one start of 8 on the Razer, 0xa0000000 higher; everything that comes later lies as much higher).
 static AT: AtomicUsize = AtomicUsize::new(0);
 pub fn heap() -> std::ops::Range<usize> { let a = AT.load(Relaxed); if a != 0 { return a..a + (HEAP.end - HEAP.start) } let s = mem::shift(); HEAP.start + s..HEAP.end + s }
-pub fn reserved(a: usize, n: usize) { if mem::shift() != 0 && n == HEAP.end - HEAP.start && AT.load(Relaxed) == 0 { if a != heap().start { l!("CARGO: the heap lies at {a:#x}, not at {:#x}", heap().start); } AT.store(a, Relaxed); } }
+/// How much higher than usual the heap lies, and with it what the game loads behind it: for whoever looks for something in a fixed stretch of memory.
+pub fn moved() -> usize { if aid() == 2 { return mem::shift() } over(heap().start) }
+/// D1_TEST_HEAP, only for tests: 1: something else lies where the heap usually comes to lie (mem::low), so that it goes one place further on, as it did once by itself; 2: the same, and the searches look where they looked before 30 Dec 2026 (they find nothing then).
+pub fn aid() -> u8 { static A: std::sync::OnceLock<u8> = std::sync::OnceLock::new(); *A.get_or_init(|| env("D1_TEST_HEAP").and_then(|x| x.parse().ok()).unwrap_or(0)) }
+/// The first time the game asks for this heap, and only with that aid: is its usual place to be taken from it?
+pub fn in_its_way(n: usize) -> bool { static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false); aid() != 0 && first(n, 0) && !DONE.swap(true, Relaxed) }
+fn over(start: usize) -> usize { start.saturating_sub(HEAP.start) }
+#[test] fn a_heap_that_lies_higher_takes_the_search_along() { assert_eq!(over(HEAP.start), 0); assert_eq!(over(0x10_e643_0000), 0xa001_0000); assert!(first(0xa000_0000, 0) && !first(0x1000, 0) && !first(0xa000_0000, 0x10_e643_0000)); }
+/// Is this the game's reservation of that heap, and the first of it?
+fn first(n: usize, at: usize) -> bool { n == HEAP.end - HEAP.start && at == 0 }
+pub fn reserved(a: usize, n: usize) { if first(n, AT.load(Relaxed)) { if a != heap().start { l!("CARGO: the heap lies at {a:#x}, not at {:#x}", heap().start); } AT.store(a, Relaxed); } }
 static SEEN: std::sync::Mutex<BTreeMap<(usize, usize, u32), (u64, u64)>> = std::sync::Mutex::new(BTreeMap::new());
 /// Where the game's own table of imported functions holds this one.
 pub unsafe fn slot(dll: &str, name: &str) -> Option<*mut usize> {
