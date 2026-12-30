@@ -61,6 +61,10 @@ def unseen(s, now, p):
     F = [q for u, q in s.known() if now - u < 6]
     if any(dist(q, p) < 9 for q in F): return False
     a = F and s.k.rays([((q[0], q[1], q[2] + 1.6), (p[0], p[1], p[2] + 1.0)) for q in F]); return not F or bool(a) and all(a)      # True: something solid between
+def covered(s, now, feet, p):
+    """Is the way to a friend who is down out of their sight as well, not only the place? D1_COVERED_WAY=0: only the place. 16 of the 56 who fell to the person on the evening of 30 Dec 2026 were on such a way a second before."""
+    if not unseen(s, now, p): return False
+    return not s.does('D1_COVERED_WAY') or dist(feet, p) < 5 or all(unseen(s, now, tuple(a + (b - a) * k for a, b in zip(feet, p))) for k in (.35, .7))
 def rather(s, now, feet, T, pals):
     """Hurt and nobody in sight: is there a friend close by who can be helped up now, where none of them known can see? Then that before sitting in cover; for a person from further away and hurt worse."""
     if s.alone or not (s.crates and s.crates.revives): return False
@@ -70,7 +74,7 @@ def rather(s, now, feet, T, pals):
         m = i in s.people(); d = dist(p, feet)
         if i == s.num or i in pals or s.passed.get(i, 0) > now or d > (25 if m else 14) or s.hp < (.35 if m else .5): continue
         b = s.bodies.of(i, now) if s.bodies else None; w = b[0] if b and b[0] > 0 else 7 * max(1, sum(x > (s.crates.round_at or 0) for x in T.falls.get(i, ())))
-        if w - (now - t) <= d * 1.25 / 5 + 1 and unseen(s, now, p): r = True; s.count['helped rather than hid'] += 1; break
+        if w - (now - t) <= d * 1.25 / 5 + 1 and covered(s, now, feet, p): r = True; s.count['helped rather than hid'] += 1; break
     s.brave = now + .5, r; return r
 def wiped(s, now, T):
     """Nobody of us stands any more."""
@@ -110,7 +114,7 @@ def turn(s, now, feet, T, pals, floor, press):
         if far > 60: note(s, now, T, 'too far'); continue
         ask = 'brave' in s.w and i in s.people() and unseen(s, now, p)      # a person, and none of them can see the place: a friend goes
         if near > allow + ask: note(s, now, T, 'too many of them there'); continue
-        if s.does('D1_SAFE_HELP') and i not in s.people() and not unseen(s, now, p): note(s, now, T, 'they can see the place'); continue      # 8 of the 35 who fell to the person alone against three were on their way to a body he was looking at (30 Dec 2026)
+        if s.does('D1_SAFE_HELP') and i not in s.people() and not covered(s, now, feet, p): note(s, now, T, 'they can see the place'); continue      # 8 of the 35 who fell to the person alone against three were on their way to a body he was looking at (30 Dec 2026)
         if left > way + 1: note(s, now, T, 'not yet time'); continue
         if s.hp < 1.1 and known and far > 4 and not ask and not ('brave' in s.w and s.brave[1] and now < s.brave[0]): note(s, now, T, 'hurt'); continue
         if not s.mine_to_help(now, i, far, T):

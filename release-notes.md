@@ -1,8 +1,13 @@
-**The bots look at what you carry, and Restoration can be finished.**
+**The bots look at what you carry and play as a team, and Restoration can be finished.**
+
+There is no 0.1.41: our own check stopped it.
 
 **Bots, switched on, not yet played against people**
 - Shotgun or fusion rifle: from skill 3.5 up they keep their distance, back off and shoot instead of running in, also when they are angry.
 - Sniper rifle: they leave its line and take another way.
+- As a team: they go together, stay in cover until they are whole, let you come when they are fewer (only in modes with rounds, and not for ever) and keep their super for when it helps.
+- They do not walk up an open line at you beyond 20 meters, and change place or gun after two sniper shots.
+- They run to a fallen friend only when the way there is out of sight.
 - They go by the gun in your hands, the inspect screen and what has killed in this match. That is not written down.
 - Every match leaves one line of numbers about the bots in logs/play/matches.txt, without names.
 

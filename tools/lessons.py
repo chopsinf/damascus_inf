@@ -240,7 +240,7 @@ def began(f):
     """When that match began, by its name."""
     m = re.search(r'-(\d{4}-\d{6})-\d+\.play\.gz$', f); e = os.path.getmtime(f)
     if not m: return 0
-    try: t = time.mktime(time.strptime(f'{time.localtime(e).tm_year}-{m[1]}', '%Y-%m%d-%H%M%S')); return t if t <= e + 60 else 0
+    try: q = m[1]; t = time.mktime((time.localtime(e).tm_year, *(int(q[i:i + 2]) for i in (0, 2, 5, 7, 9)), 0, 0, -1)); return t if t <= e + 60 else 0
     except ValueError: return 0
 HEAD = re.compile(r"# play [12] \| [a-z0-9_]{1,40} \| [A-Za-z0-9 :'-]{0,40} \| alone [01]"); W_ = r'(?:[pb]\d{1,2}|-)'
 CELL = re.compile(rf'T\d{{1,6}}|G[pb]\d{{1,2}} -?\d{{1,3}}|K\d{{1,6}} {W_} {W_} [a-z_]{{1,14}}(?: precise)?|[pb]\d{{1,2}}(?: -?\d{{1,7}}){{3}} \d{{1,3}} [01] \d{{1,5}} (?:-|\d{{1,2}}(?:,\d{{1,2}})*)(?: \d(?:\.\d{{1,2}})? [a-z]{{1,10}}(?: g[012] [GSM-]{{3}})?| g[012])?|B[pb]\d{{1,2}} (?:titan|hunter|warlock|-) (?:[a-z]{{1,12}}|-)(?: [A-Za-z]{{1,30}}){{0,24}}(?: ; (?:-|[a-z_]{{1,14}} \d{{1,2}}(?:\.\d)? \d{{1,3}}(?:\.\d)?(?: exotic)?)){{3}} ; [a-z_ -]{{1,60}}')

@@ -11,12 +11,12 @@ LANE = 15.0       # from here on a sniper is the better one: out of his line
 WATCH = 4         # seconds the gun stays on the corner he went round
 # ----
 QUICK = {'air_dodge', 'ground_dodge', 'third_jump', 'after_blink', 'shoulder_charge', 'faster_sprint', 'hangs_in_the_air', 'ShoulderCharge', 'Blink', 'Shadestep'}      # exotics and skills that carry one in: he is there sooner
-Arms = collections.namedtuple('Arms', 'near lane quick', defaults=(0, False, False))      # near: keep further off than this; lane: his long lines are his; quick: moves better than others
+Arms = collections.namedtuple('Arms', 'near lane quick kinds', defaults=(0, False, False, ()))      # near: keep further off than this; lane: his long lines are his; quick: moves better than others
 def weigh(kinds, held, tags):
     """kinds: the guns known to be his; held: the one in his hands, None: not known."""
     quick = bool(QUICK & set(tags)); n = max((NEAR.get(k, 0) for k in kinds), default=0)
     if n and held is not None and held not in NEAR: n -= OTHER      # he has to change first
-    return Arms(n + SOONER * quick if n else 0, 'sniper' in kinds and held in (None, 'sniper'), quick)
+    return Arms(n + SOONER * quick if n else 0, 'sniper' in kinds and held in (None, 'sniper'), quick, tuple(sorted(kinds)))
 def steps(a, b, side, d, gun, mad, away=None):
     """The ways to step in a fight against somebody with these arms, best first; None: as always. b: where he is; gun: the one in one's hands; away: the direction of cover near by."""
     if a.near:
