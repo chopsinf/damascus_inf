@@ -9,7 +9,7 @@ Lines:  T tenths since the beginning | WHO x y z (cm) health (100ths, 200 = full
   sees: numbers of the bots that have a free line to him; behind that of a bot its skill and what it is doing
 lessons.py table [FOLDER ..] [OUT=FILE]: works the table out of all recordings (server/data/lessons.json): a few dozen middle values, people only.
 lessons.py show FILE: what is in one"""
-import sys, os, subprocess, gzip, json, math, random, threading, time, collections, glob, re
+import sys, os, subprocess, types, gzip, json, math, random, threading, time, collections, glob, re
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); HZ = 10; MOST = 200; MIN = 60      # MIN: seconds a match has to last to be kept
 KINDS = (('melee', '1389b1ca', '1de23d6a', 'fb76245a'), ('super', '7225dcf5'), ('grenade', '2454d47c'), ('heavy', 'e73c1b15'), ('auto rifle', 'd0945716'), ('hand cannon', '2d48c7c1'), ('pulse rifle', '4fc93b16'), ('scout rifle', '10657965'), ('shotgun', '461f4620'), ('sniper', 'f56f6e6e'), ('fusion', '421ef1ad'), ('sidearm', 'cc4f434d'))
 PERSON = lambda n: n is not None and (n == 1 or 7 <= n < 12 or 26 <= n < 32)      # the numbers of people; all others are test players
@@ -53,10 +53,14 @@ class Recorder(threading.Thread):
                 if most: a = time.perf_counter(); s.look(t, most); s.spent += time.perf_counter() - a; s.looks += 1
             except Exception as e:
                 if repr(e) != s.why: s.why = repr(e); print('recording: ' + s.why, flush=True)
-                s.file = None; s.lines = []; time.sleep(5)
+                f, s.file, s.lines = s.file, None, []
+                try: f and os.path.exists(f) and os.replace(f, f[:-5])      # what there is, is kept
+                except OSError: pass
+                time.sleep(5)
             time.sleep(max(.02, 1 / HZ - (time.time() - t)) if most else 5)
     def look(s, t, most):
-        c = s.crates; seat = c.seats.get(c.now, {}); P = [p for p in s.crew if p.alive and p.all_ and t - p.all_[0] < .5 and seat.get(p.num) == p.n]      # only where the seats' numbers are the ones the eyes tell
+        c = s.crates; seat = c.seats.get(c.now, {}); P = [types.SimpleNamespace(n=p.n, num=p.num, skill=p.skill, mode=p.mode, k=p.k, pulls=getattr(p, 'pulls', None), all_=a) for p in s.crew if p.alive and (a := p.all_) and t - a[0] < .5 and seat.get(p.num) == p.n]      # taken once: the heads go on meanwhile, and whoever fell between two looks had nothing to read any more (a match in three pieces, 30 Dec 2026)
+             # only where the seats' numbers are the ones the eyes tell
         if s.file and (s.match != (c.match, s.world()) or t - s.last > 45): s.shut()
         if not P or os.environ.get('D1_LESSONS') != 'bots' and not any(PERSON(seat.get(i)) for p in P[:1] for i in p.all_[1]): s.kills and not s.file and s.kills.clear(); return      # nobody to learn from
         if os.environ.get('D1_LESSONS') != 'bots' and not everybody(s.root) and not alone_here(seat, P[0].all_[1]): s.file and s.shut(); return      # a friend is in it: not one line
@@ -72,14 +76,15 @@ class Recorder(threading.Thread):
         while s.new: i = s.new.pop(); i in all_ and l.insert(0, f'G{s.no[i]} {all_[i][0]}')
         s.lines.append('|'.join(l)); len(s.lines) > 15 * HZ and s.pour()
     def count(s, P):
-        """Shots of everybody since the beginning. Each copy counts for itself what it has heard, so only what one copy's number grew by counts, and of several the most."""
-        more = collections.Counter()
+        """Shots of everybody since the beginning. Each copy counts for itself what it has heard: of several the one that heard most, over the whole match; look by look the same shot counted twice when two copies told it a moment apart. A copy does not hear its own player, whose trigger counts instead (30 Dec 2026)."""
         for p in P:
+            was, s.heard[p.n, 'own'] = s.heard.get((p.n, 'own')), p.pulls if p.pulls is not None else s.heard.get((p.n, 'own'))
+            if p.pulls is not None and was is not None and 0 < p.pulls - was < 40: s.sum[p.n, p.num] += p.pulls - was
+            s.shots[p.num] = max(s.shots[p.num], s.sum[p.n, p.num])
             for i, d in p.k.does.items():
-                if len(d) < 3: continue
+                if len(d) < 3 or i == p.num: continue
                 was, s.heard[p.n, i] = s.heard.get((p.n, i), d[2]), d[2]
-                if 0 < d[2] - was < 40: more[i] = max(more[i], d[2] - was)
-        s.shots.update(more)
+                if 0 < d[2] - was < 40: s.sum[p.n, i] += d[2] - was; s.shots[i] = max(s.shots[i], s.sum[p.n, i])
     def who(s, i, seat):
         if i is None: return '-'
         if i not in s.no: k = 'p' if PERSON(seat.get(i)) else 'b'; free = [x for x in range(1, 25) if f'{k}{x}' not in s.no.values()]; s.no[i] = f'{k}{s.r.choice(free[:12])}'; s.new.append(i)
@@ -87,7 +92,7 @@ class Recorder(threading.Thread):
     def begin(s, t, most, seat):
         d = os.path.join(s.root, 'logs', 'play'); os.makedirs(d, exist_ok=True); keep(d, most)
         for f in glob.glob(os.path.join(d, '*.part')): t - os.path.getmtime(f) > 120 and os.replace(f, f[:-5])      # left over from a PC that went off; a younger one is still being written by somebody
-        s.t0 = s.last = t; s.no = {}; s.new = []; s.heard, s.shots = {}, collections.Counter(); s.match = s.crates.match, s.world(); s.kills = collections.deque((k for k in s.kills if t - k[1] < 2), maxlen=200); what = s.crates.what.get(s.crates.now, b'').decode('utf-8', 'replace'); s.lines = [f'# play 1 | {s.world()} | {what} | alone {int(s.crates.alone)}']
+        s.t0 = s.last = t; s.no = {}; s.new = []; s.heard, s.shots, s.sum = {}, collections.Counter(), collections.Counter(); s.match = s.crates.match, s.world(); s.kills = collections.deque((k for k in s.kills if t - k[1] < 2), maxlen=200); what = s.crates.what.get(s.crates.now, b'').decode('utf-8', 'replace'); s.lines = [f'# play 1 | {s.world()} | {what} | alone {int(s.crates.alone)}']
         s.file = os.path.join(d, f"{s.world()}-{time.strftime('%m%d-%H%M%S', time.localtime(t))}-{os.getpid() % 1000}.play.gz.part"); s.pour()
     def pour(s):
         l, s.lines = s.lines, []; b = gzip.compress(('\n'.join(l) + '\n').encode(), 5) if l else b''

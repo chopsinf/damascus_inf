@@ -7,7 +7,7 @@ What was left lying: back in orbit the blue, Legendary and Exotic ones come to t
 import os, random, struct, threading, time
 import objects
 CRYPTARCHS, TRACK = (17, 37, 121), 129; GROUND, ROWS, WIDE, MANY = 0x3E90, 0x3E98, 0x38, 64; LYING = 3
-REP = dict(encoded=5, encrypted=30, decoherent=75, legendary=75, exotic=250)      # Cryptarch's reputation for each: Project Tiger, reputation-rules.yaml, cryptarch_decode
+REP = dict(encoded=5, encrypted=30, decoherent=50, legendary=75, exotic=250)      # Cryptarch's reputation for each. 30 and 50: recordings of the real servers (May to July 2026, on the PS3 servers, whose version stands at July 2016, build 51539; Ad Astra; lovingly, Jim). 5, 75 and 250 have no measured source: Project Tiger, reputation-rules.yaml, cryptarch_decode, marked "notes" there
 SOURCE = dict(exotic="exotic"); PARTS, MATERIALS = 1604, 4553; ORDER = ("minor", "elite", "major", "ultra")
 def on(): return objects.ESTATE and bool(table()[0])
 def table():

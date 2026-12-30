@@ -150,6 +150,15 @@ def before(version):
     if not z.is_file() or sha(z) != d['sha256']: z.parent.mkdir(parents=True, exist_ok=True); update.fetch(f'https://github.com/{REPO}/releases/download/v{d["version"]}/{ZIP}', z, wait=15000)
     if sha(z) != d['sha256']: stop('the last release did not come whole')
     return z
+def runs(z):
+    """Does everything in the package find its modules with the Python that goes along (packtest.py)? Only Windows can ask that Python."""
+    if os.name != 'nt': return say('packtest: not on this system')
+    with tempfile.TemporaryDirectory() as d:
+        with zipfile.ZipFile(z) as q: q.extractall(d)
+        r = subprocess.run([sys.executable, '-B', str(R / 'tools/packtest.py'), os.path.join(d, 'app')], capture_output=True, text=True, encoding='utf-8', errors='replace', stdin=subprocess.DEVNULL, timeout=120)
+    if r.returncode: stop('the package does not run with its own Python: ' + (r.stdout + r.stderr).strip()[-600:])
+    say('packtest:', r.stdout.strip().splitlines()[-1][:120] if r.stdout.strip() else 'fine')
+
 def look(z, tree, version, last, seen_=()):
     """Everything in the zip has to be explained by our own commit. seen_: files whose words the owner has looked at (--looked FILE,FILE)."""
     import checkzip as cz, make_release as m
@@ -231,6 +240,7 @@ def main(a):
         if not up and '--from-github' not in a: anonymous(C); git(C, 'push', '-q', '--atomic', f'git@github.com:{REPO}.git', *([] if only else [f'{commit}:refs/heads/main']), f'{commit}:refs/tags/{b}')
         z = fetched(commit, b, WORK / f'v{v}' / ZIP)
     look(z, C, v, last, seen_)
+    runs(z)
     if dry: say('DRY RUN: here it would be signed', 'with the key that lies here' if SIGN.is_file() else '(NO signing key on this machine)', 'and sent', 'with the key for GitHub that lies here' if KEY.is_file() else '(NO key for GitHub on this machine)', '. Nothing has left this PC:', z); return
     if only: return say(f'BUILD ONLY: GitHub built it and it is as it should be. Not signed, nobody gets it: {z}. Take {b} away on the page when you are done')
     run(sys.executable, T / 'sign.py', z); j = z.with_name('latest.json'); d = signed(j, z, v); say('signed'); git(C, 'tag', '-f', '-a', f'v{v}', '-m', j.read_text('utf-8'), commit)

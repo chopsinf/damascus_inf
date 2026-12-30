@@ -169,16 +169,16 @@ def begin(log):
     except Exception as e: log(f"   STATS FAILED: begin: {type(e).__name__} {e}")
 # ---- once: what the logs of this copy still know
 FIRST = (26, 1228, 2212)      # the build from which a fall from the map was no kill of whoever stood near (match.py fallen())
-def fill(log):
+def fill(log, folder=""):
     """The matches that were held on this PC, out of its last logs. Only where our seat is certain: this server had one number all the time, and exactly one seat was kept for its account."""
-    f = near.log_of(".server.log"); d = os.path.dirname(f) if f else ""; l = []
+    f = near.log_of(".server.log"); d = os.path.dirname(f) if f else ""; d = folder or d; l = []
     for n in sorted(os.listdir(d)) if d else ():
         if re.fullmatch(r"\d{8}-\d{6}\.server\.log", n) and os.path.join(d, n) != f:
             try: l += past(os.path.join(d, n))
             except (OSError, ValueError, IndexError, KeyError) as e: log(f"   STATS: {n} is left out: {type(e).__name__} {e}")
     with LOCK:
         b = read(log); have = [x["t"] for x in b["matches"].values()]; l = [x for x in l if all(abs(x["t"] - t) > 60 for t in have)]
-        if l: b["matches"] = {x["id"]: x for x in (*l, *b["matches"].values())}; b["lines"] = [line(x) for x in b["matches"].values()]; b["since"] = min(b["since"], min(x["t"] for x in l))
+        if l: b["matches"] = {x["id"]: x for x in sorted((*l, *b["matches"].values()), key=lambda x: x["t"])}; b["lines"] = [line(x) for x in b["matches"].values()]; b["since"] = min(b["since"], min(x["t"] for x in l))
         b["filled"] = 1; save(log); log(f"   STATS: {len(l)} matches out of the logs")
 def past(f):
     """The matches of one server log, in which our own seat is certain."""
@@ -274,3 +274,7 @@ def told(l, since):
         o.append("\t".join(map(str, ("sum", a, m, w, z["n"], z["won"], z["lost"], z["k"], z["d"], z["a"], ratio(z["k"], z["d"]), ratio(z["k"] + z["a"] / 2, z["d"]), f"{100 * z['won'] / full:.0f} %" if full else "-", z["s"], ",".join(map(str, t)), ",".join(f"{KINDS[q][0]}:{v}" for q, v in sorted(z["w"].items(), key=lambda y: -y[1]))))))
     for n in sorted(used): x = l[n]; o.append("\t".join(map(str, ("match", n, f"{day(x['t'], False)}, {time.strftime('%H:%M', time.localtime(x['t']))}", ("Private " if x["priv"] else "") + x["mode"], maps().get(x["map"], ""), dict(won="Victory", lost="Defeat", draw="Draw", left="Left").get(x["end"], "Cut off"), *(x[c + i] for c in ("", "p", "b") for i in "kda")))))
     return "\n".join(o) + "\n"
+if __name__ == "__main__":      # python server/stats.py LOGS USER: the matches in the server logs of the folder LOGS into the book in USER, only while no game is open. What the book has already stays as it is
+    import subprocess
+    if "damascus_inf.exe" in subprocess.run(["tasklist"], capture_output=True, text=True, errors="replace").stdout.lower(): sys.exit("Close the game first: it writes this book itself.")
+    d, os.environ["D1_USER"] = map(os.path.abspath, sys.argv[1:3]); fill(print, d)

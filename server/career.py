@@ -159,12 +159,20 @@ def add(player, c, n):
 def stacks(player):
     """[(slot, what, how many)] for the profile."""
     k = of(player); return [(0, COIN, k["coins"]), (1, 889, k["motes"]), (2, 1604, 200 if not player.novice() else k.get("stuff", {}).get("1604", [0])[0]), (3, 872, k["strange"])] + [(at, int(c), n) for c, (n, at) in k.get("stuff", {}).items() if c != "1604"] + ([] if player.novice() else [(278, 870, 200), (279, 871, 200)])
-SCRAP = {"common": (0, 1), "uncommon": (25, 1), "rare": (75, 2), "legendary": (150, 4), "exotic": (250, 6)}      # Glimmer, Weapon Parts for what is taken apart: a guess, the real servers' numbers are not known
+SCRAP = {"rare": (75, 2), "legendary": (150, 4), "exotic": (250, 6)}      # Glimmer, Weapon Parts for what is taken apart: A GUESS, no recording of the real servers shows one of these
+# White and green: every case in the recordings of the real servers (Ad Astra's captures of June and July 2026), (Glimmer, how many of the material), as often as it came. Never 18 or 19 Glimmer, so nothing is made up in between. Green gives a material too, white none, and a white Ghost gave nothing at all (one case).
+WHITE = [(16, 0)] * 11 + [(17, 0)] * 11 + [(20, 0)] * 7; GREEN = [(17, 1), (17, 1), (20, 1), (33, 2), (34, 2), (36, 3)]
+STUFF = {"primary": 1604, "special": 1604, "heavy": 1604}      # what it is made of: Weapon Parts, everything else Armor Materials (4556 here, hash 5bed86b6; the recordings are of another build and call them 4581)
+def scraps(it, r):
+    """What a piece gives: [(what, how many)]."""
+    k, slot = it.get("rarity"), it.get("slot")
+    if k in ("common", "uncommon"): g, m = r.choice(WHITE if k == "common" else GREEN) if slot != "ghost" else (0, 0); return [(869, g), (STUFF.get(slot, 4556), m)]
+    return [*zip((869, 1604), SCRAP[k])] if k in SCRAP else []
 def scrap(player, h):
     """Somebody from the beginning gets something for what it takes apart; the others have both without end."""
     if not objects.ESTATE: return
     import jobs; jobs.scrapped(player, h)
-    if player.novice() and (x := SCRAP.get(objects.book().get(objects.kind(h), {}).get("rarity"))): add(player, 869, x[0]); add(player, 1604, x[1])
+    if player.novice(): [add(player, c, n) for c, n in scraps(objects.book().get(objects.kind(h), {}), __import__("random")) if n]
 def pay(player, costs):
     """All of it or nothing. ValueError says what is missing."""
     for c, n in costs.items():

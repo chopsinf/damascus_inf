@@ -246,6 +246,7 @@ class Far:
         if any(x.startswith('GAME: phase 8') for x in t) and t[-1][0] != 'M': s.over(n)
     def over(s, n): s.file.pop(n, None); (s.root / 'logs' / f'.nowfar{n}').unlink(missing_ok=True)
 class Serve:
+    held = [], 0.0      # who waits for room, and when the log was told
     STEP = 1.3      # seconds between two starts
     def __init__(s, root, person, game=None):
         s.root, s.person, s.standin = root, person, game; s.n = 0; s.copies = {}; s.head = None; s.playing = (); s.changed = 0; s.last = 0; s.said = None; s.words = ''; s.off = 0; s.big = s.small = 0; s.tried = -1e9; s.seated = set(); s.orders = queue.Queue(); s.live = []; s.lock = threading.Lock(); s.spare = 0; s.due = []; s.limit = 99, False, ''
@@ -334,9 +335,11 @@ class Serve:
         for n in s.watch.look(now) if run else (): s.lost(s.copies[n], 'hangs')
         why = ''; new = [n for n in want if n not in s.copies]; dead = [c for c in s.copies.values() if not c.game and c.n in want and now >= c.next]; owed = sum(max(0, EACH - used(c.game)) for c in run if c.game and now - c.began < 90)      # those that are still loading take theirs in a moment
         most = max(cores(), len(want) if s.standin and not os.environ.get('D1_BOTS_MOST') else 0) + (6 if os.environ.get('D1_MORE') and any(n in MORE for n in want) else 0)
-        full = sum(bool(c.game) for c in s.copies.values()); left = room(memory(), owed); fit = min(left, max(0, most - full)); rest = [n for n in want if not (n in s.copies and s.copies[n].game)]; good = [n for n in rest if n not in s.copies or s.copies[n].fails < 3]
+        full = sum(bool(c.game) for c in s.copies.values()); free = memory(); left = MOST if s.standin else room(free, owed); fit = min(left, max(0, most - full)); rest = [n for n in want if not (n in s.copies and s.copies[n].game)]; good = [n for n in rest if n not in s.copies or s.copies[n].fails < 3]
         due = sorted({*(n for n in want if n not in rest), *good[:fit]})      # who is here or will come. Told before they have loaded: a search waits for these and no others, and who asks for eight and can have two knows it at once
         if fit < len(good): why = 'memory' if left <= most - full else 'processor'
+        if why and good[fit:] != s.held[0] and now - s.held[1] > 20: s.held = good[fit:], now; s.say(f"no room yet for {', '.join(map(str, good[fit:]))}: {why}, {free:.1f} GB free, {FREE:.0f} stay free, {owed:.1f} kept for those that load")      # until 30 Dec 2026 the log only showed that nothing happened
+        elif not why: s.held = [], s.held[1]
         if (new or dead) and fit and now - s.last > s.STEP and sum(bool(c.game) and not getattr(c, 'orbit', False) and now - c.began < 80 for c in run) < ONCE: s.last = now; s.begin(dead[0] if dead else Copy(new[0]))
         if not why and len(want) < len(wish) and because != 'wait': why = because
         s.due, s.spare = due, (s.spare or now) if why else 0
