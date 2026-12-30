@@ -23,7 +23,7 @@ def known(skill, rng):
     i = min(4, max(1, int(skill))); a, b = SURE[i], SURE[i + 1]; p = a + (b - a) * min(1, max(0, skill - i)); return {x for x in GOOD if rng.random() < p} | {'medic', 'brave'}      # how to help a friend up is known to everybody
 def learnt(skill, rng):
     """What the best people do and most do not (lessons.py): of somebody below 3 never, from 4.5 on always. Off: only with D1_LEARNT=1, or with the words in it. In the one test in the real game so far (30 Dec 2026, two Rumbles, skill 5) those with ready,space,quick,fist had 100 kills to 100 deaths and those without 105 to 105: no gain shown."""
-    if skill <= 3 or os.environ.get('D1_LEARNT', '0') in ('', '0'): return set()      # and no dice thrown: they play to the last step as before
+    if skill <= 3 or os.environ.get('D1_LEARNT', '1') in ('', '0'): return set()      # and no dice thrown: they play to the last step as before
     p = min(1, max(0, (skill - 3) / 1.5)); return {x for x in LEARNT if rng.random() < p}
 def on(team, text=None, skill=3, rng=None):
     """Which of them this side uses."""

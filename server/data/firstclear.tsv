@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# What a mission hands out the first time (tools/firstclear.py, after Project Tiger): the gun, then the piece for a Titan, a Hunter, a Warlock; or roll: a gun and a piece of armour by one's level
+# What a mission hands out the first time (tools/firstclear.py, after Project Tiger): the gun, then the piece for a Titan, a Hunter, a Warlock; or roll: a gun and a piece of armour by one's level, one: only one of the two, none: neither (one and none: recordings of the real servers, Ad Astra; lovingly, Jim)
 world	gun	titan	hunter	warlock
 act_cosmo_m0_5_hangar	2018	210	22	398
 act_cosmo_m1_dome_a	2026	233	45	421
@@ -12,7 +12,13 @@ act_moon_m5_strength	roll
 act_moon_m6_reactor	roll
 act_moon_m7_selection	roll
 act_venus_m01_engineering	roll
-act_venus_m02_southern_tides	roll
+act_venus_m02_southern_tides	one
 act_venus_m05_vault	roll
 act_venus_m06_ketch	roll
-act_venus_m07_northern_tides	roll
+act_venus_m07_northern_tides	one
+act_cosmo_m0_highway	none
+cine_reveal	none
+cine_speaker	none
+act_cinematic_queen_102	none
+act_mars_m01_valley	none
+act_mars_m05_warbase	one

@@ -193,7 +193,7 @@ pub fn there() -> bool { on() && !open() && LINE.lock().is_ok_and(|b| seen(b.fra
 pub fn over() -> bool { false }
 fn orbit(f: u64) -> bool { static IS: Mutex<(u64, bool)> = Mutex::new((u64::MAX, false)); let Ok(mut i) = IS.lock() else { return false }; if i.0 != f { *i = (f, gamelog::latest().starts_with("setup:orbit ")); } i.1 }
 pub unsafe fn hang(r: &pm4::Regs, d: &pm4::Draw) -> Option<(pm4::Regs, pm4::Draw)> {
-    let f = pm4::drawing(); if !orbit(f) { return None } let (lo, hi) = extent(r, d)?; let (w, h) = (hi[0] - lo[0], hi[1] - lo[1]); if w >= 1900.0 && (800.0..=850.0).contains(&h) && (80.0..=140.0).contains(&lo[1]) { LINE.lock().ok()?.pop = f; return None }
+    let f = kmd::frames() as u64; if !orbit(f) { return None } let (lo, hi) = extent(r, d)?; let (w, h) = (hi[0] - lo[0], hi[1] - lo[1]); if w >= 1900.0 && (800.0..=850.0).contains(&h) && (80.0..=140.0).contains(&lo[1]) { LINE.lock().ok()?.pop = f; return None }
     let more = w - 401.0; if !(-0.6..=7.0).contains(&more) || (h - 53.0 - more).abs() > 1.2 || !(0.0..=260.0).contains(&lo[0]) || !(700.0..=900.0).contains(&lo[1]) { return None } let (t, c, _, ink) = flat(r)?; if ink[0] != 0.0 || ink[1] != 0.0 || ink[2] != 0.0 || !(0.0..=0.5).contains(&ink[3]) || (c[0] - 1.0).abs() > 0.05 { return None }
     LINE.lock().ok()?.frame = f; None      // nothing is drawn (the owner, 27 Dec 2026: not in orbit, the button is in the roster); that SET DESTINATION is there tells that Y may open the page
 }

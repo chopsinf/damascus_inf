@@ -110,6 +110,7 @@ def turn(s, now, feet, T, pals, floor, press):
         if far > 60: note(s, now, T, 'too far'); continue
         ask = 'brave' in s.w and i in s.people() and unseen(s, now, p)      # a person, and none of them can see the place: a friend goes
         if near > allow + ask: note(s, now, T, 'too many of them there'); continue
+        if s.does('D1_SAFE_HELP') and i not in s.people() and not unseen(s, now, p): note(s, now, T, 'they can see the place'); continue      # 8 of the 35 who fell to the person alone against three were on their way to a body he was looking at (30 Dec 2026)
         if left > way + 1: note(s, now, T, 'not yet time'); continue
         if s.hp < 1.1 and known and far > 4 and not ask and not ('brave' in s.w and s.brave[1] and now < s.brave[0]): note(s, now, T, 'hurt'); continue
         if not s.mine_to_help(now, i, far, T):

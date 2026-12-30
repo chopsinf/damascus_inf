@@ -63,10 +63,11 @@ def opening(player, world, r):
     """What the first time brought in the recordings. -> handles; None: no recording of this one"""
     import story; x = firsts().get(world); t = objects.item_table(); got = []
     if not x: return None
-    if x[0] != "roll": l = [int(x[0]), int(x[1 + player.look.cls])]
+    if x[0] == "none": return []
+    if x[0] not in ("roll", "one"): l = [int(x[0]), int(x[1 + player.look.cls])]
     else:
         l = []      # a gun and a piece of armour: white below level 15, green from there on
-        for places in ((6, 7, 8), (1, 2, 3, 4)):
+        for places in ((6, 7, 8), (1, 2, 3, 4)) if x[0] == "roll" else (r.choice(((6, 7, 8), (1, 2, 3, 4))),):      # one: which of the two is ours, two guns and one piece of armour are recorded
             k = "common" if player.novice() and story.level(player) < 15 else "uncommon"; have = player.all_kinds(); q = sorted(c for c, i in objects.book().items() if i.get("rarity") == k and i.get("shown") and t.get(c, {}).get("place") in places and c not in have and objects.offered(i, player.cls())); q and l.append(r.choice(q))
     for c in l: c in t and c not in player.all_kinds() and (h := career.won(player, c, r)) and got.append(h)
     return got

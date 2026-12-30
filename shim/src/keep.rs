@@ -94,13 +94,6 @@ impl Vk {
         }
         self.keep = k;
     }
-    /// The game's own lists wrote there, in the middle of a portion. Windows is asked once for each order of the game (`keep_ask`), so the draws after such a write still read the card's copy, with what had been there before, until the next order. Those pages go back
-    /// at once. (Whoever still read the old bytes has been waited for: pm4.rs `early`, `flush`.) D1_KEEP_LISTS=0: as before 30 Dec 2026.
-    pub(super) unsafe fn keep_wrote(&mut self, a: u64, n: u64) {
-        static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); if !self.keep.on || n == 0 || !*T.get_or_init(|| env("D1_KEEP_LISTS").is_none_or(|x| x != "0")) { return }
-        let a = (a & 0xff_ffff_ffff) as usize; let (f, q) = (self.frame, self.seq + 1); let hit: Vec<usize> = self.keep.pages.range(a / PAGE..=(a + n as usize - 1) / PAGE).filter(|(_, p)| matches!(p.at, At::Card | At::Copying(_))).map(|x| *x.0).collect();
-        for i in hit { let p = self.keep.pages.get_mut(&i).unwrap(); let (was, host, slot) = (p.at, p.host, p.slot); p.at = At::Game; p.tries += 1; p.since = f; if was == At::Card { self.set_page(Self::idx(i * PAGE), host); self.keep.back += 1; } self.keep.grave.push((q, slot)); }
-    }
     /// Memory is about to be freed (the GPU has finished everything).
     pub(super) unsafe fn keep_drop(&mut self, a: usize, end: usize) {
         let gone: Vec<usize> = self.keep.pages.range(a / PAGE..end.div_ceil(PAGE)).map(|x| *x.0).collect(); for i in gone { let p = self.keep.pages.remove(&i).unwrap(); if matches!(p.at, At::Card | At::Copying(_)) { self.set_page(Self::idx(i * PAGE), p.host); self.keep.free.push(p.slot); } self.keep.stale = true; }

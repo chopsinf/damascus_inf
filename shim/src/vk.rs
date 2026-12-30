@@ -192,15 +192,6 @@ pub(crate) type R<T> = Result<T, vk::Result>;
 
 /// How much the kept textures may take. `room` is a part of the card's size; Windows may allow this program less than that leaves: with 6 GB, 55 % for textures and everything beside them came to 5.5 GB of the 5.3 allowed with one copy alone (30 Dec 2026).
 /// So no more than what is kept now and what is still free up to 92 % of the allowed; what lies empty in our own pieces counts as free. Never under 512 MB. Off unless D1_BUDGET=1 (30 Dec 2026: on a card counted as 4 GB nothing measurably better, nothing worse); otherwise `room` only.
-/// A still texture is looked at in its turn only, every fourth or eighth picture; in between it is shown as it is. But not when nobody has drawn with it for a while: by then the game may have loaded another one of the same size to the same place, and a wall wore the old
-/// one until its turn came (one picture, the second PC, 30 Dec 2026). Then it is looked at at once. D1_BACK=0, `back 0` on the live link: as before. BACK[1]: how often that found another texture there, each of them a wrong picture before.
-pub static BACK: [AtomicU32; 2] = [AtomicU32::new(1), AtomicU32::new(0)];
-/// (it is not its turn, and it was drawn with just now)
-fn unlooked(frame: u64, seen: u64, still: u64, turn: u64, b: u64) -> (bool, bool) { (frame > still + 30 * b && (frame + turn) % if frame > still + 90 * b { 8 * b } else { 4 * b } != 0, frame <= seen.saturating_add(4 * b)) }
-#[cfg(test)] #[test] fn a_texture_that_comes_back_is_looked_at_at_once() {
-    for f in 1000..1008 { assert_eq!(unlooked(f, f - 1, 100, 0, 1), (f % 8 != 0, true)); assert!(!unlooked(f, 500, 100, 0, 1).1, "away for long: never as it is"); }      // drawn all the time: in its turn
-    assert!(!unlooked(120, 119, 100, 0, 1).0, "changed a moment ago"); assert!(unlooked(1001, 997, 100, 0, 1).1 && !unlooked(1001, 996, 100, 0, 1).1); assert!(unlooked(4001, 3985, 100, 0, 4).1);
-}
 fn allowed(room: u64, kept: u64, idle: u64, used: u64, share: u64) -> u64 { if share == 0 { return room } (kept + idle + share / 100 * 92).saturating_sub(used).max(512 << 20).min(room) }
 #[cfg(test)] mod allow { use super::allowed;
     #[test] fn the_store_follows_what_windows_allows() { const M: u64 = 1 << 20;
@@ -259,7 +250,7 @@ impl Vk {
         if gcn::ubo() & 1 != 0 { let ps = [vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: 2 }]; let pool = v.dev.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&ps), None)?; let set = v.dev.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&[dsl_blocks]))?[0];
             let bi = [vk::DescriptorBufferInfo { buffer: v.fa_buf, offset: 0, range: 16384 }]; let w: [_; 2] = std::array::from_fn(|i| vk::WriteDescriptorSet::default().dst_set(set).dst_binding(i as u32).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&bi)); v.dev.update_descriptor_sets(&w, &[]); v.rec.blocks(set, v.fa_dev); }
         l!("RENDERER constants: way {} (D1_UBO)", gcn::ubo());
-        if env("D1_RELIEF").is_some_and(|x| x == "0") { RELIEF.store(0, Relaxed); } if env("D1_BACK").is_some_and(|x| x == "0") { BACK[0].store(0, Relaxed); } if let Some(n) = env("D1_TEST_MEMORY").and_then(|x| x.parse::<u64>().ok()) { pool::LIMIT.store(n << 20, Relaxed); l!("TEST AID D1_TEST_MEMORY: images get {n} MB at most"); }
+        if env("D1_RELIEF").is_some_and(|x| x == "0") { RELIEF.store(0, Relaxed); } if let Some(n) = env("D1_TEST_MEMORY").and_then(|x| x.parse::<u64>().ok()) { pool::LIMIT.store(n << 20, Relaxed); l!("TEST AID D1_TEST_MEMORY: images get {n} MB at most"); }
         let small = env("D1_TEST_CARD").and_then(|x| x.parse::<u64>().ok()).unwrap_or(0); if small != 0 { even::SMALL.store(small, Relaxed); l!("TEST AID D1_TEST_CARD: this card counts as one of {small} MB"); }
         let follow = env("D1_BUDGET").is_some_and(|x| x != "0"); if follow || small != 0 { even::watch(follow); }
         v.room = env("D1_TEXTURES_MB").and_then(|x| x.parse::<u64>().ok()).map(|x| x << 20).unwrap_or_else(|| (0..v.mem.memory_heap_count as usize).map(|i| v.mem.memory_heaps[i]).filter(|h| h.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL)).map(|h| h.size).max().unwrap_or(8 << 30).min(if small == 0 { u64::MAX } else { small << 20 }) / 100 * 55);
@@ -381,7 +372,7 @@ impl Vk {
     /// Before the game's memory is changed by its own lists: every draw so far has its constants and indices, and `unread` knows all of them.
     pub unsafe fn caught_up(&mut self) { if press::built() { self.rec.drain(); self.collect(); } }
     /// The game's lists wrote there: small tables copied from it for this portion are copied anew (press.rs `forget`). D1_FRESH=0, `anew 0` on the live link: not, as before 30 Dec 2026.
-    pub unsafe fn changed(&mut self, a: u64, n: u64) { self.keep_wrote(a, n); if FRESH.load(Relaxed) == 0 { return } if press::forget(&mut self.consts, a, n) { FORGOT.fetch_add(1, Relaxed); self.blocks.clear(); } if press::built() { self.rec.put(scribe::Do::Changed(a, n)); } }
+    pub unsafe fn changed(&mut self, a: u64, n: u64) { if FRESH.load(Relaxed) == 0 { return } if press::forget(&mut self.consts, a, n) { FORGOT.fetch_add(1, Relaxed); self.blocks.clear(); } if press::built() { self.rec.put(scribe::Do::Changed(a, n)); } }
     /// The second thread's list of the memory the chip knows. Only needed where shaders take addresses as they are.
     unsafe fn tell(&self) { if press::built() && !self.keep.on { self.rec.put(scribe::Do::Map(std::sync::Arc::new(self.imports.iter().map(|(s, x)| (*s, x.0, x.3)).collect()))); } }
     /// Send what was recorded to the GPU and go on recording in the next slot. The labels are written once the GPU is done with it, and with everything before it.
@@ -601,9 +592,9 @@ impl Vk {
         let key = [(addr >> 8) as u32, (addr >> 40) as u32 | df << 8 | nf << 16, w | h << 16, tile, first | last << 8, 0, 3]; let k = (tile, bpe, blk, w, h, last + 1); let b = bpe as usize;
         if self.texs.get(&key).is_some_and(|x| x.seen == self.frame) { return self.mip_view(key, fmt, sel) }
         // One that has not changed for a second is looked at every fourth frame only, after three seconds every eighth (a quarter second, as Project Tiger does), each at its own turn: 64 samples of a thousand textures are 64,000 waits for memory.
-        let mut late = false; if let (Some(q), Some(x)) = (self.quick.get(&key), self.texs.get_mut(&key)) { if x.seen != u64::MAX { let (skip, near) = unlooked(self.frame, x.seen, q.1, (key[0] ^ key[0] >> 7) as u64, beats()); if skip && (near || BACK[0].load(Relaxed) == 0) { x.seen = self.frame; return self.mip_view(key, fmt, sel) } late = skip; } }
+        if self.quick.get(&key).is_some_and(|q| { let b = beats(); self.frame > q.1 + 30 * b && (self.frame + (key[0] ^ key[0] >> 7) as u64) % if self.frame > q.1 + 90 * b { 8 * b } else { 4 * b } != 0 }) { if let Some(x) = self.texs.get_mut(&key) { if x.seen != u64::MAX { x.seen = self.frame; return self.mip_view(key, fmt, sel) } } }
         // Still the same by its samples: the list of its levels is not needed then.
-        let mut known = None; if let (Some(&(lo, hi)), true) = (self.spans.get(&key), self.texs.contains_key(&key)) { let bytes = { std::slice::from_raw_parts(cpu(addr + lo as u64, hi - lo)? as *const u8, hi - lo) }; let sum = { let _p = prof::scope(12); self.sum(key, bytes) }; known = Some(sum); let x = self.texs.get_mut(&key).unwrap(); if x.hash == sum { x.seen = self.frame; return self.mip_view(key, fmt, sel) } if late && BACK[1].fetch_add(1, Relaxed) < 40 { l!("RENDERER another texture at {addr:#x}, {w}x{h} format {df}/{nf}, not drawn with for {} pictures: before, the old one was shown", self.frame - x.seen); } }
+        let mut known = None; if let (Some(&(lo, hi)), true) = (self.spans.get(&key), self.texs.contains_key(&key)) { let bytes = { std::slice::from_raw_parts(cpu(addr + lo as u64, hi - lo)? as *const u8, hi - lo) }; let sum = { let _p = prof::scope(12); self.sum(key, bytes) }; known = Some(sum); let x = self.texs.get_mut(&key).unwrap(); if x.hash == sum { x.seen = self.frame; return self.mip_view(key, fmt, sel) } }
         let mut lv = Vec::new(); for m in first..=last { lv.push(tile::level(k, m)?); } let (lo, hi) = match self.spans.get(&key) { Some(v) => *v, None => { let lo = lv.iter().filter_map(|l| l.0.iter().min()).min().copied()? as usize; let hi = lv.iter().filter_map(|l| l.0.iter().max()).max().copied()? as usize + b; self.spans.insert(key, (lo, hi)); (lo, hi) } };
         let bytes = std::slice::from_raw_parts(cpu(addr + lo as u64, hi - lo)? as *const u8, hi - lo); let fresh = self.texs.get(&key).is_some_and(|x| x.seen == self.frame); let sum = if fresh { 0 } else { match known { Some(s) => s, None => self.sum(key, bytes) } }; if let Some(x) = self.texs.get_mut(&key) { x.seen = self.frame; }
         let n = last - first + 1; let (tw, th) = ((w >> first).max(1), (h >> first).max(1));
@@ -1000,7 +991,7 @@ impl Vk {
         drop(sp); let sp = prof::spot(4);
         // Pipeline
         use vk::PrimitiveTopology as T; let topo = match prim { 1 => T::POINT_LIST, 2 => T::LINE_LIST, 3 => T::LINE_STRIP, 4 | 17 | 19 => T::TRIANGLE_LIST, 5 => T::TRIANGLE_FAN, 6 => T::TRIANGLE_STRIP, _ => return Err(format!("primitive type {prim}")) };
-        let mut key = PipeKey { vs: vs.module.as_raw(), ps: ps.as_ref().map_or(0, |p| p.module.as_raw()), rect: if prim == 17 { vs.outputs | 0x8000_0000 } else { 0 }, fmt: [0; 8], depth: dep.map_or(0, |k| k.1), blend: [0; 8], mask: if over { 0 } else { c[0x8e] }, topo: topo.as_raw(), cull: c[0x205] & 7 | (scribe::pressed(c) as u32) << 3 /* bit 3: depth is pressed into its range, not cut off */ };
+        let mut key = PipeKey { vs: vs.module.as_raw(), ps: ps.as_ref().map_or(0, |p| p.module.as_raw()), rect: if prim == 17 { vs.outputs | 0x8000_0000 } else { 0 }, fmt: [0; 8], depth: dep.map_or(0, |k| k.1), blend: [0; 8], mask: if over { 0 } else { c[0x8e] }, topo: topo.as_raw(), cull: c[0x205] & 7 };
         for i in 0..8 { if let Some(k) = pcol[i] { key.fmt[i] = k.1; key.blend[i] = if over { 0 } else { c[0x1e0 + i] }; } }
         // The pipeline for this is not there yet: it is ordered, and until then they get a pass of their own as before. Nobody waits.
         if over && leaf && !matches!(self.pipes.get(&key), Some(Some(Ok(_)))) {
