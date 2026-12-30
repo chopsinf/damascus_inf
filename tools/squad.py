@@ -18,7 +18,7 @@ HANDS = {1: (11, .07, .60, .060, .2, 0), 2: (9, .09, .56, .046, .35, .02), 3: (8
 def level(t, x):
     """A row between two skills: 3.4 lies between 3 and 4."""
     a = min(5, max(1, x)); i = min(4, int(a)); return tuple(p + (q - p) * (a - i) for p, q in zip(t[i], t[i + 1]))
-SPREAD = ((.18, 1.0, 1.6), (.27, 1.6, 2.6), (.27, 2.6, 3.6), (.16, 3.6, 4.5), (.12, 5.0, 5.0))      # how the made-up people are spread, as in a real lobby: so many of them, from this skill to that
+SPREAD = ((.10, 2.8, 3.5), (.30, 3.5, 4.0), (.35, 4.0, 4.6), (.25, 5.0, 5.0))      # how the made-up people are spread: so many of them, from this skill to that. Until 30 Dec 2026 as in any lobby, 72 of 100 below 3.6, and most of what bots can do begins at 3.5; the people who play here are 7 of 10 and better, and the user wants bots that are better in general
 def skill(who):
     """How good somebody plays: it belongs to the name, so the same person is always equally good, in every match and on every PC, and nobody can choose it (the user, 29 Dec 2026: "like the real game"). Nobody there: 3."""
     if not who or not who.get('name'): return 3.0
