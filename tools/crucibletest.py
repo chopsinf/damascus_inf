@@ -143,6 +143,11 @@ def panel():
         g, _ = game(name, 2, 'pvp_rooftops'); g.phase = match.PREGAME; g.ended = g.toured = time.time() - 99; g.tick(); assert g.hud in g.values
         for p in (match.COUNTDOWN, match.PLAY, match.RESULTS, match.POSTGAME): g.go(p); g.tick(); g.tick(); read(g)
 @test
+def films():
+    """No film is on once play has begun, however short the countdown: one that stays on covers the whole match in black."""
+    for name in ("Clash", "Control", "Trials of Osiris", "Rumble"):
+        g, _ = game(name, 2, "pvp_rooftops", countdown=4); g.phase = match.PREGAME; g.go(match.COUNTDOWN); assert g.showing, (name, "the line-up runs"); g.go(match.PLAY); assert not g.showing, (name, g.showing)
+@test
 def neutral():
     """An enemy flag that is down is nobody's until somebody takes it, and is paid once."""
     g, (a, b) = game('Control', 2); names(g, a, ['pvp_dominion_zone_captured', 'pvp_zone_captured_b'], b); assert g.points == {0: 0, 1: 75} and g.held_bonus(1) == 50

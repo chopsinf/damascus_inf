@@ -191,7 +191,7 @@ fn window() -> P {
 pub(crate) type R<T> = Result<T, vk::Result>;
 
 /// How much the kept textures may take. `room` is a part of the card's size; Windows may allow this program less than that leaves: with 6 GB, 55 % for textures and everything beside them came to 5.5 GB of the 5.3 allowed with one copy alone (30 Dec 2026).
-/// So no more than what is kept now and what is still free up to 92 % of the allowed; what lies empty in our own pieces counts as free. Never under 512 MB. D1_BUDGET=0: `room` only.
+/// So no more than what is kept now and what is still free up to 92 % of the allowed; what lies empty in our own pieces counts as free. Never under 512 MB. Off unless D1_BUDGET=1 (30 Dec 2026: on a card counted as 4 GB nothing measurably better, nothing worse); otherwise `room` only.
 fn allowed(room: u64, kept: u64, idle: u64, used: u64, share: u64) -> u64 { if share == 0 { return room } (kept + idle + share / 100 * 92).saturating_sub(used).max(512 << 20).min(room) }
 #[cfg(test)] mod allow { use super::allowed;
     #[test] fn the_store_follows_what_windows_allows() { const M: u64 = 1 << 20;
@@ -252,7 +252,7 @@ impl Vk {
         l!("RENDERER constants: way {} (D1_UBO)", gcn::ubo());
         if env("D1_RELIEF").is_some_and(|x| x == "0") { RELIEF.store(0, Relaxed); } if let Some(n) = env("D1_TEST_MEMORY").and_then(|x| x.parse::<u64>().ok()) { pool::LIMIT.store(n << 20, Relaxed); l!("TEST AID D1_TEST_MEMORY: images get {n} MB at most"); }
         let small = env("D1_TEST_CARD").and_then(|x| x.parse::<u64>().ok()).unwrap_or(0); if small != 0 { even::SMALL.store(small, Relaxed); l!("TEST AID D1_TEST_CARD: this card counts as one of {small} MB"); }
-        let follow = env("D1_BUDGET").is_none_or(|x| x != "0"); if follow || small != 0 { even::watch(follow); }
+        let follow = env("D1_BUDGET").is_some_and(|x| x != "0"); if follow || small != 0 { even::watch(follow); }
         v.room = env("D1_TEXTURES_MB").and_then(|x| x.parse::<u64>().ok()).map(|x| x << 20).unwrap_or_else(|| (0..v.mem.memory_heap_count as usize).map(|i| v.mem.memory_heaps[i]).filter(|h| h.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL)).map(|h| h.size).max().unwrap_or(8 << 30).min(if small == 0 { u64::MAX } else { small << 20 }) / 100 * 55);
         // Each one by turns on and off in a match on the first PC (26 Dec 2026, logs/seq/cuts.py): these twelve gave 3 % together and no difference in the picture. What does not earn its place is off (the user); chips that share the memory keep them until measured there. D1_SHORT=1/0.
         if LIFE.load(Relaxed) == 0 && !env("D1_SHORT").map_or(v.shared, |x| x != "0") { for s in [&HAND, &PEEK, &PLAIN, &PLANT, &SHELF, &LAZY, &ALIKE, &SOLO, &AHEAD, &SPARE, &NARROW, &DIRECT] { s.store(0, Relaxed); } l!("RENDERER without the twelve small shortcuts"); }

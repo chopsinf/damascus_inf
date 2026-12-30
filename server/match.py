@@ -471,7 +471,7 @@ class Game:
         # the announcer: the mode's name with the teams, its start line with the go (once a match)
         v = opening(s.rule.get("name"))
         if v and phase in (COUNTDOWN, PLAY) and s.seats and v[phase == PLAY]: s.tell(v[phase == PLAY])
-        elif phase == PLAY: s.dark()
+        if phase == PLAY: s.dark()      # whatever the countdown was: with 4 seconds instead of 8 the opening film stayed on and the whole match was black (a test, 30 Dec 2026)
         s.phase, s.since = phase, time.time(); s.log(f"   GAME: phase {phase} ({ {1: 'before the match', 2: 'countdown', 3: 'PLAY', 6: 'results', 7: 'after the match', 8: 'over'}[phase]})")
         if phase == COUNTDOWN: s.set(s.timer, timer(s.rule["countdown"], s.stamp()))
         if phase == PLAY and s.rule.get("rounds"): s.ring()
