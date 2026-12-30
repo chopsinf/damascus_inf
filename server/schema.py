@@ -15,14 +15,19 @@ HALF = os.environ.get("D1_FLOATS") == "1"      # a packed float between its ends
 ORDERS = (0x80800547, 0x8080047D, 0x80800716, 0x8080040B, 0x80800842, 0x80800335, 0x8080079F, 0x8080051E, 0x80800661, 0x808008D3); ENDS = (0x808007B3, 0x80800453, 0x8080046B)      # snap to, a scripted sequence, sleep, move to, .., 7 set a channel, 8 face, 9 an ability
 WIDE = {2: 1, 3: 1, 4: 2, 5: 4, 6: 8, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4}
 class Reader:
-    def __init__(s, b): s.v, s.left, s.n = int.from_bytes(b, "big"), 8 * len(b), 0
+    def __init__(s, b): s.b, s.left, s.n = bytes(b), 8 * len(b), 0
     def take(s, n):
+        """The next n bits. Only the bytes they stand in are looked at: with the whole message as one number, each field of a 30 KB profile moved all of it."""
         if n > s.left: raise Unknown("message ended early")
-        s.left -= n; s.n += n; return s.v >> s.left & (1 << n) - 1
+        a = s.n; s.left -= n; s.n = e = a + n; return int.from_bytes(s.b[a >> 3:e + 7 >> 3], "big") >> (-e & 7) & (1 << n) - 1
 class Writer:
-    def __init__(s): s.v = s.n = 0
-    def put(s, v, n): s.v = s.v << n | v & (1 << n) - 1; s.n += n
-    def out(s): p = -s.n % 8; return (s.v << p).to_bytes((s.n + p) // 8, "big")
+    def __init__(s): s.done, s.a, s.k, s.n = bytearray(), 0, 0, 0      # what is finished; the last bits and how many
+    def put(s, v, n):
+        s.a = s.a << n | v & (1 << n) - 1; s.k += n; s.n += n
+        if s.k > 512: r = s.k & 7; s.done += (s.a >> r).to_bytes(s.k >> 3, "big"); s.a &= (1 << r) - 1; s.k = r
+    @property
+    def v(s): return int.from_bytes(s.done, "big") << s.k | s.a      # everything as one number
+    def out(s): p = -s.k % 8; return bytes(s.done) + (s.a << p).to_bytes((s.k + p) // 8, "big")
 def walk(tag, m, at, io, absent, count=None):
     """Go through one layout; io = Reader fills the image m, io = Writer reads it. `absent` = image offsets of optional fields left out."""
     if tag not in SIZE: raise Unknown(f"layout {tag:#x} is not in the tables")

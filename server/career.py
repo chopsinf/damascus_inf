@@ -177,6 +177,7 @@ def shop(player, vendor, n, r):
     if it and it["place"] in range(20):
         if c in objects.drips() and c in player.all_kinds(): raise ValueError(f"{objects.called(c)} is there already")      # one more gun or helmet of a sort has a roll of its own; one more emblem is only in the way
         if c not in objects.drips() and c not in __import__("fieldtests").table() and not fit(c, player.cls()): raise ValueError(f"{objects.called(c)} is nothing for this character")
+        player.spot(player.fits(c))      # no place among its kind: no sale, and nothing is paid. It is not put anywhere else (the user, 30 Dec 2026)
         __import__("fieldtests").taken(player, vendor, c); pay(player, costs)
         try: w, h = grant(player, c, r, 8, "vendor")
         except ValueError: [add(player, a, b) for a, b in costs.items()]; raise

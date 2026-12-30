@@ -270,8 +270,8 @@ pub unsafe fn hang(r: &pm4::Regs, d: &pm4::Draw) -> Option<(pm4::Regs, pm4::Draw
     if !launching() { return None } let hot = over(); let mut b = HUNG.lock().ok()?; if b.mem == 0 { b.mem = mem::low(0x20000 + TURNS * ROOM, 0x10000, 0x3000, 4) as usize; if b.mem == 0 { return None } l!("PAGES the bots button hangs on LAUNCH at {},{}", c[3], c[7]); }
     { static LIT: AtomicU32 = AtomicU32::new(9); let n = (more > 3.0) as u32; if LIT.swap(n, Relaxed) != n { l!("PAGES LAUNCH lit {n}, cursor {:?}", mouse::CURSOR.lock().map(|c| (c.0, c.1)).ok()); } }
     let f = kmd::frames() as u64; if b.frame != f { b.hover = (b.hover + if hot { 6.0 } else { -6.0 } / pace::rate() as f32).clamp(0.0, 1.0); } b.frame = f; b.at = (c[3] + w * c[0] / 2.0, c[7] + h * c[5] / 2.0 - UP_BY);
-    let k = WIDE.load(Relaxed) as f32 / 1920.0; let (pw, ph) = (((SHEET.0 * k).round() as usize).min(448), ((SHEET.1 * k).round() as usize).min(96)); let key = (pw as u32, way(), (b.hover * 10.0).round() as u32, ATLAS.lock().unwrap().len());
-    if b.key != key { b.key = key; b.turn = (b.turn + 1) % TURNS; let a = b.mem + 0x10000 + b.turn * ROOM; let hot = b.hover; let (mx, my) = (pw as f32 / 2.0, ph as f32 / 2.0); let one = Plate { at: (mx, my), half: (184.5 * k, 28.5 * k), hot, fill: true, solid: false, figure: false, words: vec![("BOTS", mx - 160.0 * k, -1, 0.5 + 0.25 * hot, 5), (WAYS[way()].1, mx + 160.0 * k, 1, 0.8 + 0.2 * hot, 5)] };
+    let k = WIDE.load(Relaxed) as f32 / 1920.0; let (pw, ph) = (((SHEET.0 * k).round() as usize).min(448), ((SHEET.1 * k).round() as usize).min(96)); let key = (pw as u32, way() + 4 * chosen::alone() as usize, (b.hover * 10.0).round() as u32, ATLAS.lock().unwrap().len());
+    if b.key != key { b.key = key; b.turn = (b.turn + 1) % TURNS; let a = b.mem + 0x10000 + b.turn * ROOM; let hot = b.hover; let (mx, my) = (pw as f32 / 2.0, ph as f32 / 2.0); let one = Plate { at: (mx, my), half: (184.5 * k, 28.5 * k), hot, fill: true, solid: false, figure: false, words: vec![("BOTS", mx - 160.0 * k, -1, 0.5 + 0.25 * hot, 5), (says(way(), chosen::alone()), mx + 160.0 * k, 1, 0.8 + 0.2 * hot, 5)] };
         face(pw, ph, 448, k, &[one], std::slice::from_raw_parts_mut(a as *mut u8, 448 * ph * 4)); mem::RENEWED.lock().unwrap().push((a, a + ROOM)); }
     let at = [b.at.0 - SHEET.0 / 2.0, b.at.1 - SHEET.1 / 2.0, SHEET.0, SHEET.1]; Some(sheet(r, d, t, &c, b.mem + (f % 16) as usize * 0x400, b.mem + 0x10000 + b.turn * ROOM, at, (pw, ph, 448), (ink[3] / 0.2).min(1.0)))
 }
@@ -326,7 +326,14 @@ unsafe fn extent(r: &pm4::Regs, d: &pm4::Draw) -> Option<([f32; 2], [f32; 2])> {
     for i in 0..4 { let (x, y) = (v[vs * i], v[vs * i + 1]); for (a, q) in [c[0] * x + c[1] * y + c[3], c[4] * x + c[5] * y + c[7]].into_iter().enumerate() { lo[a] = lo[a].min(q); hi[a] = hi[a].max(q); } }
     if lo.iter().chain(&hi).all(|x| x.is_finite()) { Some((lo, hi)) } else { None }
 }
-fn next_way(d: i32) { set_way((way() as i32 + d).rem_euclid(4) as usize) }
+fn next_way(d: i32) { set_way(after(way(), d, false)) }
+/// Where everybody fights alone there is no team to fill: the button on the launch screen says only whether bots come, and a press turns them on or off (30 Dec 2026: BOTH TEAMS on Rumble).
+fn after(w: usize, d: i32, alone: bool) -> usize { if alone { if w == 3 { 0 } else { 3 } } else { (w as i32 + d).rem_euclid(4) as usize } }
+fn says(w: usize, alone: bool) -> &'static str { if alone && w != 3 { "ON" } else { WAYS[w].1 } }
+#[cfg(test)] mod bots { use super::*;
+    #[test] fn with_teams() { assert_eq!((0..4).map(|w| says(w, false)).collect::<Vec<_>>(), ["BOTH TEAMS", "ENEMY TEAM", "YOUR TEAM", "OFF"]); assert_eq!((0..4).map(|w| after(w, 1, false)).collect::<Vec<_>>(), [1, 2, 3, 0]); assert_eq!(after(0, -1, false), 3); }
+    #[test] fn everybody_alone() { assert_eq!((0..4).map(|w| says(w, true)).collect::<Vec<_>>(), ["ON", "ON", "ON", "OFF"]); assert_eq!((0..4).map(|w| after(w, 1, true)).collect::<Vec<_>>(), [3, 3, 3, 0]); }
+}
 fn set_way(w: usize) { WAY.store(w as u32, Relaxed); let _ = std::fs::write(worn_file("lineup.txt"), WAYS[w].0); l!("PAGES bots: {}", WAYS[w].0); touch(); }
 // ---- the pages ----
 #[derive(Clone, PartialEq, Debug)] enum Act { Tab(u32), Key(usize), Flip(usize), Video(usize, i32), Speed(usize, i32), Preset(bool), Pad(usize, i32), Button(usize), Afresh(bool), Close, Keep, Wear(String), Drop(String), Over(String), Slot(usize), Cat(usize), Other, Kind(i32), Year(u8), Turn(i32), Item(usize), Roll(usize, usize), Stat(usize, i32), Light(i32), Make(bool), Lock, Stow, Break, Bots(i32), Friend(i32), Begin(usize), Type(usize), Put(char), Fold(usize), Copy(u32), Find, Name(String), Tell(u32), Party(usize, i32), Supply(u32), Stats(usize, i32) }
@@ -1013,7 +1020,7 @@ pub unsafe fn tick(p: &mut Pad) {
         // in orbit: the line above SET DESTINATION, or the button of the game's own "Invite Friends", which leads nowhere on a PC
         if friends::on() && friends::there() && mouse::pointing() { let o = friends::over(); let key = edge(Y); if key && friends::ask::on() { if friends::ask::asking() { return } friends::ask::roster(); p.b[Y] = false; return } if o && edge(A) || key { let c = *mouse::CURSOR.lock().unwrap(); s.tab = 5; s.at = c; friends::BARE.store(true, Relaxed); let to = if key { friends::first(&s) } else { None }; drop(s); show(1); if let Ok(mut s) = NOW.try_lock() { s.at = to.unwrap_or(c); s.wait = true; } *p = Pad::default(); return } if o || p.b[Y] { if o { p.b[A] = false; } p.b[Y] = false; return } }
         if options7() { let c = mouse::CURSOR.lock().map(|c| (c.0, c.1)).unwrap_or_default(); if let Some(i) = chosen7(c) { if p.b[A] { if !was[A] && i > 0 { set_way(i - 1); } p.b[A] = false; } } return }
-        if launching() { let o = over(); static WAS: AtomicBool = AtomicBool::new(false); if WAS.swap(o, Relaxed) != o { touch(); } if o && p.b[A] { if !was[A] { next_way(1); } p.b[A] = false; return } }
+        if launching() { let o = over(); static WAS: AtomicBool = AtomicBool::new(false); if WAS.swap(o, Relaxed) != o { touch(); } if o && p.b[A] { if !was[A] { set_way(after(way(), 1, chosen::alone())); } p.b[A] = false; return } }
         let at = AT.load(Relaxed); if at == NONE && !(mouse::pointing() && (main4() || FIVE.lock().is_ok_and(|b| seen(b.frame)))) { return } if !mouse::pointing() { AT.store(NONE, Relaxed); INSIDE.store(false, Relaxed); return } let c = *mouse::CURSOR.lock().unwrap(); let deeper = DEEPER.load(Relaxed); let mut go = 0;
         if at == ROSTER && edge(A) { if let Some(t) = chosen6((c.0, c.1)) { go = 1; s.tab = t; COPIED.store(0, Relaxed); } }
         // by what is on the screen: clicking a button that only folds a list open once counted as a page deeper, and SCREEN & VIEW answered no more (25 Dec 2026)

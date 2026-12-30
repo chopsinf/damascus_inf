@@ -756,6 +756,14 @@ def numbers():
 def by_id(i):
     """The handle of the thing with this number, or None. One thing can stand in the profile under two numbers, the outfit's and its own: numbers() keeps one of them, the console may name the other."""
     h = next((h for h, k in numbers().items() if k == i), None); return h if h is not None else next((handle(k, item_content(b)) for _, k, b in items() if k == i), None)
+MADE, MADE_OF = {}, []      # number -> (what it was made from, the finished object); the tables it was made with
+def made(i, b, t, chosen):
+    """One finished item object, kept until something it is made from changes. Every purchase, every swap built all of them again, up to three times over: 1.1 s before the answer went out with 180 things, and the clicks piled up behind it (the user, 30 Dec 2026)."""
+    of = [t, book(), rolls(), ornaments(), once(os.path.join(HERE, "data", "quality.json"), read_quality)]
+    if len(MADE_OF) != len(of) or any(x is not y for x, y in zip(MADE_OF, of)) or len(MADE) > 3000: MADE.clear(); MADE_OF[:] = of
+    h = handle(i, item_content(b)); s = ROLLED.get(h); key = (bytes(b), h, chosen.get(h), SEEDS.get(h), LAID.get(str(h), {}).get("seeds"), tuple(s) if s else None, light_of(h), NOVICE[0], GROWN.get(h, 0), *map(os.environ.get, ("D1_ITEM_LEVEL", "D1_ME", "D1_XP"))); at = i, chosen.get(h); k = MADE.get(at)
+    if not k or k[0] != key: k = MADE[at] = key, lit(with_stats(grow(b, t, chosen), chosen))
+    return k[1]
 def items(chosen={}):
     """What the profile's slots refer to: one object per item the character holds, keyed by the item's own id (its first field)."""
     d = os.path.join(KIT, "items"); r = {}
@@ -771,7 +779,7 @@ def items(chosen={}):
             p = Patch(plain); p.set(1, 64, THING + c); p.set(ITEM_AT, 16, kind(c) ^ U16); r[THING + c] = p.out()
         if chosen.get(-1, 0) is not None: c = 4867; p = Patch(plain); p.set(1, 64, 0xD100000000010000 + c); p.set(ITEM_AT, 16, c ^ U16); r[0xD100000000010000 + c] = card(p.out(), chosen.get(-1))
         for _, c, i, at in chosen.get(-2, ()): p = Patch(plain); p.set(1, 64, i); p.set(ITEM_AT, 16, c ^ U16); r[i] = goals(p.out(), at)      # bounties and quests (jobs.py)
-        t = trees(); r = {i: lit(with_stats(grow(b, t, chosen), chosen)) for i, b in r.items()}
+        t = trees(); r = {i: made(i, b, t, chosen) for i, b in r.items()}
     return [(ITEM_TYPE, i, b) for i, b in r.items()]
 
 def one(c, chosen={}):

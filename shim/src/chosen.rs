@@ -8,6 +8,10 @@ const LONG: usize = 0x9c; const ORBIT: i32 = 0x1b;
 #[repr(C, align(8))] #[derive(Clone, Copy)] struct Record([u8; LONG]);
 #[derive(Clone, Copy)] struct Click { what: Record, at: u64, asked: u64, tries: u32, seen: bool }
 static CLICK: Mutex<Option<Click>> = Mutex::new(None); static LAST: Mutex<(Option<u16>, Option<u16>)> = Mutex::new((None, None));      // LAST: clicked, and the destination seen last
+static GOAL: AtomicU32 = AtomicU32::new(u32::MAX);      // the destination, for whoever draws; none outside of orbit
+/// Is the destination a list where everybody fights for themselves? The four of 343 to 369 the server knows without teams (server/match.py rules()): Rumble, Inferno Rumble, Mayhem Rumble, Rumble Supremacy.
+pub fn alone() -> bool { everybody_alone(GOAL.load(Relaxed)) }
+fn everybody_alone(a: u32) -> bool { matches!(a, 347 | 360 | 361 | 369) }
 static SET: AtomicUsize = AtomicUsize::new(0); static SET2: AtomicUsize = AtomicUsize::new(0); static KEPT: AtomicUsize = AtomicUsize::new(0); static KEPT2: AtomicUsize = AtomicUsize::new(0); static SETTLE: AtomicUsize = AtomicUsize::new(0); static LEVEL: AtomicUsize = AtomicUsize::new(0); static LEVEL2: AtomicUsize = AtomicUsize::new(0);
 impl Record { fn activity(&self) -> u16 { u16::from_le_bytes([self.0[2], self.0[3]]) } }
 #[derive(Clone, Copy, PartialEq, Debug)] enum Do { Nothing, Again, Forget }
@@ -50,8 +54,8 @@ pub unsafe fn tick(b: usize) {
         if known { for (place, target, real, ours) in all { n += party::instead(b, place, target, real, ours) as usize; } } OK.store(if known && n == all.len() { 1 } else { 2 }, Relaxed); l!("CHOSEN: {}", if known && n == all.len() { "what is clicked on the director is what starts".into() } else { format!("unexpected game code, {n} of {} places", all.len()) });
     }
     if OK.load(Relaxed) != 1 { return } let state = at::<unsafe extern "system" fn() -> i32>(0x4d6640)(); let goal = at::<unsafe extern "system" fn(i32) -> i32>(0x4d68d0)(0);
-    if state != ORBIT || goal != ORBIT { own(); if let Ok(mut l) = LAST.lock() { if let (Some(c), to) = *l { l!("CHOSEN: the ship sets out for {}, {} was clicked", called(to), called(Some(c))); } *l = (None, None); } return }
-    let to = destination(); if let Ok(mut l) = LAST.lock() { if to != l.1 && l.0.is_some() { l!("CHOSEN: the destination is {}", called(to)); } if to.is_some() || l.0.is_some() { l.1 = to; } }
+    if state != ORBIT || goal != ORBIT { GOAL.store(u32::MAX, Relaxed); own(); if let Ok(mut l) = LAST.lock() { if let (Some(c), to) = *l { l!("CHOSEN: the ship sets out for {}, {} was clicked", called(to), called(Some(c))); } *l = (None, None); } return }
+    let to = destination(); GOAL.store(to.map_or(u32::MAX, u32::from), Relaxed); if let Ok(mut l) = LAST.lock() { if to != l.1 && l.0.is_some() { l!("CHOSEN: the destination is {}", called(to)); } if to.is_some() || l.0.is_some() { l.1 = to; } }
     let Some(mut c) = CLICK.lock().ok().and_then(|k| *k) else { return }; if !leads() { return own() } let what = next(&mut c, to, GetTickCount64()); if what == Do::Forget { own(); if to.is_some() { l!("CHOSEN: the game stays with {}, given up", called(to)); } else if let Ok(mut l) = LAST.lock() { *l = (None, None); } return }
     if let Ok(mut k) = CLICK.lock() { *k = Some(c); } if what != Do::Again { return }
     if !*GUARDS.get_or_init(|| env("D1_CHOSEN").is_none_or(|x| x != "0")) { return l!("CHOSEN: {} instead of {}, left as it is", called(to), called(Some(c.what.activity()))) }
@@ -63,5 +67,6 @@ pub unsafe fn tick(b: usize) {
     #[test] fn another_destination_is_put_right() { let mut c = click(350); next(&mut c, Some(350), 1050); assert_eq!(next(&mut c, Some(344), 1060), Do::Again); assert_eq!(next(&mut c, Some(344), 1070), Do::Nothing); assert_eq!(next(&mut c, Some(350), 1100), Do::Nothing); assert_eq!(c.tries, 0); }
     #[test] fn a_lost_click_is_given_again() { let mut c = click(350); assert_eq!(next(&mut c, Some(344), 1399), Do::Nothing); assert_eq!(next(&mut c, Some(344), 1400), Do::Again); let mut d = click(350); assert_eq!(next(&mut d, None, 1500), Do::Again); }
     #[test] fn given_up_is_given_up() { let mut c = click(350); next(&mut c, Some(350), 1050); assert_eq!(next(&mut c, None, 1060), Do::Forget); }
+    #[test] fn who_fights_alone() { assert_eq!((343..370).filter(|a| everybody_alone(*a)).collect::<Vec<_>>(), [347, 360, 361, 369]); assert!(!everybody_alone(u32::MAX)); }
     #[test] fn not_for_ever() { let mut c = click(350); let n = (0..100).filter(|i| next(&mut c, Some(344), 1400 + i * 500) == Do::Again).count(); assert_eq!(n, 8); assert_eq!(next(&mut c, Some(344), 90_000), Do::Forget); }
 }

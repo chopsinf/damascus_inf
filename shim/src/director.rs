@@ -78,12 +78,12 @@ unsafe fn arrange(e: usize, ask: &dyn Fn(usize) -> i32, weekend: bool) {
 /// For a search without the page (search.rs), where arrange() never came by: Trials' conditions made ready. False: too early, the book has not been asked yet.
 pub unsafe fn ready() -> bool { if REAL.load(Relaxed) == 0 { return false } admit(); true }
 /// Trials asks for a passage and a full fireteam of three. Both stand in a block of 48 bytes its record points to (+0x20: name, name, fewest and most in a fireteam, players, .., the item asked for): from the third word on it gets
-/// what Elimination has, 1 to 3 and nothing asked. The record's +0x90 is the light it wants (370). The passage itself is asked for by a rule: flag 2815, sent by the server (bap.py FLAGS).
+/// what Elimination has, 1 to 3 and nothing asked. The record's +0x90 is the Light it is meant for (370, with level 57 at +0x8c): the launch screen's plate shows it, as the real one did (LIGHT 370, NORMAL for somebody with 383: youtube divPqbx8Rvc, 6:48, October 2016). The passage itself is asked for by a rule: flag 2815, sent by the server (bap.py FLAGS).
 unsafe fn admit() {
     if !on() { return } let real: unsafe extern "system" fn(usize, u16) -> usize = std::mem::transmute(REAL.load(Relaxed)); let c = (std::mem::transmute::<usize, unsafe extern "system" fn() -> usize>(GetModuleHandleW(std::ptr::null()) as usize + 0x2e2e40))();
     let at = |i: u16, hash: u32| { let r = real(c, i); if r == 0 || *(r as *const u32) != hash { return None } let p = r + 0x20 + *((r + 0x20) as *const i64) as usize; let w = std::slice::from_raw_parts(p as *const u32, 12); if w[3] == 3 && w[4] == 6 { Some((r, p)) } else { None } };
-    let (Some((re, e)), Some((rt, t))) = (at(349, 0x5459ec33), at(350, 0xc0c6e343)) else { return l!("DIRECTOR: Trials' conditions not where expected") }; if *((t + 8) as *const u32) == 1 { return }
-    for k in 2..12 { *((t + k * 4) as *mut u32) = *((e + k * 4) as *const u32); } for k in [0x8c, 0x90] { *((rt + k) as *mut u32) = *((re + k) as *const u32); } l!("DIRECTOR: Trials: one to three in a fireteam, any light"); teams();
+    let (Some((_, e)), Some((rt, t))) = (at(349, 0x5459ec33), at(350, 0xc0c6e343)) else { return l!("DIRECTOR: Trials' conditions not where expected") }; if *((t + 8) as *const u32) == 1 { return }
+    for k in 2..12 { *((t + k * 4) as *mut u32) = *((e + k * 4) as *const u32); } l!("DIRECTOR: Trials: one to three in a fireteam, for Light {}", *((rt + 0x90) as *const u32)); teams();
 }
 /// The match itself wants three in each team as well, or nobody ever starts: in the rules of the match, which lie some 140 KB before the records in the same data, the kind of match is followed by 3 2 2 FEWEST 3 0 FEWEST 3 1, with 3 for Trials
 /// and 1 for Elimination.
@@ -105,7 +105,16 @@ unsafe extern "system" fn state(ctx: usize, e: usize, cell: usize) -> i32 {
 }
 /// How a button looks stands in a second table, 80 bytes for every variant in the same order (exe+0x732920 finds the line of an iterator {+8 the page's list, +0x19 the number, +0x20 the page's looks}). This is that function, with a look first.
 unsafe extern "system" fn look(it: usize) -> usize {
-    let (list, n, t) = (*((it + 8) as *const usize), *((it + 0x19) as *const i8) as isize, *((it + 0x20) as *const usize)); let lines = t + 0x18 + *((t + 0x18) as *const i64) as usize + 0x10; dress(list, lines); (lines as isize + n * 80) as usize
+    let (list, n, t) = (*((it + 8) as *const usize), *((it + 0x19) as *const i8) as isize, *((it + 0x20) as *const usize)); let lines = t + 0x18 + *((t + 0x18) as *const i64) as usize + 0x10; dress(list, lines); if *((list + 8) as *const i32) == 21 { trees(t); } (lines as isize + n * 80) as usize
+}
+/// The golden tree of the Iron Banner is not part of an entry: the page has two of them as pictures of their own (+0x30 how many, +0x38 how far on; 40 bytes each, the place first), behind Control's and behind Clash's place in the row, and the
+/// banner's flags show one or the other (3916 with 3918, 3919 or 3920, and 3916 with 3921 or 3922). There the real game had the banner's list instead of the normal one. Ours stands on the main node, so that Control and Clash can still be
+/// played that week (the user's wish), and the tree goes with it: as far left of and above the picture as it was.
+const TREES: [(u16, u16); 2] = [(521, 412), (665, 412)]; const TREE: (u16, u16) = (608 - 521, 496 - 412);
+fn tree(l: &[(usize, u16, u16)]) -> Option<(u16, u16)> { BANNER.iter().find_map(|k| l.iter().find(|x| x.0 == *k)).map(|x| (x.1 - TREE.0, x.2 - TREE.1)) }
+unsafe fn trees(t: usize) {
+    if !on() || *((t + 0x30) as *const i64) != 2 { return } let to = { let Ok(l) = PLAN.try_lock() else { return }; let Some(p) = tree(&l) else { return }; p }; let first = t + 0x38 + *((t + 0x38) as *const i64) as usize + 0x10;
+    let at = |k: usize| (first + k * 40) as *mut (u16, u16); if (0..2).all(|k| *at(k) == TREES[k]) { for k in 0..2 { *at(k) = to; } l!("DIRECTOR: the Iron Banner's tree goes to {to:?}"); }
 }
 unsafe fn dress(list: usize, lines: usize) {
     let first = list + 0x10 + *((list + 0x10) as *const i64) as usize + 0x10; if !on() || *(first as *const u32) != NAMES[0] || *((list + 8) as *const i32) != 21 { return }
@@ -280,6 +289,14 @@ pub unsafe fn tick() {
         for k in WEEKLY { let l = plan(&with(&[k]), false); assert_eq!((at(&l, k), at(&l, TRIALS)), (Some(MAIN), Some(SPARE))); let l = plan(&with(&[k]), true); assert_eq!((at(&l, k), at(&l, TRIALS)), (None, Some(MAIN))); }
         for w in [false, true] { let l = plan(&with(&[1, 4, 19]), w); assert_eq!((at(&l, 4), at(&l, 1), at(&l, TRIALS), at(&l, 19)), (Some(MAIN), Some(BESIDE[0]), Some(SPARE), None)); assert_eq!(at(&plan(&NONE, w), TRIALS), Some(MAIN)); }
     }
+    /// The tree stands behind the banner's list wherever that is, and nowhere else is anything moved: not without a banner, not on a page with other pictures.
+    #[test] fn the_tree() {
+        assert_eq!(tree(&plan(&with(&[4]), false)), Some((MAIN.0 - 87, MAIN.1 - 84))); assert_eq!(tree(&plan(&with(&[1, 19]), true)), Some((809, 228))); assert_eq!(tree(&plan(&with(&[19]), false)), None); assert_eq!((608 - TREE.0, 752 - TREE.0), (TREES[0].0, TREES[1].0));
+        let page = |x: u16| { let mut m = vec![0u64; 300]; let b = m.as_mut_ptr() as usize; unsafe { *((b + 0x30) as *mut i64) = 2; *((b + 0x38) as *mut i64) = 0x6d8; for (k, p) in [(x, 412u16), (665, 412)].into_iter().enumerate() { *((b + 0x720 + k * 40) as *mut (u16, u16)) = p; } } m };
+        let see = |m: &[u64]| unsafe { let b = m.as_ptr() as usize; [*((b + 0x720) as *const (u16, u16)), *((b + 0x748) as *const (u16, u16))] }; let set = |l: Vec<(usize, u16, u16)>| *PLAN.lock().unwrap() = l; let _one = ALONE.lock().unwrap();
+        for (days, x, want) in [(&[4usize][..], 521u16, [(809, 228); 2]), (&[19], 521, TREES), (&[4], 520, [(520, 412), (665, 412)])] { set(plan(&with(days), false)); let m = page(x); unsafe { trees(m.as_ptr() as usize); trees(m.as_ptr() as usize); } assert_eq!(see(&m), want); }
+    }
+    static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());      // two tests write the plan
     /// Central European noon, in winter and in summer, on the days that count.
     #[test] fn the_calendar() {
         for (t, on, what) in [(1798628400i64, false, "Wed 30 Dec 2026 12:00"), (1798801140, false, "Fri 1 Jan 2027 11:59"), (1798801260, true, "Fri 1 Jan 12:01"), (1799146740, true, "Tue 5 Jan 11:59"), (1799146860, false, "Tue 5 Jan 12:01"), (1799405940, false, "Fri 8 Jan 11:59"), (1799406060, true, "Fri 8 Jan 12:01"),
@@ -287,7 +304,7 @@ pub unsafe fn tick() {
         assert!(!summer(1806195599) && summer(1806195600) && summer(1824944399) && !summer(1824944400));      // 28 March and 31 October 2027, 1:00 UTC
     }
     /// The page as it lies in memory: entries, then the conditions they point to. The game's answer is asked with each entry's own conditions, also the second time; what is planned is open, the rest is not there, the private match is left alone.
-    #[test] fn doors() { let mut m = vec![0u64; 21 * 5 + 64]; let b = m.as_mut_ptr() as usize; for k in 0..21 { unsafe { *((b + k * 40) as *mut u32) = NAMES[k]; *((b + k * 40 + 0x18) as *mut i64) = 2 + k as i64; *((b + k * 40 + 0x20) as *mut i64) = (21 * 40 + k * 16) as i64 - (k * 40 + 0x20) as i64; } }
+    #[test] fn doors() { let _one = ALONE.lock().unwrap(); let mut m = vec![0u64; 21 * 5 + 64]; let b = m.as_mut_ptr() as usize; for k in 0..21 { unsafe { *((b + k * 40) as *mut u32) = NAMES[k]; *((b + k * 40 + 0x18) as *mut i64) = 2 + k as i64; *((b + k * 40 + 0x20) as *mut i64) = (21 * 40 + k * 16) as i64 - (k * 40 + 0x20) as i64; } }
         let see = |k: usize| unsafe { (*((b + k * 40 + 0x18) as *const i64), b as i64 + (k * 40 + 0x20) as i64 + *((b + k * 40 + 0x20) as *const i64)) }; let mine = |k: usize| (2 + k as i64, (b + 21 * 40 + k * 16) as i64);
         let asked = std::sync::Mutex::new(vec![]); let day = |week: usize, l: &'static [usize]| { let asked = &asked; move |q: usize| unsafe { let k = NAMES.iter().position(|n| *n == *(q as *const u32)).unwrap(); assert_eq!((*((q + 0x18) as *const i64), q as i64 + 0x20 + *((q + 0x20) as *const i64)), mine(k), "entry {k} is asked with its own conditions"); asked.lock().unwrap().push(k); (k == week || l.contains(&k)) as i32 * 3 } };
         let check = |l: Vec<(usize, u16, u16)>| for k in 0..21 { let want = if k == PRIVATE { mine(k) } else if l.iter().any(|x| x.0 == k) { (1, OPEN.as_ptr() as i64) } else { (1, SHUT.as_ptr() as i64) }; assert_eq!(see(k), want, "entry {k}"); };
