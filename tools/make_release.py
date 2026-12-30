@@ -13,7 +13,7 @@ READ = '''DAMASCUS_INF: DESTINY 1 CRUCIBLE ON PC
    Just as you got them: do not move, rename or merge anything inside. The program puts them together by itself,
    and it takes no extra room on the same drive.
    They are not in this download. It has to be your own copy of Destiny for the Xbox One with its last update (build 56578).
-3. Double-click damascus_inf.exe. The first start takes about two minutes, later ones a few seconds.
+3. Double-click damascus_inf.exe. The first start takes about three minutes (longer on a slow PC); later ones a few seconds.
 
 Everything else is in the game: Connect with a star and friends (in the roster), bots, your name, controls, picture.
 
@@ -34,14 +34,14 @@ You do not want that? Make a file app\\user\\logs.txt with the word no in it: no
 
 Free software, GPL-2.0-or-later, the source is in app\\source. The game belongs to Bungie; nothing of it is in here.
 '''
-STORY = os.environ.get('D1_PACK_STORY') == '1'      # the missions' scripts (2 MB) go along when a mission runs from beginning to end (28 Dec 2026: none does yet); also in make_kit.py
-VERSION = os.environ.get('D1_VERSION') or '0.1.28'      # one higher for every release: people's copies only take a higher one
+STORY = os.environ.get('D1_PACK_STORY') != '0'      # the missions, their scripts (2 MB) and Project Tiger's tables for them go along since 0.1.29 (the user, 30 Dec 2026); 0: without, as before; also in make_kit.py
+VERSION = os.environ.get('D1_VERSION') or '0.1.29'      # one higher for every release: people's copies only take a higher one
 def tools():
     """Names under tools/, and those that are named but not there."""
     got, todo, T = set(), list(START), R / 'tools'; todo += [f'{m.split(".")[0]}.py' for f in cz.MAC if f.endswith('.py') for m in make_python.needs((R / 'mac' / f).read_text(encoding='utf-8'))]      # a star (mac/) needs its own: starkeys.py, together.py
     while todo:
         n = todo.pop()
-        if n in got or n in BEHIND or n not in START and not (T / n).is_file(): continue
+        if n in got or n in BEHIND or n not in START and not (T / n).is_file() or not STORY and f'tools/{n}' in cz.STORY: continue      # what stays at home brings nobody along either
         got.add(n)
         if not n.endswith('.py'): continue
         t = ast.parse((T / n).read_text(encoding='utf-8')); doc = {id(x.body[0].value) for x in ast.walk(t) if isinstance(x, (ast.Module, ast.ClassDef, ast.FunctionDef)) and x.body and isinstance(x.body[0], ast.Expr)}; here = n.rpartition('/')[0]
@@ -54,11 +54,13 @@ def main():
     if new: sys.exit('*** new in server/data, decide first and name it in DATA or GAMES of tools/checkzip.py: ' + ', '.join(new))
     if not (RUN / 'BUILD_OK').exists(): sys.exit('*** the build is not finished: tools/build.py')
     K = OUT / 'damascus_inf'; A = K / 'app'; K.exists() and shutil.rmtree(K); A.mkdir(parents=True); (K / 'READ ME.txt').write_text(READ, encoding='utf-8', newline='\r\n'); exe = make_exe.make(K / 'damascus_inf.exe')
-    copy = lambda a, b: (b.parent.mkdir(parents=True, exist_ok=True), shutil.copyfile(a, b)); T = [n for n in tools() if STORY or n != 'scriptdata.py']; [copy(R / 'tools' / n, A / 'tools' / n) for n in T]; [copy(R / f, A / f) for f in cz.BOOKS]; [copy(R / 'mac' / f, A / 'tools' / 'mac' / f) for f in cz.MAC]; (A / 'logs' / 'logs go here.txt').write_text('')
+    copy = lambda a, b: (b.parent.mkdir(parents=True, exist_ok=True), shutil.copyfile(a, b)); T = [n for n in tools() if STORY or f'tools/{n}' not in cz.STORY]; [copy(R / 'tools' / n, A / 'tools' / n) for n in T]; [copy(R / f, A / f) for f in cz.BOOKS]; [copy(R / 'mac' / f, A / 'tools' / 'mac' / f) for f in cz.MAC]; (A / 'logs' / 'logs go here.txt').write_text('')
     [copy(p, A / p.relative_to(R)) for g in ('*.py', *(('script/*.py',) if STORY else ())) for p in (R / 'server').glob(g) if STORY or p.relative_to(R).as_posix() not in cz.STORY]; D = R / 'server' / 'data'; gone = [n for n in crew.DATA if not (D / n).exists()]
     if gone: sys.exit('*** the test players need these in server/data: ' + ', '.join(gone))
     for n in sorted(cz.DATA - {'paths'} - (set() if STORY else {'scripts.zip'})):      # not paths: 93 MB of ground, of which the test players only need the nets, and those are in ground.bin (tools/netpack.py)
         if (D / n).exists(): (shutil.copytree if (D / n).is_dir() else copy)(D / n, A / 'server' / 'data' / n)
+    if STORY and not (D / 'scripts.zip').is_file(): sys.exit('*** server/data/scripts.zip is missing: without it no mission runs')
+    if STORY: [copy(R / n, A / n) for n in sorted(cz.WITH)]      # one that is missing stops the packing: without it the missions do not run
     (A / 'server/data/paths').mkdir()      # empty: what a match teaches goes there
     [copy(RUN / f, A / 'ours' / f) for f in cz.OURS]; vc110.forwarder(R / 'game/xvd/windows/system32', A / 'ours')
     base = cz.read('start/account.json'); slots = starter.slots(base['character'], base['flags'], o.CHARACTER, base['slots']); (A / 'start').mkdir()      # as make_kit.py does it; the test players begin from these (crew.py), a person makes a character of their own in the game (main.py person)

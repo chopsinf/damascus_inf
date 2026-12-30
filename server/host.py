@@ -19,7 +19,7 @@ def pool(mode, now=None):
     with open(os.path.join(HERE, "data", "pools.json"), encoding="utf-8") as f: p = json.load(f)
     if mode == "Trials of Osiris" and p.get("until", [0, 0])[1] > (now or time.time()): return [p["until"][0]]      # a map until a certain moment (the user, 29 Dec 2026: Black Shield until Friday, 8 January, noon)
     if mode == "Trials of Osiris": l = p[mode]; return [l[int(((now or time.time()) - 86400) // 604800) % len(l)]]
-    l = p.get(mode) or p["year2"]; knows = lambda m: os.path.exists(f := os.path.join(HERE, "data", "paths", ACTIVITIES[m]["world"] + ".nav")) and os.path.getsize(f) > 300000      # the test players find their way on maps they have learnt (tools/tour_maps.sh)
+    l = p.get(mode) or p.get((mode or "").removeprefix("Iron Banner ")) or p["year2"]; knows = lambda m: os.path.exists(f := os.path.join(HERE, "data", "paths", ACTIVITIES[m]["world"] + ".nav")) and os.path.getsize(f) > 300000      # the test players find their way on maps they have learnt (tools/tour_maps.sh)
     l = [m for m in l if m not in p.get("resting", ())] or l; return [m for m in l if knows(m)] or l      # resting: maps taken out for a while. In a release there are no .nav files, so nobody is known to know anything: until 29 Dec 2026 the resting ones came back in there
 def listed():
     """user/maps.txt: map numbers for the next matches, one after the other (tools/tour_maps.sh). -> the next, or None."""
@@ -52,6 +52,7 @@ class Match:
         s.side, s.how = sides(s.mode), modifier()      # for match.py gate(); before a mix becomes one of its modes, whose numbers are the private matches'
         mix = MIX.get(ACTIVITIES.get(s.mode, {}).get("name"))
         if mix: log(f"   MATCH: {ACTIVITIES[s.mode]['name']} ({s.mode}) is a mix"); s.mode = int(os.environ.get("D1_MIX") or random.choice(mix)); s.chosen = s.chosen[:2] + struct.pack("<h", s.mode) + s.chosen[4:]      # D1_MIX=412: always that one, for a test
+        s.mode, s.chosen = beyond.strike(s.mode, s.chosen, log)      # a strike playlist: one of its strikes
         if s.map <= 0 and ACTIVITIES.get(s.mode, {}).get("world") not in WORLDS:                                         # a playlist: the server picks the map from the mode's pool (D1_MAP=131 always that one)
             s.map = listed() or int(os.environ.get("D1_MAP") or random.choice(pool(ACTIVITIES.get(s.mode, {}).get("name")))); s.chosen = s.chosen[:6] + struct.pack("<h", s.map) + s.chosen[8:]
         a = ACTIVITIES.get(s.map if s.map > 0 else s.mode, {}); s.index = s.map if s.map > 0 else s.mode; w = WORLDS.get(a.get("world"), None); s.world = w
@@ -59,6 +60,7 @@ class Match:
         s.region = int(a.get("start_region", "0")) if a.get("start_region", "-").isdigit() else 0
         if str(a.get("world")).startswith("city_tower") and os.environ.get("D1_REGION"): s.region = int(os.environ["D1_REGION"])      # a test: 16 the hangar, 0 Tower North
         beyond.begin(s, a, w, log)
+        if os.environ.get("D1_SOCIAL") == "1" and "social_observatory" in str(a.get("world")): s.region = 8      # the Iron Temple: everybody who stands there is in the second area, the first holds nobody (tools/socialdata.py)
         if str(a.get("world")).endswith("mercury_social"): s.region = 8      # the landing spot is in the second area; started in the first, nobody ever appears (26 Dec 2026)
     def state(s):
         m = bytearray(schema.SIZE[STATE][0]); w = s.world; m[0] = 1
@@ -144,8 +146,11 @@ class Host:
         if kind == 3:
             s.join, _, _ = schema.decode(JOIN, p); s.t.log(f'   introduces itself: {bytes(s.join[:0x100]).hex()}'); r = bytearray(schema.SIZE[RESULT][0]); r[:0x100] = s.join; put(r, 8, "Q", HOST_ID); sid = b"d1-xb1"; r[0x101:0x101+len(sid)] = sid
             put(r, 0x196, "HH", 10000, 2000);   # patience and "still here" interval, ms
+            i = getattr(s.match, "index", -1)
+            if beyond.closed(i, ACTIVITIES.get(i, {}), (s.match.world or {}).get("world")): r[0x100] = 1; s.say(4, RESULT, r); s.join = None; return s.t.log(f"   NOT READY: activity {i} is not built yet, sent back to orbit")
             if s.match.world: s.game = game_for(s.match, s.t.log)
             if most := beyond.full(getattr(s.match, "index", -1), s.game, bytes(s.join[0x20:0x28])): r[0x100] = 1; s.game = None; s.say(4, RESULT, r); s.join = None; return s.t.log(f"   NOT LET IN: activity {s.match.index} is for {most} at most")
+            if s.game and beyond.enemies(s.game) and not beyond.fit(bytes(s.join[0x20:0x28]), s.t.log): r[0x100] = 1; s.game = None; s.say(4, RESULT, r); s.join = None; return s.t.log("   NOT LET IN: this PC is not ready for places with the game's enemies (an older version, or its first start is not finished), sent back to orbit")
             if why := s.game and s.game.barred(bytes(s.join[0x20:0x28])): r[0x100] = 1; s.game = None; s.say(4, RESULT, r); s.join = None; return s.t.log(f"   NOT LET IN: a bot, {why}")
             s.game and s.game.sit(s)
             s.say(4, RESULT, r); s.everything(True); threading.Thread(target=s.beat, daemon=True).start()

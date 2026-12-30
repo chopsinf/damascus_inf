@@ -28,7 +28,8 @@ def unlocks(base, at, flags=FLAGS, values=()):
     """Rewrites the flag list inside a base body: 6-bit count at bit `at`, then 20 bits each: 1, index ^ 0x8000 (16), 1, value+1 (2). Value 2 = unlocked."""
     b = bytes.fromhex(base); bits = "".join(f"{x:08b}" for x in b); old = int(bits[at:at+6], 2)
     end = at + 6 + 20 * old; worth = "".join(f"1{i ^ 0x8000:016b}1{v ^ 0x80000000:032b}" for i, v in values)      # behind the flags one bit, then up to 50 values (how far a quest is) in the same way: Project Tiger, d1-bap splice_values
-    bits = bits[:at] + f"{len(flags):06b}" + "".join(f"1{i ^ 0x8000:016b}111" for i in flags) + bits[end:end+1] + f"{len(values):06b}" + worth + bits[end+7:]
+    import strikelist; off = strikelist.flags()[1]      # modifiers that are to be off although the game has them on by itself: value 1
+    bits = bits[:at] + f"{len(flags):06b}" + "".join(f"1{i ^ 0x8000:016b}1{'10' if i in off else '11'}" for i in flags) + bits[end:end+1] + f"{len(values):06b}" + worth + bits[end+7:]
     if CLOCK:      # as resets.py moves it, so that the game's own new day comes at noon; the clock (layout 0x80801941 field 1, Unix seconds): the vendors pick their stock by it, and the game's own release calendar runs on it. It was 0 until 27 Dec 2026. Field 0 before it is the record's key: change that and the sign-in ends with "record not found"
         now = at - 71; assert bits[now:now+64] == "0" * 64; bits = bits[:now] + f"{int(resets.game()):064b}" + bits[now+64:]
     bits = bits.rstrip("0"); bits += "0" * (-len(bits) % 8); return bytes(int(bits[i:i+8], 2) for i in range(0, len(bits), 8)) + b"\0"
@@ -37,10 +38,10 @@ ANSWERS = {104: 0x808018F8, 105: 0x80801702, 305: 0x808016EA, 402: 0x80801953, 4
            701: 0x8080189B, 702: 0x8080194D, 801: 0x80801720, 802: 0x8080183D, 803: 0x80801792, 804: 0x808019EA, 901: 0x80801888, 903: 0x8080183A, 904: 0x808019B8, 905: 0x808019BC, 1201: 0x80801817, 1501: 0x808018A8, 1801: 0x80801042, 1802: 0x80801044, 1803: 0x80801047}   # number -> layout of its reply (reference project, queuez-replication.md)
 def wanted(player):
     """Every flag this character has, the most important first. The first 50 go into messages 503 and 205, the rest into the account's own list (objects.with_money)."""
-    import career, jobs, story
+    import beyond, career, jobs, story, strikelist; FLAGS = (*globals()["FLAGS"], *(f for l in strikelist.flags() for f in l))      # with the week's modifiers: 15 at most, so that all are among the first 50
     if player.beside():      # 503 and 205 are asked for once, before one of the characters is chosen, and stay: what they do not share goes into the account's own list (objects.Player.spare)
-        pages = story.books(); return list(dict.fromkeys((*(f for f in FLAGS if f not in pages), *career.flags(player), *jobs.flags(player))))
-    return [f for f in dict.fromkeys((*FLAGS, *player.flags, *career.flags(player), *jobs.flags(player))) if not PROLOGUE or f != 836]
+        pages = story.books(); return list(dict.fromkeys((*(f for f in FLAGS if f not in pages), *career.flags(player), *jobs.flags(player), *beyond.flags(player))))
+    return [f for f in dict.fromkeys((*FLAGS, *player.flags, *career.flags(player), *jobs.flags(player), *beyond.flags(player))) if not PROLOGUE or f != 836]
 def world(n, more=(), values=()):
     """Body of the reply to world server message n, or None when there is no answer yet."""
     if n == 503: return unlocks(BASE_503, 301, sorted(list(dict.fromkeys((*FLAGS, *more)))[:50]), values)
@@ -177,6 +178,7 @@ class Talk:
             if s.player.chosen and s.player.slots and (time.time() > fresh_at or s.back):
                 import career
                 fresh_at = time.time() + 10; home, s.back = s.back, False
+                if s.player.__dict__.get("ground") and near.doing().startswith(("orbit", "searching")) and __import__("engrams").home(s.player, s.log): s.waiting = True      # what was left lying
                 if career.renew(s.player, home=home): s.log("   CARD: a new Trials Passage, no boons on it"); s.waiting = True
             if s.waiting and s.player.chosen and time.time() >= s.due_at: s.dress("after orders for the closet")      # with three or four updates a second the game breaks after a minute or two, each time somewhere else (25 Dec 2026)
             if not s.player.chosen or not os.path.exists(f): continue
@@ -263,10 +265,12 @@ class Talk:
                 v = int.from_bytes(b[2:17].ljust(15, b"\0"), "big"); i, a = v >> 55 & (1 << 64) - 1, (v >> 7 & 0xFFFFFFFF) - (1 << 31)
                 import jobs
                 if i == 0xD100000000010000 + career.PASSAGE: (career.throw if objects.ESTATE else career.discard)(s.player); s.log("   CARD: thrown away, " + ("Brother Vance has a new one" if objects.ESTATE else "a new Trials Passage")); s.due = "equip"
-                elif (z := jobs.end(s.player, i)): s.log(f"   JOB {i:x}, action {a}: {z}"); s.due = "equip"
+                elif (z := __import__("orders").drop(s.player, i) or __import__("factions").drop(s.player, i) or __import__("engrams").drop(s.player, i) or jobs.end(s.player, i)): s.log(f"   JOB {i:x}, action {a}: {z}"); s.due = "equip"
                 else:
                     try: c = s.player.dismantle(i); s.log(f"   DISMANTLED item {i:x}: content {c}, action {a}"); s.due = "equip"
                     except ValueError as e: s.log(f"   not dismantled, action {a}: {e}")
+            elif n == 601 and objects.ESTATE:      # walked over an engram (engrams.py)
+                r, z = __import__("engrams").taken(s.player, b[2:]); s.log(f"   ENGRAM taken up: {z}"); s.due = "equip"
             elif n == 406:      # lock (bit 0) or track (bit 1) an item: its flags as they shall be
                 import schema
                 m, _, _ = schema.decode(0x80801A03, b[2:]); i, f = struct.unpack_from("<Q", m, 8)[0], struct.unpack_from("<I", m, 24)[0]; s.player.mark(i, f); s.log(f"   MARKED item {i:x}: flags {f}"); s.due = "equip"
@@ -275,6 +279,9 @@ class Talk:
                 v, k = b[2] - 0x80, struct.unpack_from(">H", b, 3)[0] - 0x8000
                 try: z = (jobs.buy(s.player, v, k) or career.sale(s.player, v, k)) if n == 901 else jobs.answer(s.player, v, k, jobs.chosen(b)); z and __import__("steps").look(s.player, log=s.log); s.log(f"   VENDOR {v}, {'sale' if n == 901 else 'question'} {k}: {z or 'not known here'}; message {b.hex()}"); s.due = "equip" if z else None
                 except ValueError as e: s.log(f"   VENDOR {v}, {k}: not done, {e}")
+            elif n in (903, 905) and __import__("refund").on():      # give something back to a vendor
+                try: s.log(f"   VENDOR, {'sold' if n == 903 else 'returned'}: {__import__('refund').asked(s.player, n, b[2:])}"); s.due = "equip"
+                except ValueError as e: s.log(f"   VENDOR, message {n}: not done, {e}; message {b.hex()}")
             elif n == 804:      # infusion: +0 the item, +8 the node, +16 the one that is used up
                 import schema
                 m, _, _ = schema.decode(0x80801A1F, b[2:]); i, k = struct.unpack_from("<Q", m, 0)[0], struct.unpack_from("<Q", m, 16)[0]

@@ -110,16 +110,18 @@ def books():
         if 'did not work' in l: bad.append(k)
         if k in STEPS: progress((28, 45, 50, 80, 92)[STEPS.index(k)], text)
     done = not p.wait() and not bad and all((D / n).is_file() for n in BOOKS); put(f, json.dumps(dict(how=how, tries=was['tries'] + 1, done=done))); say('NOTE', '' if done else 'Some names or pictures are missing. You can play all the same.')
+def switches():
+    """server/switches.py: what is wanted outside the Crucible."""
+    if (d := str(Path(__file__).resolve().parents[1] / 'server')) not in sys.path: sys.path.append(d)
+    import switches as s; return s
 def story():
-    """What the mission scripts (server/script) have to know of the game's worlds, out of the person's own files into user/facts: tools/scriptdata.py, once per release that reads it in another way. Only with D1_STORY=1 for now. A world that is there stays, so one that was cut off goes on where it was; three starts try, and without it the game runs all the same."""
-    if os.environ.get('D1_STORY') != '1': return
-    P = R / 'tools' / 'scriptdata.py'; how = hashlib.sha256(b''.join(p.read_bytes() for p in (P, R / 'tools/ui/pkg.py', R / 'server/data/scripts.zip', R / 'server/data/worlds.tsv') if p.is_file())).hexdigest()[:16]; f, D = U / 'facts.json', U / 'facts'; was = load(f, {})
-    if was.get('how') != how: shutil.rmtree(D, ignore_errors=True); was = dict(how=how, tries=0)
-    if was.get('done') and D.is_dir() or was['tries'] > 2: return
-    put(f, json.dumps(dict(how=how, tries=was['tries'] + 1))); progress(94, 'Reading the worlds out of your game files ...'); say('NOTE', 'Only at the first start. They stay on this PC.'); t = ''
-    p = subprocess.Popen([sys.executable, '-u', str(P), str(D)], cwd=R, env=dict(os.environ, D1_USER=str(U)), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8', errors='replace', creationflags=HIDDEN)
-    for l in p.stdout: t = l.rstrip(); log('worlds:', t)
-    done = not p.wait() and t.endswith(' 0 bad'); put(f, json.dumps(dict(how=how, tries=was['tries'] + 1, done=done))); say('NOTE', '' if done else 'Not every world could be read. You can play all the same.')
+    """What lies outside the Crucible, out of the person's own files: tools/worldbook.py, unless every switch of server/switches.py is off. It keeps its own book of what is done; without it the game runs all the same."""
+    if not {'D1_STORY', 'D1_PVE', 'D1_AREAS', 'D1_ESTATE', 'D1_SOCIAL'} & {*switches().wanted()} or not (P := R / 'tools' / 'worldbook.py').is_file(): return
+    p = subprocess.Popen([sys.executable, '-u', str(P), 'start'], cwd=R, env=dict(os.environ, D1_USER=str(U)), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8', errors='replace', creationflags=HIDDEN); said = False
+    for l in p.stdout:
+        log('worlds:', l.rstrip()); a, _, b = l.strip().partition(' '); x, _, w = b.partition(' ')
+        if a == 'PART' and w: said or say('NOTE', 'Only at the first start of a version that needs it: half a minute on a quick PC, some minutes on a slow one. It stays on this PC. If you stop it, it goes on from there the next time.'); said = True; progress(93 + int(2 * float(x)), f'Missions, enemies, vendors: reading {w} out of your game files ({100 * float(x):.0f} %) ...')
+    if p.wait() or said: say('NOTE', '' if not p.returncode else 'Not everything for the missions could be read. The Crucible works all the same.')
 
 # ---- who this is
 def person():

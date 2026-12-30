@@ -39,26 +39,30 @@ def read(b, all_=False):
     return o if all_ else {k: v[0] for k, v in o.items()}
 
 def private():
-    """The private matches' activities, 400 to 422 of the table: each mode once more, launched without a search."""
+    """The private matches' activities, 400 to 423 of the table: each mode once more, launched without a search."""
     if not PRIVATE:
         for l in open(os.path.join(HERE, "data", "activities.tsv"), encoding="utf-8"):
             w = l.split("\t")
-            if w[0].isdigit() and 400 <= int(w[0]) <= 422 and "PVP" in w[3]: PRIVATE[int(w[1], 16)] = w[2]
+            if w[0].isdigit() and 400 <= int(w[0]) <= 423 and pvp(w): PRIVATE[int(w[1], 16)] = w[2]
     return PRIVATE
 PRIVATE, LISTS = {}, set()
+# Lists and private modes of the Crucible whose kind has no name in the game's texts, so that the table repeats the title there: by the word PVP alone they were left out until 30 Dec 2026, and no bot ever heard of a search in them.
+# Iron Banner Rift, Crimson Doubles, Inferno Doubles, Inferno 3v3, Freelance 3v3 and 6v6; Iron Banner's Mayhem Clash, Supremacy and Rift, Inferno 3v3, Freelance 3v3 and 6v6; private: Inferno Rift, Zone Control, Doubles and Elimination
+NAMELESS = {107, 115, 119, 121, 123, 124, 353, 354, 355, 362, 364, 365, 409, 415, 420, 423}
+def pvp(w): return "PVP" in w[3] or int(w[0]) in NAMELESS
 def lists():
     """The Crucible's lists: what somebody can search a match of. Not the Tower, no missions."""
     if not LISTS:
         for l in open(os.path.join(HERE, "data", "activities.tsv"), encoding="utf-8"):
             w = l.split("\t")
-            if w[0].isdigit() and not 400 <= int(w[0]) <= 422 and "PVP" in w[3]: LISTS.add(int(w[1], 16))
+            if w[0].isdigit() and not 400 <= int(w[0]) <= 423 and pvp(w): LISTS.add(int(w[1], 16))
     return LISTS
 def named(what):
     """What a list or a private match is called."""
     if not NAMES:
         for l in open(os.path.join(HERE, "data", "activities.tsv"), encoding="utf-8"):
             w = l.split("\t")
-            if w[0].isdigit() and "PVP" in w[3]: NAMES[int(w[1], 16)] = ("Private " if 400 <= int(w[0]) <= 422 else "") + w[2]
+            if w[0].isdigit() and pvp(w): NAMES[int(w[1], 16)] = ("Private " if 400 <= int(w[0]) <= 423 else "") + w[2]
     return NAMES.get(what, "") if NAMES.get(what) != "-" else ""
 NAMES = {}
 def few():

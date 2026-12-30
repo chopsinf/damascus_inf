@@ -173,21 +173,31 @@
 "zone_captured": 75,
 "assist": 50,
 "revive": 50,
-"zone_neutralized": 25
+"zone_neutralized": 25,
+"vehicle_kill": 50,
+"turret_kill": 50,
+"interceptor_kill": 75,
+"pike_kill": 50,
+"sparrow_kill": 25,
+"vehicle_destroyed": 50,
+"turret_destroyed": 50,
+"interceptor_destroyed": 100,
+"pike_destroyed": 75,
+"sparrow_destroyed": 5
 }
 },
 "sparrow_racing": {
 "teams": 0,
 "size": 6,
 "score": null,
-"time": 600,
+"time": 900,
 "rounds": null,
 "points": {}
 },
 "arsenal": {
 "teams": 0,
 "size": 6,
-"score": 2000,
+"score": 5000,
 "time": 600,
 "rounds": null,
 "points": {

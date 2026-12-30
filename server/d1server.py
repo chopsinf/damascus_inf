@@ -2,7 +2,8 @@
 """Local stand-in for Destiny's online services. Listens on 127.0.0.1 only.
 usage: d1server.py [LOGFILE]"""
 import hashlib, http.server, os, socket, struct, sys, threading, time, urllib.parse
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import bap, near
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import switches; SAID = []; switches.settle(log=SAID.append)      # before all others: they read the switches as they are loaded
+import bap, near
 HOST = near.HOST; BIND = near.BIND; STUN_PORTS = (3074, 3075)
 LOG = open(sys.argv[1], "a", encoding="utf-8", buffering=1) if len(sys.argv) > 1 else sys.stdout
 _t0 = time.time(); _lock = threading.Lock()
@@ -117,7 +118,7 @@ if __name__ == "__main__":
     for p in STUN_PORTS: threading.Thread(target=stun, args=(p,), daemon=True).start()
     threading.Thread(target=bap.serve, args=(BIND, BAP_PORT, log), daemon=True).start()
     threading.Thread(target=http.server.ThreadingHTTPServer((BIND, 8090), Web).serve_forever, daemon=True).start()
-    log("build", os.environ.get("D1_BUILD") or "not known"); log("ready"); threading.Thread(target=lambda: os.path.isdir(PACKAGES) and manifest(), daemon=True).start()      # before the game asks
+    log("build", os.environ.get("D1_BUILD") or "not known"); log(*SAID); switches.keep(os.environ.get("D1_USER") or ".") and log("the account as it was is kept in", switches.KEPT); log("ready"); threading.Thread(target=lambda: os.path.isdir(PACKAGES) and manifest(), daemon=True).start()      # before the game asks
     try:
         while True: time.sleep(3600)
     except KeyboardInterrupt: pass

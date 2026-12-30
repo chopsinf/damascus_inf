@@ -58,13 +58,23 @@ def crests(player):
 def done(player, row, r=None, log=print, won=None):
     """A mission, a strike or a raid is finished: by the row of its activity. -> what is new, or None: not one that is written down, or was already. Whoever runs the missions calls this once at their end. won: a list that gets what there was to wear, for the page after it."""
     import career; m = missions().get(row)
-    if not m or not player.slots or not player.novice(): return None
+    if not m or not player.slots: return None
+    if not player.novice(): return again(player, row, m, r, log, won)
     with player.lock:
-        x = player.slots[player.at]; first = m[2] not in x.setdefault("done", []); xp = pay(m[0]) if first else 500
+        x = player.slots[player.at]; first = m[2] not in x.setdefault("done", []); xp = __import__("payout").worth(row, m[0], first)
         if first: x["done"].append(m[2]); m[2] == 130 and 836 not in player.flags and player.flags.append(836)
-        got = career.give(player, "crucible", r) if first and r else None      # something to wear, by one's own level (Project Tiger, story-rewards.yaml "gear_roll")
-        got and won is not None and won.append(got)
+        import payout; got = (payout.opening(player, m[0], r) if first and r else []) or []      # what recordings show; of the other missions nobody has any:
+        if first and r and not got and m[0] not in payout.firsts(): got = [career.give(player, "crucible", r)]      # something to wear, by one's own level (Project Tiger, story-rewards.yaml "gear_roll")
+        got += payout.paid(player, row, m[0], first, r, log) if r else []; won is not None and won.extend(x for x in got if x)
         career.learn(player, xp); career.add(player, 869, 250 if first else 125); player.save(); import jobs; first and jobs.begins(player, m[2], log); jobs.event(player, "activity", m[0], log); jobs.event(player, "level", level(player), log); player.save(); log(f"   STORY: {m[0]} is done, {'for the first time' if first else 'again'}: {xp} experience, level {level(player)}; next: {[n for n, own in chain().get(m[2], ()) if own not in x['done']]}"); return m[2] if first else 0
+def again(player, row, m, r, log, won):
+    """The same for a character with the ready-made outfit: it has every page of the Director already, so nothing opens; what the activity gives it gets like anybody else. Which missions it has really finished stands in its career ("cleared")."""
+    import career, payout, jobs
+    if not objects.ESTATE or not payout.lists(): return None
+    with player.lock:
+        x = career.of(player).setdefault("cleared", []); first = m[2] not in x; xp = payout.worth(row, m[0], first); first and x.append(m[2])
+        got = ((payout.opening(player, m[0], r) or []) if first and r else []) + (payout.paid(player, row, m[0], first, r, log) if r else [])
+        won is not None and won.extend(got); career.learn(player, xp); jobs.event(player, "activity", m[0], log); player.save(); log(f"   STORY: {m[0]} is done, {'for the first time' if first else 'again'}: {xp} experience, {len(got)} things"); return m[2] if first else 0
 # ---- its subclasses: one node after the other, by their own experience
 def skills(player):
     """The nodes of its subclasses that are reached; in each group what was chosen, else the first there is."""

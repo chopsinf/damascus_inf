@@ -157,6 +157,33 @@ def own_way():
     g.heard(l[2], ev, bytearray(716), b''); assert told == [(match.COMEBACK, 2, [1, 2, 3])] and 2 not in g.down, told; time.sleep(1.8); assert len(told) == 1, told
     g.down = {3}; g.helped = {}; g.heard(l[3], ['player_resurrected'], bytearray(716), b''); assert len(told) == 1; time.sleep(1.8); assert told[1:] == [(match.COMEBACK, 3, [0, 2, 3])], told
     told.clear(); g, l = game('Clash', 4); g.tell = lambda n, **k: told.append(n); g.heard(l[2], ev, bytearray(716), b''); assert match.COMEBACK not in told
+@test
+def left():
+    """A grenade of somebody who has just left still kills: the kill is their team's, and theirs when they come back; it is nobody's own hand."""
+    K = ['any_kill', 'kill', 'player_died', '0x2454d47c']; g, l = game('Clash', 4); g.stats[0].update(score=200, kills=2); g.points[0] = 200; g.leave(l[0]); g.heard(l[1], K + ['assist_damage'], killed(l[0], l[1], (0, l[2])), b'')
+    assert g.points == {0: 360, 1: 0} and g.stats[1]['deaths'] == 1 and g.stats[2]['assists'] == 1 and 1 in g.down, (g.points, g.stats); assert any('seat 1 was killed by somebody who has left' in x for x in g.lines) and not any('own hand' in x for x in g.lines)
+    g.sit(l[0]); assert l[0].seat == 0 and g.stats[0]['kills'] == 3 and g.stats[0]['score'] == 310 and g.points[0] == 360, (l[0].seat, g.stats[0], g.points)
+    g, l = game('Rumble', 3); g.points[0] = 100; g.leave(l[0]); g.heard(l[1], K, killed(l[0], l[1]), b''); assert g.points[l[1].team] == 0 and g.points[l[2].team] == 0; g.sit(l[0]); assert g.points[l[0].team] == 210 and g.stats[l[0].seat]['kills'] == 1
+    g, l = game('Trials of Osiris', 6); g.leave(l[0]); g.heard(l[1], K, killed(l[0], l[1]), b''); assert g.points == {0: 0, 1: 0} and 1 in g.down, 'rounds: a kill is no point'
+    g, l = game('Clash', 4); g.leave(l[0]); g.heard(l[1], ['any_kill', 'architect_kill', 'player_died'], killed(None, l[1]), b''); assert any('own hand' in x for x in g.lines) and g.points[0] == 0, 'the map itself is still nobody'
+@test
+def vehicles():
+    """Combined Arms: a kill from an Interceptor says so and pays for it; an Interceptor destroyed is points for whoever did it and nobody's death. In Control, and for one's own side's or an empty one, nothing."""
+    K = ['any_kill', 'kill', '0xcb08aead']; shown = []; g, l = game('Combined Arms', 4, 'pvp_moonbase'); g.popup = lambda n, w, p: shown.append((n, w, p)); g.stats[3]['score'] = 1
+    g.heard(l[1], K + ['player_died', '0x99c3462b', '0x843b2e0a'], killed(l[0], l[1]), b''); assert shown == [(0, 'kill', 100), (0, 'interceptor_kill', 75)] and g.points == {0: 175, 1: 1} or g.points == {0: 175, 1: 0}, (shown, g.points)
+    shown.clear(); d = g.stats[1]['deaths']; was = dict(g.points); boom = lambda *n, by=l[0], at=l[3], teller=l[3]: g.heard(teller, K + list(n), killed(by, at), b''); boom('enemy_vehicle_kill', '0x96fac9ae', '0x83c6a9a1'); boom('enemy_vehicle_kill', '0x96fac9ae', '0x83c6a9a1', teller=l[0])
+    assert shown == [(0, 'interceptor_destroyed', 100)] and g.points[0] == was[0] + 100 and g.stats[3]['deaths'] == 0 and g.stats[1]['deaths'] == d and g.stats[0]['kills'] == 1 and 3 not in g.down, (shown, g.points, g.stats)
+    boom('0x492624fd'); boom('0x6be01a6c', '0x83c6a9a1'); boom('0x937a2d61'); boom('0x83c6a9a1'); assert [x[1:] for x in shown[1:]] == [('pike_destroyed', 75), ('turret_destroyed', 50), ('sparrow_destroyed', 5), ('vehicle_destroyed', 50)], shown
+    n = len(shown); boom('0x492624fd', 'friendly_vehicle_kill', by=l[2]); boom('0x492624fd', 'neutral_vehicle_kill', by=l[2]); boom('0x492624fd', by=l[2], at=l[0]); boom('0x492624fd', by=None); assert len(shown) == n
+    g, l = game('Control', 4); g.heard(l[1], K + ['player_died', '0xfca7c56c'], killed(l[0], l[1]), b''); assert g.points[0] == 100; g.heard(l[3], K + ['0x492624fd'], killed(l[0], l[3]), b''); assert g.points[0] == 100 and g.stats[3]['deaths'] == 0
+    P = match.popups(); assert all(w in P for w, _ in match.Game.DRIVING + match.Game.DESTROYED) and all(e in match.INCIDENTS.values() for _, e in match.Game.DRIVING + match.Game.DESTROYED)
+@test
+def runner():
+    """Rift: who shoots the one who shoots at the runner has 50 for it."""
+    names = lambda g, h, what, *who: g.heard(h, what, bytearray(716), b'\1' + b''.join(b'\7\7' + bytes(x.join[0x28:0x30]) for x in (h, *who, h)) + b'\7'); K = ['any_kill', 'kill', 'player_died', '0xcb08aead', '0x43ae7f2f']
+    g, l = game('Rift', 6, 'pvp_rooftops'); shown = []; g.popup = lambda n, w, p: p and shown.append((n, w, p)); names(g, l[0], ['rescue'], l[2]); assert not shown, 'nobody carries it'
+    g.spark.update(step='there'); names(g, l[0], [match.HELD]); shown.clear(); was = g.points[0]; names(g, l[2], ['rescue'], l[4]); names(g, l[0], ['rescue'], l[1]); assert not shown, 'another one was defended, or by an enemy'
+    names(g, l[0], ['rescue', '0xd7b9cac9'], l[2]); assert shown == [(2, 'runner_defense', 50)] and g.points[0] == was + 50 and g.stats[2]['score'] == 50, (shown, g.points)
 if __name__ == '__main__':
     bad = 0
     for n, f in TESTS.items():

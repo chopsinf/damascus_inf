@@ -61,22 +61,22 @@
   }
  },
  "clans": {
-  "Lantern Thieves": "LTN",
-  "Sweaty Socks": "SOCK",
-  "Last Light Hall": "LLH",
-  "No Orbs Given": "NOG",
-  "Ghost Bullet Club": "GBC",
-  "Mercy Rulers": "MRCY",
-  "Dads Of Orbit": "DADS",
-  "Couch Co Op": "COCH",
-  "Wormfood Inc": "WORM",
-  "Bubble Buddies": "BUBL",
-  "Three Of Coins": "3OC"
+  "Aether": "ATHR",
+  "West End": "WE",
+  "Titanomachy": "TTNM",
+  "KTO": "KTO",
+  "Contour": "CNTR",
+  "Silent Fang": "FANG",
+  "Corvane": "CRV",
+  "Holborn's Host": "HOST",
+  "Blue Monday": "BLUM",
+  "Afterimage": "AFT",
+  "Halcyon": "HLCY"
  },
  "players": [
   {
-   "name": "Quillfeather",
-   "clan": "Sweaty Socks",
+   "name": "Hexley",
+   "clan": "West End",
    "sub": "gunslinger",
    "style": "marksman",
    "guns": [
@@ -89,8 +89,8 @@
    "who": "lives in the scope, hates being pushed"
   },
   {
-   "name": "oh its tuesday",
-   "clan": "Dads Of Orbit",
+   "name": "Quria",
+   "clan": "Corvane",
    "sub": "defender",
    "style": "support",
    "guns": [
@@ -103,8 +103,8 @@
    "who": "plays after the kids are asleep, always goes for the revive"
   },
   {
-   "name": "MrPocketSand",
-   "clan": "No Orbs Given",
+   "name": "n3mo",
+   "clan": "KTO",
    "sub": "bladedancer",
    "style": "flanker",
    "guns": [
@@ -117,8 +117,8 @@
    "who": "behind you before the heavy is up"
   },
   {
-   "name": "Vantablakk",
-   "clan": "Mercy Rulers",
+   "name": "Jordan",
+   "clan": "Silent Fang",
    "sub": "striker",
    "style": "slayer",
    "guns": [
@@ -131,8 +131,8 @@
    "who": "first through the door and usually right about it"
   },
   {
-   "name": "sleepy mango",
-   "clan": "Last Light Hall",
+   "name": "Filin",
+   "clan": "Titanomachy",
    "sub": "sunsinger",
    "style": "support",
    "guns": [
@@ -145,8 +145,8 @@
    "who": "sticks to a friend, calm, trades every time"
   },
   {
-   "name": "Hexagonna",
-   "clan": "Ghost Bullet Club",
+   "name": "Dovetail",
+   "clan": "Contour",
    "sub": "voidwalker",
    "style": "slayer",
    "guns": [
@@ -159,8 +159,8 @@
    "who": "pushes on every pick"
   },
   {
-   "name": "TTV notlive",
-   "clan": "Sweaty Socks",
+   "name": "Zyrvyn",
+   "clan": "West End",
    "sub": "nightstalker",
    "style": "anchor",
    "guns": [
@@ -173,8 +173,8 @@
    "who": "holds a lane until you get impatient"
   },
   {
-   "name": "Barnaby Jr",
-   "clan": "Dads Of Orbit",
+   "name": "downbeat",
+   "clan": "Corvane",
    "sub": "sunbreaker",
    "style": "slayer",
    "guns": [
@@ -187,8 +187,8 @@
    "who": "swings first, asks later"
   },
   {
-   "name": "cold brew plz",
-   "clan": "Lantern Thieves",
+   "name": "morrow",
+   "clan": "Aether",
    "sub": "stormcaller",
    "style": "flanker",
    "guns": [
@@ -201,8 +201,8 @@
    "who": "round the long way, every round"
   },
   {
-   "name": "Corvidae IX",
-   "clan": "Ghost Bullet Club",
+   "name": "kalyx",
+   "clan": "Contour",
    "sub": "gunslinger",
    "style": "anchor",
    "guns": [
@@ -215,8 +215,8 @@
    "who": "two shots a round, both hit"
   },
   {
-   "name": "lootgoblin77",
-   "clan": "No Orbs Given",
+   "name": "Walkerr",
+   "clan": "KTO",
    "sub": "bladedancer",
    "style": "support",
    "guns": [
@@ -229,8 +229,8 @@
    "who": "looks at your boots, then dies"
   },
   {
-   "name": "Pale Harbour",
-   "clan": "Last Light Hall",
+   "name": "FELIX",
+   "clan": "Titanomachy",
    "sub": "defender",
    "style": "anchor",
    "guns": [
@@ -243,8 +243,8 @@
    "who": "owns one doorway"
   },
   {
-   "name": "zoomies",
-   "clan": "Sweaty Socks",
+   "name": "jumpshot23",
+   "clan": "West End",
    "sub": "striker",
    "style": "flanker",
    "guns": [
@@ -257,8 +257,8 @@
    "who": "cannot stand still"
   },
   {
-   "name": "Grandma Vex",
-   "clan": "Mercy Rulers",
+   "name": "M E R C E R",
+   "clan": "Silent Fang",
    "sub": "voidwalker",
    "style": "marksman",
    "guns": [
@@ -271,8 +271,8 @@
    "who": "polite, merciless"
   },
   {
-   "name": "DrawTwo",
-   "clan": "Lantern Thieves",
+   "name": "ImDusk",
+   "clan": "Aether",
    "sub": "sunsinger",
    "style": "slayer",
    "guns": [
@@ -285,8 +285,8 @@
    "who": "always wants the two against one"
   },
   {
-   "name": "mossy",
-   "clan": "Last Light Hall",
+   "name": "halflife",
+   "clan": "Titanomachy",
    "sub": "nightstalker",
    "style": "support",
    "guns": [
@@ -299,8 +299,8 @@
    "who": "never leaves anybody lying"
   },
   {
-   "name": "Ruckus Maximus",
-   "clan": "Mercy Rulers",
+   "name": "Palamon",
+   "clan": "Silent Fang",
    "sub": "sunbreaker",
    "style": "flanker",
    "guns": [
@@ -313,8 +313,8 @@
    "who": "loud"
   },
   {
-   "name": "half past wipe",
-   "clan": "Dads Of Orbit",
+   "name": "zMidway",
+   "clan": "Corvane",
    "sub": "stormcaller",
    "style": "support",
    "guns": [
@@ -327,8 +327,8 @@
    "who": "means well"
   },
   {
-   "name": "Sable Kite",
-   "clan": "Ghost Bullet Club",
+   "name": "Corvin",
+   "clan": "Contour",
    "sub": "nightstalker",
    "style": "marksman",
    "guns": [
@@ -341,8 +341,8 @@
    "who": "moves after every shot"
   },
   {
-   "name": "potatoscope",
-   "clan": "No Orbs Given",
+   "name": "Deep End",
+   "clan": "KTO",
    "sub": "gunslinger",
    "style": "marksman",
    "guns": [
@@ -355,8 +355,8 @@
    "who": "snipes, badly, happily"
   },
   {
-   "name": "Ninth Lantern",
-   "clan": "Lantern Thieves",
+   "name": "red eye",
+   "clan": "Aether",
    "sub": "striker",
    "style": "support",
    "guns": [
@@ -369,8 +369,8 @@
    "who": "holds the team together"
   },
   {
-   "name": "BlinkTwice",
-   "clan": "Sweaty Socks",
+   "name": "marble",
+   "clan": "West End",
    "sub": "bladedancer",
    "style": "slayer",
    "guns": [
@@ -383,8 +383,8 @@
    "who": "in and out before you turn"
   },
   {
-   "name": "Otterly",
-   "clan": "Last Light Hall",
+   "name": "balanc3",
+   "clan": "Titanomachy",
    "sub": "stormcaller",
    "style": "slayer",
    "guns": [
@@ -397,8 +397,8 @@
    "who": "nice until the last round"
   },
   {
-   "name": "kneecap",
-   "clan": "Mercy Rulers",
+   "name": "Yuga",
+   "clan": "Silent Fang",
    "sub": "defender",
    "style": "slayer",
    "guns": [
@@ -411,8 +411,8 @@
    "who": "crouches in corners with a shotgun"
   },
   {
-   "name": "Tin Mapmaker",
-   "clan": "Couch Co Op",
+   "name": "Dusk",
+   "clan": "Holborn's Host",
    "sub": "striker",
    "style": "anchor",
    "guns": [
@@ -425,8 +425,8 @@
    "who": "knows every sightline by its first name"
   },
   {
-   "name": "ohko only",
-   "clan": "Three Of Coins",
+   "name": "Feynt",
+   "clan": "Halcyon",
    "sub": "striker",
    "style": "slayer",
    "guns": [
@@ -439,8 +439,8 @@
    "who": "goes for the big play, always"
   },
   {
-   "name": "Dent In Reality",
-   "clan": "Wormfood Inc",
+   "name": "Dovetaill",
+   "clan": "Blue Monday",
    "sub": "sunbreaker",
    "style": "marksman",
    "guns": [
@@ -453,8 +453,8 @@
    "who": "hammers for the last one standing"
   },
   {
-   "name": "Bram the Loud",
-   "clan": "Couch Co Op",
+   "name": "Cenere",
+   "clan": "Holborn's Host",
    "sub": "sunbreaker",
    "style": "slayer",
    "guns": [
@@ -467,8 +467,8 @@
    "who": "shouts, then shoots"
   },
   {
-   "name": "bubble wrapped",
-   "clan": "Bubble Buddies",
+   "name": "bridis",
+   "clan": "Afterimage",
    "sub": "defender",
    "style": "support",
    "guns": [
@@ -481,8 +481,8 @@
    "who": "bubble first, thinking later"
   },
   {
-   "name": "Wall Seven",
-   "clan": "Bubble Buddies",
+   "name": "Julian",
+   "clan": "Afterimage",
    "sub": "defender",
    "style": "anchor",
    "guns": [
@@ -495,8 +495,8 @@
    "who": "does not move, does not blink"
   },
   {
-   "name": "kettlebells",
-   "clan": "Sweaty Socks",
+   "name": "Glint",
+   "clan": "West End",
    "sub": "striker",
    "style": "flanker",
    "guns": [
@@ -509,8 +509,8 @@
    "who": "shoulder first through everything"
   },
   {
-   "name": "Old Man Ketch",
-   "clan": "Dads Of Orbit",
+   "name": "iCorvin",
+   "clan": "Corvane",
    "sub": "sunbreaker",
    "style": "support",
    "guns": [
@@ -523,8 +523,8 @@
    "who": "has a bad back and good advice"
   },
   {
-   "name": "Pennywhistle",
-   "clan": "Three Of Coins",
+   "name": "Henrik R",
+   "clan": "Halcyon",
    "sub": "gunslinger",
    "style": "flanker",
    "guns": [
@@ -537,8 +537,8 @@
    "who": "whistles while going behind you"
   },
   {
-   "name": "Seven Of Moths",
-   "clan": "Wormfood Inc",
+   "name": "ginger",
+   "clan": "Blue Monday",
    "sub": "gunslinger",
    "style": "slayer",
    "guns": [
@@ -551,8 +551,8 @@
    "who": "one tap, one tap, one tap"
   },
   {
-   "name": "cloak n gagger",
-   "clan": "No Orbs Given",
+   "name": "Icarian",
+   "clan": "KTO",
    "sub": "bladedancer",
    "style": "flanker",
    "guns": [
@@ -565,8 +565,8 @@
    "who": "invisible, never quiet"
   },
   {
-   "name": "Static Marrow",
-   "clan": "Wormfood Inc",
+   "name": "NorthsideJay",
+   "clan": "Blue Monday",
    "sub": "bladedancer",
    "style": "anchor",
    "guns": [
@@ -579,8 +579,8 @@
    "who": "waits in the dark with a sniper"
   },
   {
-   "name": "Tether Swift",
-   "clan": "Couch Co Op",
+   "name": "Camen",
+   "clan": "Holborn's Host",
    "sub": "nightstalker",
    "style": "support",
    "guns": [
@@ -593,8 +593,8 @@
    "who": "ties them up for the others"
   },
   {
-   "name": "Vesper Lune",
-   "clan": "Last Light Hall",
+   "name": "kasper",
+   "clan": "Titanomachy",
    "sub": "nightstalker",
    "style": "slayer",
    "guns": [
@@ -607,8 +607,8 @@
    "who": "smoke, hop, done"
   },
   {
-   "name": "bad throw",
-   "clan": "Bubble Buddies",
+   "name": "Stry",
+   "clan": "Afterimage",
    "sub": "gunslinger",
    "style": "support",
    "guns": [
@@ -621,8 +621,8 @@
    "who": "sticks nothing with tripmines"
   },
   {
-   "name": "Cassiopelta",
-   "clan": "Three Of Coins",
+   "name": "Comet",
+   "clan": "Halcyon",
    "sub": "bladedancer",
    "style": "marksman",
    "guns": [
@@ -635,8 +635,8 @@
    "who": "counts your shots"
   },
   {
-   "name": "Lamplighter Io",
-   "clan": "Last Light Hall",
+   "name": "Rorkex",
+   "clan": "Titanomachy",
    "sub": "sunsinger",
    "style": "support",
    "guns": [
@@ -649,8 +649,8 @@
    "who": "gets up again"
   },
   {
-   "name": "fusion soup",
-   "clan": "No Orbs Given",
+   "name": "Wet Paint",
+   "clan": "KTO",
    "sub": "voidwalker",
    "style": "slayer",
    "guns": [
@@ -663,8 +663,8 @@
    "who": "throws every grenade at once"
   },
   {
-   "name": "Ormolu",
-   "clan": "Mercy Rulers",
+   "name": "Brisk",
+   "clan": "Silent Fang",
    "sub": "voidwalker",
    "style": "anchor",
    "guns": [
@@ -677,8 +677,8 @@
    "who": "takes one doorway and keeps it"
   },
   {
-   "name": "Volts For Goalz",
-   "clan": "Sweaty Socks",
+   "name": "Syzygy",
+   "clan": "West End",
    "sub": "stormcaller",
    "style": "flanker",
    "guns": [
@@ -691,8 +691,8 @@
    "who": "slides round every corner"
   },
   {
-   "name": "Ms Fogbank",
-   "clan": "Couch Co Op",
+   "name": "Oaken",
+   "clan": "Holborn's Host",
    "sub": "stormcaller",
    "style": "marksman",
    "guns": [
@@ -705,8 +705,8 @@
    "who": "friendly emote, then a headshot"
   },
   {
-   "name": "quiet riot gal",
-   "clan": "Wormfood Inc",
+   "name": "vSlate",
+   "clan": "Blue Monday",
    "sub": "sunsinger",
    "style": "flanker",
    "guns": [
@@ -719,8 +719,8 @@
    "who": "you hear the shotgun first"
   },
   {
-   "name": "NullPtr Knight",
-   "clan": "Three Of Coins",
+   "name": "Clean Slate",
+   "clan": "Halcyon",
    "sub": "voidwalker",
    "style": "marksman",
    "guns": [
@@ -733,8 +733,8 @@
    "who": "blinks into the open, regrets it"
   },
   {
-   "name": "Tea At Dusk",
-   "clan": "Dads Of Orbit",
+   "name": "Prism",
+   "clan": "Corvane",
    "sub": "sunsinger",
    "style": "anchor",
    "guns": [

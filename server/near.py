@@ -36,7 +36,7 @@ def __getattr__(n):
 ACCOUNT = 0xD100000000000001; MINE = ACCOUNT + (OFF << 32)
 MPS = {}                                # console sessions this copy wrote: name -> (properties, itself as a member or "")
 SOUGHT = [0, 0.0]                       # the activity this copy last searched a match for, and when it began to
-OPEN = {"since", "over", "live", "chat", "teams", "few", "sought", "way", "lineup", "mps1", "ads", "who", "look", "standing", "seek", "tale", "now", "seats", "xuid", "ft", "chest"}      # what a server of another PC may ask; the rest is for the game and the tools beside this one
+OPEN = {"since", "over", "live", "chat", "teams", "few", "sought", "way", "lineup", "mps1", "ads", "who", "look", "standing", "seek", "tale", "now", "seats", "xuid", "ft", "chest", "beyond"}      # what a server of another PC may ask; the rest is for the game and the tools beside this one
 if os.environ.get("D1_STORY") == "1": OPEN.add("mission")      # mission.py tells everybody's own server
 MOST = 1 << 18                          # more bytes than any honest answer has
 def far(ip):
@@ -302,7 +302,7 @@ def waiting():
     alone = party().get("nogame") and not party().get("carrier") and not any(n in PEOPLE and n != lineup.boss() for n in tuple(UP["copies"]))
     have = 1 + sum(a == mine and (n in PEOPLE or n in bots) for n, a in said.items()); late = [b for b in bots if b != ME and said.get(b) != mine]
     return f"{have} {need} {'-' if have >= need else 'bots' if alone else 'players' if need - have > len(late) else 'loading'}"
-TALE = re.compile(rb"MATCH: [^\r\n]*(world \w+)|GAME: (?:[A-Z][\w ]*, teams: \d+|a new round|everybody back to the start|seat \d+(?:, team \d+| is in team \d+| is held for account \w+| killed seat \d+| died by their own hand)|(?:special|heavy) ammo \d+ (?:is there|was taken|is coming)|zone \d+(?: place \d+)? is (?:nobody|team \d+)|zone \d+ is gone|phase \d|the Spark is (?:there|lost|in the Rift|seat \d+'s, to rift \d))")
+TALE = re.compile(rb"MATCH: [^\r\n]*(world \w+)|GAME: (?:[A-Z][\w ]*, teams: \d+|a new round|everybody back to the start|seat \d+(?:, team \d+| is in team \d+| is held for account \w+| killed seat \d+| died by their own hand| was killed by somebody who has left)|(?:special|heavy) ammo \d+ (?:is there|was taken|is coming)|zone \d+(?: place \d+)? is (?:nobody|team \d+)|zone \d+ is gone|phase \d|the Spark is (?:there|lost|in the Rift|seat \d+'s, to rift \d))")
 def tale(at):
     """The match this server holds, for the heads of bots on another PC (tools/crew.py Far): what tools/player.py reads in the server's log, and nothing else of it. First line: from where to ask on."""
     if not (f := log_of(".server.log")): return b"0\n"
@@ -329,6 +329,16 @@ def talks(query, n):
     try: c = int(json.loads(base64.urlsafe_b64decode(query))["copy"])
     except (ValueError, KeyError, TypeError, RecursionError): return False
     return (c == n or c in HELP and (n in HELP or n in (party().get("carrier"), party()["host"]))) and (c == n == party()["host"] and bool(party().get("nogame")) or not (c in PEOPLE and lineup.MATES and c not in lineup.MATES and doing().startswith("match")))
+COUNTED = {}
+def countable(n, query):
+    """May n tell the end of one more match? One for each time our game asked where n's match is, and one more every two minutes, three at most in store, one from the start (a result may come late). Which number a match has is n's own word: until 30 Dec 2026 twenty made-up ones were twenty wins and what they bring. The same one told again is career.py's to know."""
+    try: i = str(json.loads(base64.urlsafe_b64decode(query))["id"])[:60]
+    except (ValueError, KeyError, TypeError, RecursionError): return True      # nothing in it to count
+    now = time.time(); r = COUNTED.setdefault(n, [1.0, now, None, []])
+    if i in r[3]: return True
+    asked = HELD.get(n); r[0] = min(3.0, r[0] + max(0, now - r[1]) / 120 + (asked != r[2])); r[1:3] = now, asked
+    if r[0] < 1: return False
+    r[0] -= 1; r[3] = [*r[3][-11:], i]; return True
 def answer(path, query, log, body=b"", ip=""):
     """Another server asks. -> bytes, or None for no."""
     if far(ip) and path not in OPEN: turned_away(ip) and log(f"another PC asked for {path[:40]!r}: refused"); return None
@@ -346,10 +356,13 @@ def answer(path, query, log, body=b"", ip=""):
             MPS[query] = h, m; log(f"console session {query}: {'member ' + m.split(chr(9))[0] if m else 'left'}")
         return session(query)
     if path == "since": return f"{time.time() - SOUGHT[1]:.0f}".encode() if SOUGHT[1] else b"never"      # seconds since it began its last search
+    if path == "over" and far(ip) and not countable(caller(ip), query): turned_away(ip) and log("another PC told of more matches than there can have been: refused"); return None
     if path == "over": import career; return career.hear(query, log)
     if path == "live": import career; return career.hear(query, log, True)
     if path == "chest": import career; return career.unbox(query, log)      # the host of the Lighthouse: our player opened it
+    if path == "mission" and far(ip) and HELD.get(caller(ip)) != max(HELD.values(), default=None): turned_away(ip) and log("another PC told of a mission that is not on it: refused"); return None      # only who holds the place we are in now
     if path == "mission" and "mission" in OPEN: import beyond; return beyond.hear(query, log)
+    if path == "beyond": return b"yes" if os.environ.get("D1_PVE") == "1" == os.environ.get("D1_STORY") else b"no"      # may we come into a place with the game's enemies? (beyond.py fit())
     if path == "chat": import chat; return chat.hear(query, log) if not far(ip) or talks(query, caller(ip)) else b"no"
     if path == "standing": return standing().encode()
     if path == "seats": import chat; return json.dumps(chat.seats()).encode()

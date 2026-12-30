@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""jobwords.py: server/data/jobs-base.json (numbers alone: it goes to friends) and the names and texts out of the game files of THIS PC -> server/data/jobs.json, which stays here. Reads only. D1_GAME: another folder with the program and its packages."""
+"""jobwords.py: server/data/jobs-base.json (numbers alone: it goes to friends) and the names and texts out of the game files of THIS PC -> server/data/jobs.json, which stays here; jobwords.py more: the same for jobs-more-base.json. Reads only. D1_GAME: another folder with the program and its packages."""
 import sys, os, json; from pathlib import Path
 HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE / 'ui')); DATA = HERE.parent / 'server/data'
 def fill(base, S=None):
@@ -23,4 +23,4 @@ def fill(base, S=None):
         w = words(int(c)); items[c] = dict(name=w[0] if w else c, text=next((x for x in w[1:] if not x.endswith('Bounty') and x[:1] not in '"\u201c' and len(x) > 10), ''), sort=w[1] if len(w) > 1 else '', goals=[goal(o) for o, _ in b['need']], **b)
     return dict(base, items=items)
 if __name__ == '__main__':
-    r = fill(json.loads((DATA / 'jobs-base.json').read_text(encoding='utf-8'))); f = DATA / 'jobs.json.new'; f.write_text(json.dumps(r, ensure_ascii=False, separators=(',', ':')), encoding='utf-8'); os.replace(f, DATA / 'jobs.json'); print(len(r['items']), 'bounties and quests')
+    N = 'jobs-more' if sys.argv[1:] == ['more'] else 'jobs'; r = fill(json.loads((DATA / f'{N}-base.json').read_text(encoding='utf-8'))); f = DATA / f'{N}.json.new'; f.write_text(json.dumps(r, ensure_ascii=False, separators=(',', ':')), encoding='utf-8'); os.replace(f, DATA / f'{N}.json'); print(len(r['items']), 'bounties and quests')

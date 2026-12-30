@@ -25,7 +25,23 @@ project, unchanged: `profile-geared-385-director-c.bin` (here `profile-titan.bin
 - `pve/plans.json`: where each story mission, strike, patrol and raid begins, from Project Tiger's activity-insertions-0129.tsv (GPL-2.0-or-later); `pve/retail.json`: its public_areas.rs; the other files in `pve/` are made from the game's own packages by tools/pvedata.py.
 - `partysize.tsv`: how many people an activity allows, made from the game's own packages by tools/partysize.py; checked against Project Tiger's fixtures/56578/activities/catalog.json (GPL-2.0-or-later).
 - `missions.tsv`, `events.tsv`: which flag says that a mission is done and which that it is next, which step of a quest waits for which mission: after Project Tiger's docs/catalogs/story-completion-effects.tsv, activity-completion-effects.tsv and quest-objective-events.tsv (GPL-2.0-or-later; `tools/newborn.py`, `tools/questevents.py`).
-- `mission/*.json` and `jobs-more*.json`: the steps of story missions, and the bounties and quests of the other vendors, after Project Tiger (GPL-2.0-or-later; `tools/missiondata.py`, `tools/jobs.py`). None of these tables goes along in a release.
+- `mission/*.json` and `jobs-more*.json`: the steps of story missions, and the bounties and quests of the other vendors, after Project Tiger (GPL-2.0-or-later; `tools/missiondata.py`, `tools/jobs.py`). Which of these tables may go along in a release, and only when the missions do, stands in `tools/checkzip.py` (WITH).
+- `newborn-base.json`: which mission opens which (server/config/story-chain.tsv, docs/catalogs/story-completion-effects.tsv) and what a mission is worth in experience (server/config/xp-rules.yaml, measured on the real servers), from Project Tiger (GPL-2.0-or-later); the order after the game's own questlines. `tools/newborn.py` adds the rest from the player's own packages.
+- `firstclear.tsv`: what a mission gave the first time, as Project Tiger saw it in recordings of the real servers: its server/config/story-rewards.yaml (GPL-2.0-or-later; `tools/firstclear.py`).
+- `engram-base.json` and `engram-drops.tsv`: what an engram can hold and how often there is one. Both stood on Bungie's servers; these are Project Tiger's reconstruction and its own numbers (server/config/economy/engram-pools.json and loot-policy.json, GPL-2.0-or-later; the last year's items picked by the sources in Bungie's own manifest). `engrams.tsv` and `killranks.tsv` are made from the player's own packages (`tools/engramdata.py`, `tools/killranks.py`, after that project's economy_tables.rs and incident_defs.rs), and the way a drop comes into the world is its find too (d1-state/src/loot.rs).
+- `missions.tsv` and `payouts.tsv` are made from the player's own packages by `tools/missionbook.py`; the flags agree with Project Tiger's tables in all 159 rows that project has.
+
+The base scripts are "Fukugen Daihon" by craftycodie, Blam Network (github.com/Blam-Network/tiger, commit 4df10940, 21 Oct 2026), written by hand from the game's bundle data, as Project Tiger names them in `packs-authored/bungiescript/README.md`. The copy we have carries no licence text of its own, only the word MIT; that licence reads:
+
+> Copyright (c) 2026 craftycodie, Blam Network
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Where the text of a script here differs from theirs, it says so in the script itself ("Changed 2026-12-30 by ..."); those changes are ours, GPL-2.0-or-later.
 
 ## Ad Astra
 
@@ -36,3 +52,5 @@ lovingly, Jim
 ## Project Infinity
 
 Knowledge and code from Project Infinity, for the same Xbox One build, used with its owner's permission.
+- `raidloot.tsv`: what the chests of a raid hold, from Project Tiger's docs/catalogs/raid-chest-loot.tsv (GPL-2.0-or-later; `tools/raidloot.py`; the odds are theirs). `raidpoints.tsv` comes out of the player's own packages (`tools/raidpoints.py`), `events-ps4.tsv` out of that project's list of the game's events and ours (`tools/raidevents.py`).
+- `ranks.tsv`, `fieldtests.tsv`, `social.tsv`: out of the player's own packages (`tools/rankdata.py`, `tools/fieldtestdata.py`, `tools/socialdata.py`); how the people of the Reef move after Project Tiger (GPL-2.0-or-later).

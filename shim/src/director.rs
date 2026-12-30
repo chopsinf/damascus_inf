@@ -141,8 +141,8 @@ unsafe fn ahead(b: usize, f: usize, onward: &AtomicUsize, ours: usize) {
     let at = b + f; let old = *(at as *const [u8; 15]); if old != [0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xec, 0x30] { return l!("FADES: unexpected game code {old:02x?}") } let c = mouse::room(b); if c.is_null() { return l!("FADES: no room near the game") }
     let mut w = old.to_vec(); w.push(0xe9); let d = (at as i64 + 15 - (c as i64 + 20)) as i32; w.extend(d.to_le_bytes()); std::ptr::copy_nonoverlapping(w.as_ptr(), c as *mut u8, w.len()); onward.store(c as usize, Relaxed); replace(b, f, &old, ours);
 }
-/// The private matches' modes (activities 400 to 422). Nobody ever searches for these; the server tells a searching bot of the person's private match (server/activity.py) and the bot's game would call it "wrong-game-mode".
-const PRIVATES: [u32; 20] = [0x6488b18a, 0xd94c9686, 0xc6d0c7cd, 0x7addfb2f, 0x0960c2c5, 0x4ccaa0f5, 0x63478458, 0x19bc2182, 0x537d69a0, 0xfb5d13a3, 0x699d170e, 0x8d8334da, 0xcc58e77a, 0x5dbe3fc3, 0x6d714c3a, 0x34f0b50c, 0x4cf3758f, 0x473037de, 0x9a2c02c8, 0x5fa344cd];
+/// The private matches' modes (activities 400 to 423). Nobody ever searches for these; the server tells a searching bot of the person's private match (server/activity.py) and the bot's game would call it "wrong-game-mode".
+const PRIVATES: [u32; 24] = [0x4ed83454, 0x3afb1e33, 0x2c843eab, 0x52292e6e, 0x6488b18a, 0xd94c9686, 0xc6d0c7cd, 0x7addfb2f, 0x0960c2c5, 0x4ccaa0f5, 0x63478458, 0x19bc2182, 0x537d69a0, 0xfb5d13a3, 0x699d170e, 0x8d8334da, 0xcc58e77a, 0x5dbe3fc3, 0x6d714c3a, 0x34f0b50c, 0x4cf3758f, 0x473037de, 0x9a2c02c8, 0x5fa344cd];
 static COMPARE: AtomicUsize = AtomicUsize::new(0);
 /// Does a session found fit what is searched (exe+0xc47500: 0x12 yes, 7 wrong mode)? A private match is compared as if it had been searched for.
 unsafe extern "system" fn fits(want: usize, found: usize) -> i32 {

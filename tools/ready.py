@@ -5,7 +5,7 @@ Every answer is (stop?, what is wrong and what to do about it). Nothing is chang
 import ctypes, json, os, shutil, socket, struct, subprocess, sys; from pathlib import Path
 R = Path(__file__).resolve().parent.parent; GB = 1 << 30
 OURS = ('d1shim.dll', 'kernelx.dll', 'd1ntx.dll', 'etwplus.dll', 'acphal.dll'); THEIRS = ('d3d11_x.dll', 'umd.dll', 'xg_x.dll', 'sc_dll.dll', 'd3dcompiler_46.dll', 'msmmd.dll', 'tiger_release_final.exe'); STAMP = 0x58ee8ba2      # when the exe of build 56578 was made; shim/src/gamelog.rs asks for the same
-SERVER = ('d1server.py', 'bap.py', 'near.py', 'host.py', 'match.py', 'objects.py', 'activity.py', 'career.py', 'light.py', 'resets.py', 'chat.py', 'star.py', 'fireteam.py', 'jobs.py', 'lineup.py', 'schema.py', 'aes.py', 'story.py', 'beyond.py')
+SERVER = ('d1server.py', 'bap.py', 'near.py', 'host.py', 'match.py', 'objects.py', 'activity.py', 'career.py', 'light.py', 'resets.py', 'strikelist.py', 'chat.py', 'star.py', 'fireteam.py', 'jobs.py', 'lineup.py', 'schema.py', 'aes.py', 'story.py', 'beyond.py', 'folk.py', 'orders.py', 'factions.py', 'engrams.py', 'fieldtests.py', 'findings.py', 'ranks.py', 'refund.py', 'payout.py')
 SCANNER = 'Most often a virus scanner took it away. In Windows: Windows Security, Virus & threat protection, Protection history; there you see whether it was this file, and can bring it back if you trust where you got the game from.'
 
 # ---- the graphics card, asked the way the game asks (shim/src/vk.rs init). In a program of its own: a broken driver ends that one and not us
@@ -84,6 +84,14 @@ def room(mem, disk):
     if disk < 1 * GB: o.append((True, f'The drive with this folder is full: {g(disk)} are free. The game writes a log and keeps what it has worked out; make at least 5 GB free.'))
     elif disk < 5 * GB: o.append((False, f'The drive with this folder is nearly full: {g(disk)} are free.'))
     return o
+def beyond(root, user):
+    """Unless every switch of server/switches.py is off: is there what the missions need? Without it the Crucible works, so this never stops the start."""
+    (d := str(Path(__file__).resolve().parents[1] / 'server')) in sys.path or sys.path.append(d); import switches
+    if not {'D1_STORY', 'D1_PVE', 'D1_AREAS', 'D1_ESTATE', 'D1_SOCIAL'} & {*switches.wanted()} or not (root / 'tools' / 'worldbook.py').is_file(): return []
+    try:
+        sys.path.insert(0, str(root / 'tools')); import worldbook as b; b.U, b.STATE = user, user / 'worldbook.json'; gone, x = b.missing(), [s[1] for s in b.steps() if s[0] not in b.skipped() and not all(p.is_file() for p in s[2])]
+    except (OSError, ValueError, KeyError, StopIteration) as e: gone, x = [type(e).__name__], []
+    return [(False, 'Missions, strikes and patrols are not ready on this PC' + (f'; missing: {", ".join(x)}' if x else '') + (f'; gone from the download: {", ".join(gone[:3])}' if gone else '') + '. The Crucible works all the same. The reason is in logs/start.txt; starting again after a repair makes the rest.')] if gone or x else []
 PORTS = [('tcp', 3075), ('tcp', 8090), ('udp', 1200), ('udp', 3074), ('udp', 3075)]
 def ports(ip, live=0):
     """The game's own servers answer at these, on this PC only."""
@@ -107,7 +115,7 @@ def not_started(e):
     return f'Windows could not start the game (error {n}).'
 def wrong(root, run, ip='127.0.0.1', live=0):
     """All of it, the worst first."""
-    return sorted(programs(root, run) or game(root, run) + graphics(cards(), os.environ.get('D1_GPU') or '') + room(memory(), shutil.disk_usage(root).free) + ports(ip, live), key=lambda x: not x[0])
+    return sorted(programs(root, run) or game(root, run) + graphics(cards(), os.environ.get('D1_GPU') or '') + room(memory(), shutil.disk_usage(root).free) + ports(ip, live) + beyond(root, Path(os.environ.get('D1_USER') or root / os.environ.get('D1_USERDIR', 'user'))), key=lambda x: not x[0])
 def words(t):
     """One who has only damascus_inf.exe knows no setup."""
     return t.replace('start the setup again', 'start damascus_inf.exe again').replace('Run the setup again', 'Start damascus_inf.exe again').replace('run the setup again and show it the new place', 'put the two folders beside damascus_inf.exe') if os.environ.get('D1_PARTY') else t

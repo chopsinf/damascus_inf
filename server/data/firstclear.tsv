@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# What a mission hands out the first time (tools/firstclear.py, after Project Tiger): the gun, then the piece for a Titan, a Hunter, a Warlock; or roll: a gun and a piece of armour by one's level
+world	gun	titan	hunter	warlock
+act_cosmo_m0_5_hangar	2018	210	22	398
+act_cosmo_m1_dome_a	2026	233	45	421
+act_cosmo_m2_dome_c	2034	224	36	412
+act_cosmo_m4_dome_c	2036	249	61	437
+act_moon_m1_launchtubes	roll
+act_moon_m3_lowercitadel	roll
+act_moon_m4_uppercitadel	roll
+act_moon_m5_strength	roll
+act_moon_m6_reactor	roll
+act_moon_m7_selection	roll
+act_venus_m01_engineering	roll
+act_venus_m02_southern_tides	roll
+act_venus_m05_vault	roll
+act_venus_m06_ketch	roll
+act_venus_m07_northern_tides	roll

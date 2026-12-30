@@ -29,11 +29,19 @@ def release(more, vouched=True):
     f = T / 'x.zip'; l = {'app/LICENSE': 'free', **more}
     with zipfile.ZipFile(f, 'w') as z: [z.writestr(n, x) for n, x in l.items()]
     return cz.check(f, say=lambda *a: None, programs={n: hashlib.sha256(x if isinstance(x, bytes) else x.encode()).hexdigest() for n, x in l.items()} if vouched else None)
+os.environ['D1_PACK_STORY'] = '0'      # without the missions, as until 0.1.28
 EXE, LIB = b'MZ' + bytes(60), pack({'os.pyc': 'fine'}); real = (Path(sys.base_prefix) / 'python.exe').read_bytes()
 if x := release({'damascus_inf.exe': EXE, 'app/python/python314.zip': LIB, 'app/python/python.exe': real}): bad.append(('a harmless release', x))
 if not release({'damascus_inf.exe': EXE}, False): bad.append(('a program nobody vouches for', 'NOT FOUND'))
 WRONG = {'a name in damascus_inf.exe': {'damascus_inf.exe': EXE + 'zorblatt'.encode('utf-16-le')}, 'a name deep in the library': {'app/python/python314.zip': pack({'os.pyc': 'x' * 999 + 'Zorblatt'})}, 'a folder in the library': {'app/python/python314.zip': pack({'os.pyc': 'C:\\Users\\someone\\Lib'})}, 'a source in the library': {'app/python/python314.zip': pack({'os.py': 'x'})},
          'another Python': {'app/python/python.exe': EXE}, 'a program elsewhere': {'app/tools/a.exe': EXE}, 'the game': {'app/run/tiger_release_final.exe': EXE}, 'a zip elsewhere': {'app/tools/python314.zip': LIB}, 'a mission script': {'app/server/script/run.py': 'x = 1'}, 'what the missions need': {'app/tools/scriptdata.py': 'x = 1'}, 'what runs the missions': {'app/server/mission.py': 'x = 1'}, 'enemies of a world': {'app/server/data/pve/a.json': '{}'}, 'a mission by steps': {'app/server/data/mission/164.json': '{}'}, 'beside a test flight': {'app/tools/flights/306-places.json': '{}'}}
 bad += [(k, 'NOT FOUND') for k, x in WRONG.items() if not release(x)]; PLANT.update(WRONG)
+# by itself (since 0.1.29) the tables no PC can make go along, those made out of the game still never
+os.environ.pop('D1_PACK_STORY'); put('server/data/pve/plans.json', dict(steps=list(range(80)))); fine = {'app/' + n: json.dumps(dict(steps=list(range(80)))) for n in cz.WITH}
+if x := release(fine): bad.append(('the tables of the missions', x))
+if x := release({'repo/' + n: v for n, v in ((k.removeprefix('app/'), v) for k, v in fine.items())}): bad.append(('the tables of the missions in the source', x))
+bad += [(n + ' in the source', 'NOT FOUND') for n in ('pve/a.json', 'newborn.json', 'missions.tsv', 'itemfacts.tsv', 'mission/9.json') if not release({'repo/server/data/' + n: '{}'})]
+bad += [(n + ' with the missions', 'NOT FOUND') for n in ('pve/a.json', 'newborn.json', 'missions.tsv', 'payouts.tsv', 'jobs-more.json', 'shop.tsv', 'mission/9.json') if not release({'app/server/data/' + n: '{}'})]; os.environ['D1_PACK_STORY'] = '0'
+bad += [(n, 'NOT FOUND') for n in cz.WITH if not release({'app/' + n: '{}'})]
 os.remove(T / 'user/player.json'); finds({}) or bad.append(("without the owner's files", 'passed'))
 print('checkzip test:', f'pass, {len(PLANT) + 2} planted things found' if not bad else f'FAIL {bad}'); sys.exit(bool(bad))

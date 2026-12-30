@@ -80,6 +80,12 @@ def kill(b):
         except (Unknown, KeyError): continue
         if (n + 7) // 8 != len(b) or int.from_bytes(b, "big") & (1 << 8 * len(b) - n) - 1: continue
         who = lambda o: bytes(m[o:o+8]) if any(m[o:o+8]) else None; at = rows_ - 8; return who(0x74), who(0xA4), [(m[rows_ + 56 * i], bytes(m[rows_ + 56 * i + 8:rows_ + 56 * i + 16])) for i in range(min(9, m[at]))]
+def origin(b):
+    """Out of the same body: (number, who told it), the key under which that very console files what the fallen leave behind (Project Tiger, d1-activity incident_metadata.rs, loot_origin). Each of the 935 kills of enemies in the logs of 30 Dec 2026 has another number. None: nobody told it."""
+    for t in (0x80803021, 0x80803023):
+        try: m, _, n = decode(t, b)
+        except (Unknown, KeyError): continue
+        if (n + 7) // 8 == len(b) and any(m[16:24]): return struct.unpack_from("<I", m)[0], struct.unpack_from("<Q", m, 16)[0]
 def fell(b):
     """Where it happened, out of the same body: (x, y, z) of the map, or None."""
     for t in (0x80803021, 0x80803023):

@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# How often an engram comes, and what kind. ALL OF THESE NUMBERS ARE PROJECT TIGER'S OWN (server/config/economy/loot-policy.json, GPL-2.0-or-later): the real ones stood on Bungie's servers and nobody has them. This table is the only place they stand in; change them here.
+# kill: the chance that an enemy leaves one, by its rank (killranks.tsv). minor: every red bar that says no rank, elite: the bigger red bars, major: a yellow bar, ultra: a boss
+kill	minor	0.02
+kill	elite	0.05
+kill	major	0.08
+kill	ultra	0.4
+# find: the chance in an ordinary chest, for a goal from a patrol beacon, for a public event that was won
+find	chest	0.25
+find	goal	0.1
+find	event	0.3
+# kind: out of so many, for each of the eight places a thing can be worn in
+kind	encoded	60
+kind	encrypted	32
+kind	decoherent	7.5
+kind	legendary	2
+kind	exotic	0.5
+# most: engrams from enemies in ten minutes
+most	10	4

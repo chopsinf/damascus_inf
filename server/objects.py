@@ -638,13 +638,13 @@ def settle(l, worn):
     for c in [c for c in SEATS if c not in l]: del SEATS[c]
     for c in sorted(dict.fromkeys(l), key=lambda c: c not in worn):
         if c in SEATS and (SEATS[c] in homes(place(c)) or c not in worn): continue
-        full = {k: x for x, k in SEATS.items() if x != c}; k = next((k for k in homes(place(c)) if k not in full), None)
-        if k is None and c in worn and (x := next((full[k] for k in homes(place(c)) if full[k] not in worn), None)) is not None: k = SEATS.pop(x)      # one that nobody wears makes room
+        full = {k: x for x, k in SEATS.items() if x != c}; k = next((k for k in homes(place(c)) if k not in full and k not in __import__("orders").HELD), None)
+        if k is None and c in worn and (x := next((full[k] for k in homes(place(c)) if full.get(k, next(iter(worn), None)) not in worn), None)) is not None: k = SEATS.pop(x)      # one that nobody wears makes room
         if k is None: k = next((k for k in range(200, 340) if k not in full and k not in PLACES.values() and not 210 <= k < 250), None)
         if k is None: SEATS.pop(c, None); continue
         SEATS[c] = k
     for c in dict.fromkeys(l):
-        if c not in SEATS and (k := next((k for k in (*homes(place(c)), *range(200, 340)) if k not in SEATS.values() and k not in PLACES.values() and (k in homes(place(c)) or not 210 <= k < 250)), None)) is not None: SEATS[c] = k
+        if c not in SEATS and (k := next((k for k in (*homes(place(c)), *range(200, 340)) if k not in SEATS.values() and k not in __import__("orders").HELD and k not in PLACES.values() and (k in homes(place(c)) or not 210 <= k < 250)), None)) is not None: SEATS[c] = k
     return dict(SEATS)
 def dress_profile(b, worn={}, jobs=(), passage=True):
     """Profile: the equipped item ids (20 x 64 bits from bit 62868) and the backpack (181 bits a slot from bit 363: content, id, ...). Everything equipped must also be in the backpack."""
@@ -935,7 +935,7 @@ class Player:
             if r[pl] is None: raise ValueError(f"only one exotic at a time, and there is nothing else to wear instead of {called(now)}")
         return r
     def with_card(s):
-        import career, jobs; return {**s.nodes, -1: (career.boons(s), career.pips(s)) if career.held(s) else None, -2: jobs.places(s), -3: [c for c in dict.fromkeys((*s.vault, *s.post())) if kind(c) in item_table()]}
+        import career, jobs; return {**s.nodes, -1: (career.boons(s), career.pips(s)) if career.held(s) else None, -2: jobs.places(s), -3: [c for c in dict.fromkeys((*s.vault, *s.post())) if kind(c) in item_table() or ESTATE and kind(c) in __import__("engrams").table()[0]]}
     def keep_loadout(s, name):
         name = " ".join(str(name).split())[:32]
         if not name: raise ValueError("a loadout needs a name")
@@ -992,6 +992,7 @@ class Player:
             c = handle(i, -1)
             if vendor in (20, 36):      # the Postmaster of the Tower or the Reef: out of the Lost Items, into the backpack
                 if c not in s.post(): raise ValueError("it is not at the Postmaster")
+                if z := ESTATE and __import__("engrams").collect(s, c): return z
                 s.room(s.fits(c)); s.gain(c); s.save(); return f"{called(c)} is collected from the Postmaster"
             if bucket in (0x16, 0x17, 0x18): return f"{called(s.take(c))} is out of the vault"
             c = by_id(i)
@@ -1025,7 +1026,7 @@ class Player:
     def hand(s, c):
         """Something won or bought, wherever there is room: backpack, Postmaster, vault. -> where; ValueError if there is none"""
         pl = s.fits(c)
-        if sum(item_table().get(kind(x), {}).get("place") == pl for x in EXTRA) < 8: s.gain(c); return "in the backpack"
+        if sum(item_table().get(kind(x), {}).get("place") == pl for x in EXTRA) + __import__("orders").lying(s, pl) < 8: s.gain(c); return "in the backpack"
         if len(s.post()) < len(POST): s.slots[s.at].setdefault("post", []).append(c); return "at the Postmaster"
         if ESTATE and len(shelves([*s.vault, c])) <= len(shelves(s.vault)): raise ValueError("no room: backpack, Postmaster and vault are full")
         s.lay(c); return "in the vault"
@@ -1035,7 +1036,7 @@ class Player:
     def spare(s):
         """The flags for which the messages have no room, and those that come while one plays: the way to the Lighthouse and the bounties handed in. 503 and 205 bring them at the next sign-in only (28 Dec 2026: a card
         filled without a loss, both 205 after it carried the three, and Mercury was not on the director until the account had them)."""
-        import bap, career, jobs, story; l = bap.wanted(s); return list(dict.fromkeys((*career.flags(s), *career.now(s), *((*s.flags, *(story.flags(s) if s.novice() else story.books())) if s.beside() else ()), *l[50:], *jobs.shut(s))))[:64]
+        import bap, beyond, career, jobs, story; l = bap.wanted(s); return list(dict.fromkeys((*career.flags(s), *career.now(s), *beyond.flags(s), *((*s.flags, *(story.flags(s) if s.novice() else story.books())) if s.beside() else ()), *l[50:], *jobs.shut(s))))[:64]
     def quests(s): import jobs; return jobs.values(s)
     def planes(s):
         """{kind: places} of the flags this account and character have for good: what the collections show. Everything, for a character with the ready-made outfit."""
@@ -1043,7 +1044,7 @@ class Player:
         r = {1: set(), 2: set(), 3: set()}; mine = set(s.found) if s.novice() else None
         for _, k, place, by in collected():
             if mine is None or by & mine: r[k].add(place)
-        return r
+        import findings; r[3] |= findings.places(s); return r
     def take(s, c, save=True):
         if c not in s.vault: raise ValueError(f"{c} is not in the vault")
         if not ESTATE and (c in EXTRA or c in WEARS or c in s.gear.values() or c in [x[2] for x in bag()]): raise ValueError(f"there is one {called(c)} on this character already")      # two of a kind cannot be told apart then, and the one in the vault was lost
@@ -1051,7 +1052,7 @@ class Player:
         if save: s.save()
         return c
     def room(s, pl):
-        t = item_table(); n = sum(t.get(kind(c), {}).get("place") == pl for c in EXTRA)
+        t = item_table(); n = sum(t.get(kind(c), {}).get("place") == pl for c in EXTRA) + __import__("orders").lying(s, pl)
         if n >= (3 if pl == 0 else 9): raise ValueError(f"no room: {n} things of that kind already")
     def gain(s, c):
         if ESTATE and kind(c) in drips() and kind(c) not in s.found: s.found.append(kind(c))      # once found, the collection has it, whatever becomes of it
@@ -1248,11 +1249,22 @@ class Player:
         for k in range(16):
             if struct.unpack_from("<b", m, 0x838 + 8 * k)[0] == 0: struct.pack_into("<i", m, 0x83C + 8 * k, z)
         struct.pack_into("<f", m, 0x3C, z); return schema.encode(CARD, m, absent)
+    def front(s, card):
+        """The same for the screen where one chooses a character: it shows the Light of this card (+0x3C, +0x838 stat 0, +0xA3C), and the kit's own, 385, stood there whatever was worn (the user's three Guardians of 400, 30 Dec 2026)."""
+        card = s.figure(card)
+        if not ESTATE: return card
+        import schema
+        m, absent, _ = schema.decode(CARD, card); l, z = s.stands()
+        if not absent & {0x30, 0x34, 0x38, 0x3C}: struct.pack_into("<i3f", m, 0x30, l, l, max(l, z / 5 if z <= 200 else 20 + z / 10), z)
+        for k in range(16):
+            if 0x838 + 8 * k not in absent and struct.unpack_from("<b", m, 0x838 + 8 * k)[0] == 0: struct.pack_into("<i", m, 0x83C + 8 * k, z)
+        if 0xA38 not in absent: struct.pack_into("<I", m, 0xA3C, z)
+        return schema.encode(CARD, m, absent)
     @alone
     def cards(s):
         """A card for every character on the select screen, each in its own class and armour."""
         r = []; back = s.at; s.store()
-        for n, x in enumerate(s.slots): s.at = n; s.load(); r.append((CHARACTER_TYPE, x["id"], s.look.card(x["id"], s.worn(), s.nodes, s.figure)))
+        for n, x in enumerate(s.slots): s.at = n; s.load(); r.append((CHARACTER_TYPE, x["id"], s.look.card(x["id"], s.worn(), s.nodes, s.front)))
         s.at = back; s.load(); return r
     def profile(s):
         with open(os.path.join(KIT, "profile-titan.bin"), "rb") as f: p = s.look.into_profile(f.read())
@@ -1262,8 +1274,8 @@ class Player:
         q = s.lying; [q.pop(c) for c in list(q) if c not in s.post()]; [q.__setitem__(c, next(k for k in POST if k not in q.values())) for c in s.post()[:len(POST)] if c not in q]; more = [(k, c, THING + c, ()) for c, k in q.items() if c not in s.vault]      # who lies where stays
         if NOVICE[0]:
             import story; own_ = {*s.planes()[3]} | {place for f in (*story.gone(s), *story.crests(s)) for k, place in [story.places().get(f, (0, 0))] if k == 3}
-            return news(purse(s.marked(s.recall(level_40(plain_profile(p, s.worn(), jobs.places(s) + more, career.held(s), (*story.LOCKS, *career.weekly(s), *own_)), career.tracks(s)))), l), s.ring, s.track, s.__dict__.get("latch"))
-        return news(purse(s.marked(s.recall(level_40(open_slots(dress_profile(p, s.worn(), jobs.places(s) + more, career.held(s)), (*SLOTS, *DONE, *career.weekly(s), *s.planes()[3])), career.tracks(s)))), l), s.ring, s.track, s.__dict__.get("latch"))
+            return __import__("engrams").on_ground(s, news(purse(s.marked(s.recall(level_40(plain_profile(p, s.worn(), jobs.places(s) + more, career.held(s), (*story.LOCKS, *career.weekly(s), *own_)), career.tracks(s)))), l), s.ring, s.track, s.__dict__.get("latch")))
+        return __import__("engrams").on_ground(s, news(purse(s.marked(s.recall(level_40(open_slots(dress_profile(p, s.worn(), jobs.places(s) + more, career.held(s)), (*SLOTS, *DONE, *career.weekly(s), *s.planes()[3])), career.tracks(s)))), l), s.ring, s.track, s.__dict__.get("latch")))
     def marks(s): return s.slots[s.at].setdefault("marks", {}) if s.slots else {}
     def fixed(s):
         """{item id: handle} of the gear that belongs to the basic outfit: part() lets none of it go. The game offered it for infusion and dismantling all the same, one held the button, and nothing happened (28 Dec 2026). Shown as locked it is not offered:

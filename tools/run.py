@@ -13,6 +13,7 @@ for d in "DTUS": (u/d).mkdir(parents=True, exist_ok=True)
 e = dict(os.environ, D1_LOG=str(lg), D1_GAME=str(R/"game"/"mount"), D1_USER=str(u))
 if not e.get("D1_PLAYER") and (u/"player.json").exists(): e["D1_PLAYER"] = str(json.loads((u/"player.json").read_text(encoding="utf-8")).get("name", ""))   # the gamertag, up to 15 letters
 sys.path.insert(0, str(R/"tools")); import together, report, ready; together.together()
+sys.path.insert(1, str(R/"server")); import switches; switches.settle(e, str(u))      # what is on outside the Crucible: the game itself reads some of it, and its server the same
 HERE = f"127.0.{os.environ.get('D1_NET', '0')}.{os.environ.get('D1_ME') or 1}"
 if together.taken(HERE): sys.exit(f"Player {os.environ.get('D1_ME') or 1} is already running on this PC ({HERE}): close that game (and its window) first.")
 SOMEBODY = report.wanted(e); e["D1_REPORT"] = "01"[SOMEBODY]; e["D1_BUILD"] = report.build_of(R/RUN)                 # the page "Report a problem" and F8 are there for people only

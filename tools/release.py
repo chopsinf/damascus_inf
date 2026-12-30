@@ -41,8 +41,9 @@ def api(p):
 def written(R, out):
     """The project folder as a checkout: what the release is made of, private words tidied away as make_release.py does it."""
     import checkzip as cz, make_release as m
-    l = {p for g in (*SOURCE, *(('server/script/*.py',) if m.STORY else ())) for p in R.glob(g) if p.is_file() and (m.STORY or p.relative_to(R).as_posix() not in cz.STORY) and '__pycache__' not in p.parts and p.suffix not in ('.orig', '.rej', '.bak', '.pyc')} | {R / 'tools' / n for n in (*(n for n in m.tools() if m.STORY or n != 'scriptdata.py'), *m.BEHIND, 'braintest.py', *(f'{t}.py' for t in (*TESTS, *MORE)))} | {R / f for f in (*cz.BOOKS, *(f'mac/{x}' for x in cz.MAC))}
-    for n in cz.DATA - {'paths', 'scripts.zip'}: p = R / 'server/data' / n; l |= {p} if p.is_file() else {x for x in p.rglob('*') if x.is_file()}
+    l = {p for g in (*SOURCE, *(('server/script/*.py',) if m.STORY else ())) for p in R.glob(g) if p.is_file() and (m.STORY or p.relative_to(R).as_posix() not in cz.STORY) and '__pycache__' not in p.parts and p.suffix not in ('.orig', '.rej', '.bak', '.pyc')} | {R / 'tools' / n for n in (*(n for n in m.tools() if m.STORY or f'tools/{n}' not in cz.STORY), *m.BEHIND, 'braintest.py', *(f'{t}.py' for t in (*TESTS, *MORE)))} | {R / f for f in (*cz.BOOKS, *(f'mac/{x}' for x in cz.MAC))}
+    for n in cz.DATA - {'paths'} - (set() if m.STORY else {'scripts.zip'}): p = R / 'server/data' / n; l |= {p} if p.is_file() else {x for x in p.rglob('*') if x.is_file()}
+    l |= {R / n for n in cz.WITH} if m.STORY else set()
     gone = sorted(p.relative_to(R).as_posix() for p in l if not p.is_file())
     if gone: stop('not in the project: ' + ', '.join(gone))
     for p in out.iterdir():      # everything anew; README.md is the page's own

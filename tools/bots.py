@@ -99,7 +99,7 @@ def back(l):
     say(f'gone, started again: {c}'); run('stop').wait(); run('start'); run('queue')
 class More:
     """Six more test players while the person searches a 6v6 list (user, 27 Dec 2026: "clash is 6v6 buddy"). About five cores and 7 GB: they go again when another list has been wanted for a few minutes."""
-    BIG, NEED, STAY, PATIENT = ('40cb1b93', '8431e527'), 0, 240, 200
+    BIG, NEED, STAY, PATIENT = ('40cb1b93', '8431e527', 'c60ca719', 'fef612a9'), 0, 240, 200
     def __init__(s): s.on = False; s.head = None; s.at = s.small = s.since = 0; s.came = False; s.tried = -1e9
     def seeks(s):
         try:

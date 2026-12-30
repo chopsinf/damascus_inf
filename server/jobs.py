@@ -52,7 +52,7 @@ def places(player):
         i = item(j["c"]); room = {4: BOUNTY, 12: QUEST}.get(i["kind"], ()) if i else ()
         if room and j.get("s") not in room: j["s"] = next((k for k in room if k not in used), None); used.add(j["s"])
         if room and j["s"]: r.append((j["s"], j["c"], 0xD100000000010000 + j["c"], seen(player, j)))
-    return r
+    import orders; r = r + orders.places(player) + __import__("factions").places(player); return r + __import__("engrams").places(player, orders.HELD)      # and what is ordered from the Gunsmith; the engrams last, for they lie where nothing else does
 def waits(): return {} if not objects.ESTATE else objects.once(os.path.join(objects.HERE, "data", "events.tsv"), read_waits)
 def read_waits():
     """{step of a quest: {goal: (what, of what)}}: what moves it outside the Crucible (tools/questevents.py)."""
@@ -70,7 +70,7 @@ def reward(player, t, r, picked=None):
     k = career.of(player); career.learn(player, sum(n for c, n in t["gives"] if c == 792))
     if not objects.ESTATE: s = k.setdefault("standing", {}); s["133"] = s.get("133", 0) + sum(n for c, n in t["gives"] if c == 796); more = []
     else: more = [objects.called(h) for c, n in t["gives"] if c in REPUTATION for h in career.esteem(player, REPUTATION[c], n, r)]
-    fame = sum(n for c, n in t["gives"] if c == CRUCIBLE); before = career.rank(k["fame"]); k["fame"] += fame; got = []
+    fame = sum(n for c, n in t["gives"] if c == CRUCIBLE); before = career.rank(k["fame"]); k["fame"] += fame; got = [objects.called(h) for h in __import__("factions").along(player, fame, r)]
     for _ in range(career.rank(k["fame"]) - before): c = career.give(player, "crucible", r, source="package"); c and got.append(objects.called(c))
     return fame, more + got + career.spoils(player, t["name"], t["gives"] if picked is None else [x for x in t["gives"] if x[0] not in (*career.UPGRADE, *LABELS, picked)], r)
 def onward(player, j, log=print, r=random):
@@ -110,7 +110,7 @@ CLASS = {0: 2509, 1: 2487, 2: 2516}      # "a Titan, a Hunter, a Warlock": what 
 def flags(player):
     """What the vendors want to know: the class, and which weekly or daily bounties are done until the shelf is new (each has a flag of its own that hides it, jobs.json "gone")."""
     if not player.slots: return ()
-    k = career.of(player); now = time.time(); return (CLASS.get(player.look.cls, 2509), *[int(f) for f, until in k.get("shut", {}).items() if until > now])      # more than the messages hold go into the account (bap.wanted)
+    k = career.of(player); now = time.time(); return (CLASS.get(player.look.cls, 2509), *[int(f) for f, until in k.get("shut", {}).items() if until > now], *__import__("ranks").flags(player), *__import__("factions").flags(player))      # more than the messages hold go into the account (bap.wanted)
 def reset(vendor, now=None):
     """When a vendor's shelf is next new: Xander every day, the others on Tuesday (resets.py)."""
     import resets; return resets.after(now, vendor == 7)
@@ -177,6 +177,7 @@ def answer(player, vendor, question, pick=-1):
     """A question of the vendor's: either a new quest, or the end of a step that said to come here (table "turn", until 27 Dec 2026 without an answer)."""
     q = f"{vendor}:{question}"
     if q in ends(): return visit(player, ends()[q], pick)
+    if (z := __import__("ranks").answer(player, vendor, question, pick, __import__("random")) or __import__("factions").answer(player, vendor, question, pick)): return z
     c = book().get("turn", {}).get(q)
     if c is not None:
         j = next((j for j in held(player) if j["c"] == c), None); w = VISITS.get(c, {}).get(vendor) if objects.ESTATE else None
@@ -202,7 +203,7 @@ def values(player):
     for j in held(player):
         i = item(j["c"])
         if i and i.get("line"): v[i["line"][0]] = i.get("key") if QUESTS != "old" and "key" in i else 100 * (i["line"][1] + 1)      # mostly 100, 200 .., but the last step of Xander's and Shaxx's lines is asked for with 400, 600 or 1300
-    return sorted((k, n) for k, n in v.items() if 0 < k < 2048)[:50]
+    v.update(__import__("fieldtests").values(player)); return sorted((k, n) for k, n in v.items() if 0 < k < 2048)[:50]
 def early(player):
     """What of this goes into messages 503 and 205: nothing. The game asks for those once, at sign-in, and what stands in them beats the account (objects.with_money), which follows every change: Shaxx asked for a finished quest again and again, and nobody could hand in a second one (seen 29 Dec 2026)."""
     return values(player) if QUESTS == "old" else ()
@@ -273,6 +274,7 @@ def plain(name, text, m):
             "Revives": m.get("revives", 0), "Zones Captured": n("zone"), "Captures": n("zone"), "Capture Zone B First": n("b first"), "B-Line": n("b first")}.get(name)
 def count(player, m, log=print):
     """A match is over: what is carried goes on. A finished step of a quest gives the next one at once."""
+    __import__("fieldtests").match(player, m, log)
     for j in list(held(player)):
         i = item(j["c"])
         if not i or done(j) or elsewhere(i): continue

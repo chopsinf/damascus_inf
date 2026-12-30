@@ -174,11 +174,11 @@ def shop(player, vendor, n, r):
     c, many, costs = x; bucket, top, _ = objects.facts()[0].get(c, (0, 1, "")); it = objects.item_table().get(c)
     if it and it["place"] in range(20):
         if c in objects.drips() and c in player.all_kinds(): raise ValueError(f"{objects.called(c)} is there already")      # one more gun or helmet of a sort has a roll of its own; one more emblem is only in the way
-        if c not in objects.drips() and not fit(c, player.cls()): raise ValueError(f"{objects.called(c)} is nothing for this character")
-        pay(player, costs)
-        try: w, _ = grant(player, c, r, 8, "vendor")
+        if c not in objects.drips() and c not in __import__("fieldtests").table() and not fit(c, player.cls()): raise ValueError(f"{objects.called(c)} is nothing for this character")
+        __import__("fieldtests").taken(player, vendor, c); pay(player, costs)
+        try: w, h = grant(player, c, r, 8, "vendor")
         except ValueError: [add(player, a, b) for a, b in costs.items()]; raise
-        player.save(); return f"{objects.called(c)}, {w}"
+        __import__("refund").note(player, h, costs); player.save(); return f"{objects.called(c)}, {w}"
     if top > 1 or bucket in (1, 5):      # materials and things to use
         if amount(player, c) is not None and amount(player, c) >= top: raise ValueError(f"no more than {top} of {objects.called(c)}")
         pay(player, costs)
@@ -189,8 +189,9 @@ PACKS = {129: (103,), 130: (119,), 133: (110, 111, 112, 113), 135: (44, 45, 46, 
 def esteem(player, track, n, r):
     """Reputation with somebody; for each rank a thing out of that one's own package, as the game shows it (shop.tsv). -> handles"""
     import story
-    s = of(player).setdefault("standing", {}); was = s.get(str(track), 0); s[str(track)] = was + n; got = []
+    s = of(player).setdefault("standing", {}); was = s.get(str(track), 0); s[str(track)] = was + n; got = __import__("factions").along(player, n, r) if track == 133 else []
     for _ in range(story.rank(track, was + n) - story.rank(track, was)):
+        if __import__("ranks").reached(player, track): continue      # it is collected from them (D1_SOCIAL)
         have = player.all_kinds(); l = sorted({c for (v, _), (c, _, _) in wares().items() if v in PACKS.get(track, ()) and c not in have and objects.item_table().get(c, {}).get("place") in range(20) and fit(c, player.cls())}); h = won(player, r.choice(l), r, "package") if l else None; h and got.append(h)
     return got
 BOONS = {25: 1, 26: 0, 27: 2}      # Vance's sales: Favor, Mercy, Boldness -> node of the card
@@ -209,7 +210,7 @@ def sale(player, vendor, n, r=random):
         if vendor == 35 and n == 35:
             if k["coins"] < 3: raise ValueError("a Mote costs 3 coins")
             k["coins"] -= 3; k["motes"] += 1; player.tell(889, 8); player.save(); return "a Mote of Light for 3 coins"
-        if objects.ESTATE: return shop(player, vendor, n, r)
+        if objects.ESTATE: return __import__("orders").sale(player, vendor, n, r) or __import__("factions").sale(player, vendor, n, r) or __import__("engrams").sale(player, vendor, n, r) or shop(player, vendor, n, r)
         c = (pool("shop") or {}).get(f"{vendor}:{n}")
         if c is None: return None
         if c in player.all_kinds(): raise ValueError(f"{objects.called(c)} is there already")
@@ -247,7 +248,7 @@ def finish(player, m, log=print, r=random):
                 for c in EMBLEMS:
                     if r.random() < LUCK and c not in have and fit(c, player.cls()): grant(player, c, r); got.append(c)
         else: gold = False
-        k["coins"] += EARN["won" if m["won"] else "lost"]; before = rank(k["fame"]); k["fame"] += REP + REP_WIN * bool(m["won"])
+        k["coins"] += EARN["won" if m["won"] else "lost"]; before = rank(k["fame"]); k["fame"] += REP + REP_WIN * bool(m["won"]); __import__("factions").along(player, REP + REP_WIN * bool(m["won"]), r)
         for _ in range(rank(k["fame"]) - before): prize("crucible", "package")
         if r.random() < float(os.environ.get("D1_CHANCE") or CHANCE["won" if m["won"] else "lost"]): gold and m["won"] and prize("year3", "trials") or prize(*(("trials", "trials") if m["mode"].startswith("Trials") else ("crucible", "match")))
         if player.novice(): add(player, 869, 150 if m["won"] else 100); add(player, 871, 3 if m["won"] else 2)      # Glimmer and Crucible Marks: a guess, what a match paid is not known
@@ -268,7 +269,7 @@ def opened(player, log=print, r=random):
         player.save(); log(f"   CAREER: the chest of the Lighthouse: {', '.join(objects.called(c) for c in got) or 'nothing new'}, {INSIDE['coins']} Passage Coins, {INSIDE['motes']} Motes of Light"); return got
 def tracks(player):
     """What the profile says of it: {track: progress}."""
-    k = of(player); return {**({117: player.slots[player.at].get("grown", 0)} if player.novice() else {}), WINS: k["wins"], LOSSES: k["losses"], FAME: k["fame"], 118: k["xp"], **{t: k.get("standing", {}).get(str(t), 0) for t in STANDING}}
+    k = of(player); return {**({117: player.slots[player.at].get("grown", 0)} if player.novice() else {}), WINS: k["wins"], LOSSES: k["losses"], FAME: k["fame"], 118: k["xp"], **{t: k.get("standing", {}).get(str(t), 0) for t in STANDING}, **__import__("orders").tracks(player)}
 def boons(player):
     """The card's nodes: Mercy, Favor, Boldness, as bought. That one is spent stands among the pips."""
     return of(player)["boons"]

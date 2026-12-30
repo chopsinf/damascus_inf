@@ -165,7 +165,8 @@ NEUTRAL = "0xd7c4ad98", "0xd7c4ad9b", "0xd7c4ad9a"      # "Zone A Neutralized", 
 def popups():
     """What stands beside points in the feed: {name: event number}, by the hashes of the names."""
     want = {0xB00DB2B1: "kill", 0x439E3886: "0xd05b479a", 0x93DD19B6: "0x1389b1ca", 0x7099985C: "0x2454d47c", 0x4B127A91: "0x7225dcf5", 0xF546EA71: "0xe73c1b15", 0xDD604508: "assist", 0x79903BEE: "revive", 0x71AE2BE4: "zone 0", 0x98C5EE1D: "zone 1", 0x9FA9B482: "zone 2",
-            0xE2476691: "neutral 0", 0x4B27ABA6: "neutral 1", 0x6DAD155F: "neutral 2", 0x0DA909B3: "zone_captured", 0x60BB99FC: "probe_canceled", 0x1CC59D87: "relic_salvaged", 0xE8C43109: "probe_defense", 0xE6283FD7: "probe_assault", 0x09E5C43F: "spark_collected", 0x4160F406: "carry_bonus", 0xC7A39D7E: "self_resurrect", 0xBF46C284: "first_place", 0xE7B65A0E: "bonus 1", 0xE7B65A0D: "bonus 2", 0xE7B65A0C: "bonus 3", 0x133C4D15: "spark_scored", 0x00D24CC7: "spark_runner", 0x0D2D314C: "distance_gained", 0x8C3C38E8: "runner_stopped", 0x33529B89: "crest_collected", 0x0FD2DD5A: "kill_credit", 0xB8F29C23: "streak 5", 0xB8F29C20: "streak 10", 0xB8F29C21: "streak 15", 0x1323CD33: "0x1de23d6a", 0x81F22484: "0x9a695cc1", 0xA8FB02FF: "0x3f134b50", 0xB311C32F: "0x805960da", 0x74AC2B31: "0x5b090dce", 0xABDFC832: "0x9afdf531", 0x9FB26F7E: "0x49bb9cd7", 0x4CCE94AE: "0xbbf2f2c5", 0x7BB73887: "0xfb76245a", 0x00EB9A43: "held 1", 0x00EB9A40: "held 2", 0x00EB9A41: "held 3"}; o = {}
+            0xE2476691: "neutral 0", 0x4B27ABA6: "neutral 1", 0x6DAD155F: "neutral 2", 0x0DA909B3: "zone_captured", 0x60BB99FC: "probe_canceled", 0x1CC59D87: "relic_salvaged", 0xE8C43109: "probe_defense", 0xE6283FD7: "probe_assault", 0x09E5C43F: "spark_collected", 0x4160F406: "carry_bonus", 0xC7A39D7E: "self_resurrect", 0xBF46C284: "first_place", 0xE7B65A0E: "bonus 1", 0xE7B65A0D: "bonus 2", 0xE7B65A0C: "bonus 3", 0x133C4D15: "spark_scored", 0x00D24CC7: "spark_runner", 0x0D2D314C: "distance_gained", 0x8C3C38E8: "runner_stopped", 0x33529B89: "crest_collected", 0x0FD2DD5A: "kill_credit", 0xB8F29C23: "streak 5", 0xB8F29C20: "streak 10", 0xB8F29C21: "streak 15", 0x1323CD33: "0x1de23d6a", 0x81F22484: "0x9a695cc1", 0xA8FB02FF: "0x3f134b50", 0xB311C32F: "0x805960da", 0x74AC2B31: "0x5b090dce", 0xABDFC832: "0x9afdf531", 0x9FB26F7E: "0x49bb9cd7", 0x4CCE94AE: "0xbbf2f2c5", 0x7BB73887: "0xfb76245a", 0x00EB9A43: "held 1", 0x00EB9A40: "held 2", 0x00EB9A41: "held 3", 0x02BCFABA: "runner_defense",
+            0x64D516AA: "vehicle_kill", 0xDB9F2D7E: "turret_kill", 0xCCE3D32D: "interceptor_kill", 0x561A685F: "pike_kill", 0xD0DFFCC2: "sparrow_kill", 0xF32136F7: "vehicle_destroyed", 0x4CB04AD3: "turret_destroyed", 0x44E22C02: "interceptor_destroyed", 0xBAB49598: "pike_destroyed", 0x44CC333F: "sparrow_destroyed"}; o = {}
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "incidents.tsv"), encoding="utf-8") as f:
         for l in f:
             r = l.split("\t")
@@ -306,7 +307,7 @@ class Game:
             if s.seats.get(getattr(host, "seat", None)) is host:
                 # Whoever leaves stays listed until the group's leader gives the seat back (message 13). The leader's game remembers whom it has asked a seat for, and forgets it only through that;
                 # gone from the list at once, it would never ask again, and the player could not come back into the running match (exe+4B6770).
-                n = host.seat; del s.seats[n]; w = bytes(host.join[0x10:0x38]); s.log(f"   GAME: seat {n} left"); s.gone[w[16:24]] = dict(stats=s.stats[n], tally=s.__dict__.get("tallies", {}).get(n), points=s.points.get(host.team, 0), team=host.team); s.hand_on(); s.met()
+                n = host.seat; del s.seats[n]; w = bytes(host.join[0x10:0x38]); s.log(f"   GAME: seat {n} left"); s.gone[w[16:24]] = dict(who=w[24:32], stats=s.stats[n], tally=s.__dict__.get("tallies", {}).get(n), points=s.points.get(host.team, 0), team=host.team); s.hand_on(); s.met()
                 if s.seats and s.phase < RESULTS: s.held[n] = w; t = threading.Timer(120, s.lapse, (n, w)); t.daemon = True; t.start()
     def hand_on(s):
         """Who runs the map's own things (crates, flags, doors): one console, from its coming until it leaves. Then the lowest seat that is on the map gets them; whoever comes back does not take them again, or two would run them at once.
@@ -436,7 +437,7 @@ class Game:
         t, was = top[0][1], d.get("leader"); d["leader"] = t
         if t == was: return
         alone = all(sum(h.team == h2.team for h2 in s.seats.values()) == 1 for h in s.seats.values())
-        if alone and not s.rule["teams"]: s.tell(1342, next(n for n, h in s.seats.items() if h.team == t)); was is not None and s.tell(LOST, team=was)      # this one is heard by the one it names
+        if alone and not s.rule["teams"]: (w := next((n for n, h in s.seats.items() if h.team == t), None)) is not None and s.tell(1342, w); was is not None and s.tell(LOST, team=was)      # this one is heard by the one it names
         else: s.tell(878, team=t); was is not None and s.tell(1438, team=t)      # "lost the lead" is heard by everybody who is NOT in the team it names, so it names the new leaders too. Until 27 Dec 2026 the new leaders heard both lines and the others none
     # The five films of a Crucible map, in the order of their numbers (tried one by one on pvp_tomb, 24 Dec 2026; the same order is taken for every map, all have five in a row).
     ALPHA, BRAVO, SIX, VERSUS, TOUR = range(5)      # three of a team plant their banner (one film a team), six in a wedge (everybody for himself), three against three, and a look round the map without anybody
@@ -529,6 +530,15 @@ class Game:
         if image is None or len(image) < 0xD8: return None
         r = schema.kill(bytes(image[0xD8:0xD8 + struct.unpack_from("<I", image, 0xD4)[0]])); of = {bytes(h.join[0x28:0x30])[::d]: n for n, h in s.seats.items() for d in (1, -1)}
         return (of.get(r[0]), of[r[1]], [of[w] for role, w in r[2] if role < 2 and w in of]) if r and r[1] in of else None
+    def leaver(s, image):
+        """What is kept of the killer, if the message names somebody who was in this match and is gone (a grenade that was still in the air, a burn). None for the map itself."""
+        r = schema.kill(bytes(image[0xD8:0xD8 + struct.unpack_from("<I", image, 0xD4)[0]])) if image is not None and len(image) >= 0xD8 else None
+        return next((g for g in s.gone.values() if r and r[0] and r[0] in (g.get("who"), (g.get("who") or b"")[::-1])), None)
+    def posthumous(s, g, victim, names, image):
+        """The kill of somebody who has left counts as any other: for their team, and for themselves should they come back. Until 30 Dec 2026 the fallen one had "died by their own hand", and in Clash the team went without its 100."""
+        if g["team"] == s.seats[victim].team and s.rule["teams"] or "betrayal" in names: return
+        p = sum(x for _, x in s.earned(None, victim, names, image, g["team"])); g["stats"]["kills"] += 1; g["stats"]["score"] += p; g["points"] = g.get("points", 0) + p
+        if s.rule["teams"]: s.points[g["team"]] = s.points.get(g["team"], 0) + p
     def heard(s, host, names, image=None, raw=None):
         """What a console saw happen (incident names). A kill is told by one console, the victim's in the first match seen; should two tell it, it counts once."""
         if "cinematic_started" in names: s.__dict__.setdefault("watching", {}).setdefault(host.seat, time.time())
@@ -536,13 +546,14 @@ class Game:
         if s.phase != PLAY or s.__dict__.get("step", (0, 0))[0] > 1: return
         if s.tie and "pvp_dominion_zone_captured" in names: s.clinched(host, raw or image)
         if s.dig and ("pvp_salvage_zone_captured" in names or "pvp_salvage_probe_canceled" in names or "pvp_salvage_probe_complete" in names): s.dug(host, names, raw or image)
-        if s.spark: s.sparked(host, names, raw or image)
+        if s.spark: s.sparked(host, names, raw or image); "rescue" in names and s.guarded(host, raw or image)
         if (CREST in names or CREST_SAVED in names) and "crest_collected" in s.rule["points"]: s.crest(host, names, raw or image)
         if s.zones and (i := next((i for i, x in enumerate(NEUTRAL) if x in names), None)) is not None and i < len(s.zones): s.neutral(host, i, raw or image)
         if "pvp_dominion_zone_captured" in names and s.zones: s.captured(host, names, raw or image)
         for w in ("pvp_kill_multi_3", "buffed_kill"):      # told on their own, by the console of the one who did it, never with the kill (77 and 193 in our logs)
             if w in names and "kill" not in names:
                 with s.lock: s.did([host.seat], w)
+        if "player_died" not in names and any(e in names for _, e in s.DESTROYED): return s.smashed(host, names, image, raw)
         with s.lock:
             if OWN_WAY in names and s.phase == PLAY and s.rule["points"].get("player_kill") and not s.rule.get("rounds") and not s.rule.get("bare"): s.pay(host.seat, "self_resurrect", 25 * s.times()); s.score()      # "Self-Resurrect +25" (youtube qZGb1xJbcAM, Rumble, 6:51 on the clock); nothing in Inferno
             if OWN_WAY in names and s.rule.get("rounds") and not s.__dict__.get("step", (0, 0))[0]: s.log(f"   GAME: seat {host.seat} says so itself: {names}"); s.__dict__.setdefault("helped", {})[host.seat] = time.time(); s.comeback(host.seat)      # at once, and the look of rise() finds it done
@@ -556,18 +567,19 @@ class Game:
             # the console that tells of a death is the victim's; the killer is the first other name (the victim's own can come before it), helpers follow
             if order and not alone and not died: killer = order[0]; victim = next((n for n in order if n != killer), victim)
             elif order and not alone: killer = next((n for n in order if n != victim), victim); alone = killer == victim
-            told = s.fallen(image) if (died or kill) and len(s.seats) > 1 else None
+            told = s.fallen(image) if (died or kill) and len(s.seats) > 1 else None; left = s.leaver(image) if told and told[0] is None else None
             if told: killer, victim = told[0] if told[0] is not None else told[1], told[1]; alone = killer == victim or "suicide" in names      # nobody named as the killer: the map itself; until 28 Dec 2026 whoever stood near was taken for it
             if died or kill:
                 if time.time() - s.__dict__.setdefault("fell", {}).get(victim, 0) < 2: return
-                s.__dict__.setdefault("down", set()).add(victim); s.fell[victim] = time.time(); s.log("   GAME: " + (f"seat {victim} died by their own hand" if alone else f"seat {killer} killed seat {victim}")); s.stats[victim]["deaths"] += 1
+                s.__dict__.setdefault("down", set()).add(victim); s.fell[victim] = time.time(); s.log("   GAME: " + (f"seat {victim} was killed by somebody who has left" if left else f"seat {victim} died by their own hand" if alone else f"seat {killer} killed seat {victim}")); s.stats[victim]["deaths"] += 1
             if (died or kill) and s.spark and s.spark.get("step") == "held" and victim == s.spark["runner"]: s.stopped(None if alone else killer)
             if kill and not alone and "betrayal" not in names: s.tally(killer, victim, names)
             elif died and victim in s.__dict__.get("tallies", {}): s.tallies[victim]["life"] = {}
             if kill and not alone and "betrayal" not in names: l = s.earned(killer, victim, names, image); q = s.streak(killer) if l else 0; s.stats[killer]["kills"] += 1; s.stats[killer]["score"] += q; s.points[s.seats[killer].team] += q; [s.pay(killer, w, x) for w, x in l]
+            if kill and left: s.posthumous(left, victim, names, image)
             if died and "assist_damage" in names:                    # only those who hit; the message names bystanders too, and until 28 Dec 2026 they were paid as well, one assist in three
                 for n in told[2] if told else order:
-                    if n not in (killer, victim) and s.seats[n].team == s.seats[killer].team: s.stats[n]["assists"] += 1; s.award(n, "assist")
+                    if n not in (killer, victim) and s.seats[n].team == (left["team"] if left else s.seats[killer].team): s.stats[n]["assists"] += 1; s.award(n, "assist")
             if "resurrection_ally" in names or "pvp_score_revive" in names:      # told by the console of the one who was REVIVED; the helper is the other name (Project Tiger, death-and-kill-witness.md). Until 27 Dec 2026 the revived one got it
                 for n in [n for n in order if n != host.seat][:1]: s.stats[n]["revives"] = s.stats[n].get("revives", 0) + 1; s.award(n, "revive"); s.__dict__.setdefault("helped", {})[host.seat] = time.time(); s.log(f"   GAME: seat {n} revived seat {host.seat}")
             if died or kill or "assist_damage" in names or "resurrection_ally" in names or "pvp_score_revive" in names: s.score(); s.log(f"   GAME: {s.points} {s.stats}")
@@ -681,6 +693,14 @@ class Game:
                 if r in s.seats: s.log(f"   GAME: the Spark is in the Rift, by seat {r}"); INCIDENTS[IGNITED] in names or s.tell(IGNITED, r); s.mark([r], "goals"); [s.pay(r, "distance_gained", s.STEP) for _ in range(s.STEPS - got)]; s.award(r, "spark_scored"); s.pay(r, "carry_bonus", s.CARRIED * (s.STEPS + 1)); s.score(); s.log(f"   GAME: {s.points} {s.stats}")
                 else: s.log("   GAME: the Spark is lost")
             elif any(n in names for n in BLOWN): d["lost"] = min(d["lost"], now + 1)
+    DEFENDED = 50      # in the mode's own row (0x9a5ebaa9 base_runner_defense_score)
+    def guarded(s, host, raw):
+        """"Runner Defense +50": the game's words for it are "defend an allied Runner against enemy fire" (0x80a5e9dd), and its own event for that is "rescue": somebody shot whoever was shooting at a friend. It is told by the console of the one who was defended (21 of 22 in our logs: a team mate of theirs had killed an enemy at that moment, 30 Dec 2026)."""
+        with s.lock:
+            d = s.spark
+            if s.phase != PLAY or d.get("step") != "held" or host.seat != d["runner"]: return
+            n = next((n for n in s.named_in(host, raw) if n != host.seat), None)
+            if n is not None and s.seats[n].team == host.team: s.log(f"   GAME: seat {n} defended the runner"); s.pay(n, "runner_defense", s.DEFENDED); s.score()
     def stopped(s, killer):
         """The runner fell; heard() has the lock."""
         s.spark["lost"] = min(s.spark["lost"], time.time() + 1); r = s.spark["runner"]; r in s.seats and not s.spark.get("fell") and s.pay(r, "carry_bonus", s.CARRIED * s.spark.get("gained", 0)); s.spark["fell"] = True; killer is not None and s.seats[killer].team != s.seats[s.spark["runner"]].team and (s.did([killer], "runner stopped"), s.pay(killer, "runner_stopped", s.STOPPED))
@@ -702,6 +722,7 @@ class Game:
         T = s.__dict__.setdefault("tallies", {}); new = lambda: dict(all={}, life={}, most={}, by=None); k, v = T.setdefault(killer, new()), T.setdefault(victim, new()); mine, own = s.seats[killer].team, s.points.get(s.seats[killer].team, 0)
         w = [n for n in names if n.startswith("0x") or n.startswith("pvp_") or n in ("buffed_kill", "flanked_kill")] + ["kill"]; mates = [n for n, h in s.seats.items() if h.team == mine and n != killer] if s.rule["teams"] else []; up = [n for n in mates if n not in s.__dict__.get("down", ())]
         w += [x + " melee" for x, e in (("arc", "0x77679197"), ("solar", "0xc4956342"), ("void", "0x38c771fb")) if e in names and ("0x1389b1ca" in names or "0xfb76245a" in names)]      # Thunderstrike, Sunstrike, Disintegrate and Energy Drain: the melee of one's element
+        w += __import__("fieldtests").names(names)
         if "0x1de23d6a" in names and "0xd05b479a" in names: w.append("knife, precise")
         if "0x7225dcf5" in names and "0xad42647a" in names: w.append("void super")
         for x in (*Game.SUPERS, "0x5568fd9d"):      # two kills with one super: within ten seconds (Project Tiger's reading)
@@ -737,6 +758,17 @@ class Game:
         """[what a kill has beside "Kill", points]. A super is called by its name: "Nova Bomb +25" (Clash of 30 Apr 2016, youtube 1NzEBVcAKD8, 5:34; until 29 Dec 2026 it said "Super"). 0xfb76245a, arc without a super and without the melee's own number, is "Thunderstrike +10" (Iron Banner Clash of February 2016, CGG9zXEQE3U, 7:35). Radiance is no super kill for the game."""
         if s.rule.get("bare"): return []      # Inferno: a kill is 100 and nothing else, no streak (its line stands in the feed), nothing for the leader, "Assisted .." without points: Inferno Clash of 26 June 2016, youtube JSnmzC7Y3kA, over at 7500 to 7000 with nothing but round hundreds on the way
         return [(next((x for x in s.SUPERS if x in names), w) if w == "0x7225dcf5" else w, p) for w, p in s.WORTH if w in names]
+    # Combined Arms: what the killer was driving, and what was destroyed. Read in the game's own table of events (0x81656529, 30 Dec 2026): each is a kill with one label on the killer's or on the fallen one's side: "interceptor", "pike", "sparrow", "fotc turret", "vehicle" (any of them, so it comes last).
+    # Their points stand under base_.._score and base_.._destroyed_score in the mode's row of 0x80B1A06E, and nowhere else (modes.json).
+    DRIVING = ("interceptor_kill", "0x99c3462b"), ("pike_kill", "0xfca7c56c"), ("sparrow_kill", "0x514c2d20"), ("turret_kill", "0xb491e794"), ("vehicle_kill", "0x843b2e0a")
+    DESTROYED = ("interceptor_destroyed", "0x96fac9ae"), ("pike_destroyed", "0x492624fd"), ("sparrow_destroyed", "0x937a2d61"), ("turret_destroyed", "0x6be01a6c"), ("vehicle_destroyed", "0x83c6a9a1")
+    def smashed(s, host, names, image, raw):
+        """A vehicle or a turret was destroyed: nobody died of it. "Interceptor Kill +100" and so on for whoever did it, unless it was one's own side's or nobody's (friendly_vehicle_kill, neutral_vehicle_kill)."""
+        with s.lock:
+            what = next(w for w, e in s.DESTROYED if e in names); r = schema.kill(bytes(image[0xD8:0xD8 + struct.unpack_from("<I", image, 0xD4)[0]])) if image is not None and len(image) >= 0xD8 else None; of = {bytes(h.join[0x28:0x30])[::d]: n for n, h in s.seats.items() for d in (1, -1)}
+            n, whose = (of.get(r[0]), of.get(r[1])) if r else (None, None); s.log(f"   GAME: {what} by {n}, it was {whose}'s: {names}; message {bytes(raw or image or b'').hex()}")
+            if n is None or "friendly_vehicle_kill" in names or "neutral_vehicle_kill" in names or whose is not None and s.seats[whose].team == s.seats[n].team or time.time() - s.__dict__.setdefault("smashed_", {}).get((n, what), 0) < 1: return
+            s.smashed_[n, what] = time.time(); s.award(n, what); s.score()
     WORTH = (("0xd05b479a", 10), ("0x1de23d6a", 10), ("0xfb76245a", 10), ("0x1389b1ca", 10), ("0x2454d47c", 10), ("0xe73c1b15", 15), ("0x7225dcf5", 25))
     def times(s): return 10 if s.rule["points"].get("player_kill", 0) >= 1000 else 1
     def extra(s, names):
@@ -747,12 +779,12 @@ class Game:
         """The fifth, tenth and fifteenth kill without dying."""
         k = s.__dict__.get("tallies", {}).get(n, {}).get("life", {}).get("kill", 0); p = 0 if s.rule.get("bare") else s.STREAK.get(k, 0) * s.times(); s.popup(n, f"streak {k}", p); return p
     NEAR = 3      # metres from a probe: as far as one can stand to deploy or disable it before September 2016 (Bungie's notes for update 2.4.0: from 3 to 5)
-    def earned(s, killer, victim, names, image=None):
+    def earned(s, killer, victim, names, image=None, team=None):
         """The score lines of a kill besides streak(), one by one as the game shows them: [(line, points)]: "Kill +100", "1x Zone Control +50", "First Place Kill +50", "Melee +10", "Probe Defense +25" (youtube MPcDC1-33NM, 17 May 2016, 1:21 and 3:42; 6pqRHG1Td4s, 24 Jan 2016). Ten times that in Mayhem. Nothing in modes with rounds."""
-        p = 0 if s.rule.get("rounds") else s.rule["points"].get("player_kill", 0); x = s.times(); team = s.seats[killer].team
+        p = 0 if s.rule.get("rounds") else s.rule["points"].get("player_kill", 0); x = s.times(); team = s.seats[killer].team if team is None else team      # of somebody who has left it is given
         if not p: return []
         held = s.held_bonus(team); w = s.at_probe(team, image)
-        return [("kill", p)] + ([(f"bonus {min(3, sum(o == team for o in s.owner.values()))}", held * x)] if held else []) + ([("first_place", 50 * x)] if s.leads(victim) and s.rule.get("size") != 2 else []) + [(n, q * x) for n, q in s.worth(names)] + ([("spark_runner", 50 * x)] if s.spark and s.spark.get("step") == "held" and s.spark["runner"] == killer else []) + ([(w, 25 * x)] if w else [])
+        return [("kill", p)] + ([(f"bonus {min(3, sum(o == team for o in s.owner.values()))}", held * x)] if held else []) + ([("first_place", 50 * x)] if s.leads(victim) and s.rule.get("size") != 2 else []) + [(n, q * x) for n, q in s.worth(names)] + [(w, s.rule["points"][w]) for w in [next((w for w, e in s.DRIVING if e in names), None)] if s.rule["points"].get(w)] + ([("spark_runner", 50 * x)] if s.spark and s.spark.get("step") == "held" and s.spark["runner"] == killer else []) + ([(w, 25 * x)] if w else [])
     def leads(s, n):
         """Has this player more points than anybody else in the match? A kill of them is worth 50 more (925e52df in the game's own table; 0 in Doubles)."""
         l = sorted((v["score"] for v in s.stats.values()), reverse=True); return not s.rule.get("bare") and len(l) > 1 and s.stats[n]["score"] == l[0] > l[1]
@@ -1075,8 +1107,8 @@ class Game:
 SOMEBODY = bytes.fromhex("c59d1c81ff00ffffc59d1c81ff00ffff0000000000000000000000000000000000000000000000000000000001000000010000000000000000000000000000000000000002000000c59d1c81c59d1c81c59d1c81ff00ffffc59d1c81ff00ffff0000000000000000000000000000000000000000ff000000c59d1c81")
 NOTHING = 0x811C9DC5
 def tower(now=None):
-    """{record: (tag, value)} for the Tower's people. Xur from Friday to Sunday, from reset to reset, each week at another of his six places."""
-    import resets; now = resets.game(now); o = {}; six = []; squad = bytearray(SOMEBODY); struct.pack_into("<i", squad, 0x30, 0); state = lambda a, b: struct.pack("<IIII8I", a, b, 1, 0, *[NOTHING] * 8)
+    """{record: (tag, value)} for the Tower's people. Xur from Friday to Sunday, from reset to reset, each week at another of his six places. With D1_SOCIAL=1 the people of the Reef and the Iron Temple too (folk.py), and the Reef is Xur's seventh place."""
+    import folk, resets; now = resets.game(now); o = {}; six = []; squad = bytearray(SOMEBODY); struct.pack_into("<i", squad, 0x30, 0); state = lambda a, b: struct.pack("<IIII8I", a, b, 1, 0, *[NOTHING] * 8)
     def body(does):
         """One person: there (+0), placed (+6), and with `does` at work (+44). The other parts (signals +8, orders +176, drops +2240) are left out: filled with zeros they made the game stop while loading (27 Dec 2026)."""
         m = bytearray(2312); struct.pack_into("<i", m, 0, 1); m[6] = 1
@@ -1085,21 +1117,21 @@ def tower(now=None):
             for k in range(4): struct.pack_into("<I", m, 0x60 + 20 * k, NOTHING)
         return bytes(m), {8, 176, 2240} if does else {8, 44, 176, 2240}
     if not os.path.exists(f := os.path.join(HERE, "data", "tower.tsv")): return o      # not everybody has the table (tools/data.py): then the Tower is empty
-    with open(f, encoding="utf-8") as f:
-        for l in f:
-            r = l.rstrip("\n").split("\t"); n = lambda x: int(r[x], 0)
-            if r[0] == "squad": struct.pack_into("<i", squad, 0x2C, n(3)); o[n(1), 1, n(2)] = 0x8080071E, bytes(squad)
-            elif r[0] == "member": o[n(1), 2, n(3)] = 0x80800868, *body(0 if r[4] == "-" else n(4))
-            elif r[0] == "performance": o[n(1), 40, n(2)] = 0x80800556, state(n(3), n(4))
-            elif r[0] == "walker": o[n(1), 1, n(2)] = 0x8080071E, SOMEBODY
-            elif r[0] == "xur": six.append((n(1), n(3), n(4), n(5), n(6), n(7)))
+    for r in folk.lines(f) + (folk.lines(folk.FILE) if folk.on() else []):
+        n = lambda x: int(r[x], 0)
+        if r[0] == "squad": struct.pack_into("<i", squad, 0x2C, n(3)); o[n(1), 1, n(2)] = 0x8080071E, bytes(squad)
+        elif r[0] == "member": o[n(1), 2, n(3)] = 0x80800868, *body(0 if r[4] == "-" else n(4))
+        elif r[0] == "performance": o[n(1), 40, n(2)] = 0x80800556, state(n(3), n(4))
+        elif r[0] == "walker": o[n(1), 1, n(2)] = 0x8080071E, SOMEBODY
+        elif r[0] == "xur": six.append((n(1), n(3), n(4), n(5), n(6), n(7)))
     if six and weekend(now): g, m, w, a, b, c = six[int((now - 86400 - 32400) // 604800) % len(six)]; o[g, 2, m] = 0x80800868, *body(c); o[g, 40, w] = 0x80800556, state(a, b)
     return o
 def weekend(now=None): t = time.gmtime((now or time.time()) - 9 * 3600); return t.tm_wday in (4, 5)
 class Place(Game):
     """Somewhere without a match, like the Lighthouse: everybody is there, nothing begins and nothing ends."""
     def __init__(s, recs, areas, rule, log, world=""):
-        Game.__init__(s, recs, areas, dict(rule, teams=0, rounds=None, time=None, score=None, points={}), log, world); s.players = s.players or [None] * 9; s.phase = PLAY; s.began = time.time(); s.set(s.life, lifetime(PLAY)); folk = {k: v for k, v in tower().items() if k in {r[:3] for r in s.recs}} if world.startswith("city_tower") else {}
+        Game.__init__(s, recs, areas, dict(rule, teams=0, rounds=None, time=None, score=None, points={}), log, world); s.players = s.players or [None] * 9; s.phase = PLAY; s.began = time.time(); s.set(s.life, lifetime(PLAY)); import folk as life; folk = {k: v for k, v in tower().items() if k in {r[:3] for r in s.recs}} if world.startswith("city_tower") or life.on() else {}
+        if folk and life.on(): s.moves = life.Life({r[:3] for r in s.recs}, s.stamp); folk.update(s.moves.step())      # before anybody comes: a walker told once standing and then walking would be two
         for k, v in folk.items(): s.set(k, v)
         log(f"   PLACE: {world}, no match here; {sum(k[1] == 2 for k in folk)} of its people")
     def record(s, n, h):
@@ -1107,9 +1139,12 @@ class Place(Game):
         tag, v = player(h.join, 0); m = getattr(h, "said", None); put(v, 0x38, "i", struct.unpack_from("<i", m, 0x38)[0] if m else -1)
         if m: v[0:4] = m[0:4]; v[8:13] = m[8:13]; v[0x48] = v[0x48] & ~1 | m[9] & 1; v[8] = v[9] = 1
         return tag, v
+    moves = None      # what walks and flies here (folk.Life); None without D1_SOCIAL
     def tick(s):
         if not s.seats: return
         with s.lock:
+            if s.moves:
+                for k, v in s.moves.step(): s.set(k, v)
             for n, h in list(s.seats.items()):
                 m = h.seen.get(s.players[n])
                 if m and getattr(h, "said", None) and h.said[:4] != bytes(m[:4]): s.log(f"   PLACE: seat {n} goes from area {h.said[0]} to {m[0]}"); h.arrived = (time.time() + .3, time.time() + 2.5)
