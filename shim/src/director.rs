@@ -78,12 +78,12 @@ unsafe fn arrange(e: usize, ask: &dyn Fn(usize) -> i32, weekend: bool) {
 /// For a search without the page (search.rs), where arrange() never came by: Trials' conditions made ready. False: too early, the book has not been asked yet.
 pub unsafe fn ready() -> bool { if REAL.load(Relaxed) == 0 { return false } admit(); true }
 /// Trials asks for a passage and a full fireteam of three. Both stand in a block of 48 bytes its record points to (+0x20: name, name, fewest and most in a fireteam, players, .., the item asked for): from the third word on it gets
-/// what Elimination has, 1 to 3 and nothing asked. The record's +0x90 is the Light it is meant for (370, with level 57 at +0x8c): the launch screen's plate shows it, as the real one did (LIGHT 370, NORMAL for somebody with 383: youtube divPqbx8Rvc, 6:48, October 2016). The passage itself is asked for by a rule: flag 2815, sent by the server (bap.py FLAGS).
+/// what Elimination has, 1 to 3 and nothing asked. The record's +0x90 is the light it wants (370). The passage itself is asked for by a rule: flag 2815, sent by the server (bap.py FLAGS).
 unsafe fn admit() {
     if !on() { return } let real: unsafe extern "system" fn(usize, u16) -> usize = std::mem::transmute(REAL.load(Relaxed)); let c = (std::mem::transmute::<usize, unsafe extern "system" fn() -> usize>(GetModuleHandleW(std::ptr::null()) as usize + 0x2e2e40))();
     let at = |i: u16, hash: u32| { let r = real(c, i); if r == 0 || *(r as *const u32) != hash { return None } let p = r + 0x20 + *((r + 0x20) as *const i64) as usize; let w = std::slice::from_raw_parts(p as *const u32, 12); if w[3] == 3 && w[4] == 6 { Some((r, p)) } else { None } };
-    let (Some((_, e)), Some((rt, t))) = (at(349, 0x5459ec33), at(350, 0xc0c6e343)) else { return l!("DIRECTOR: Trials' conditions not where expected") }; if *((t + 8) as *const u32) == 1 { return }
-    for k in 2..12 { *((t + k * 4) as *mut u32) = *((e + k * 4) as *const u32); } l!("DIRECTOR: Trials: one to three in a fireteam, for Light {}", *((rt + 0x90) as *const u32)); teams();
+    let (Some((re, e)), Some((rt, t))) = (at(349, 0x5459ec33), at(350, 0xc0c6e343)) else { return l!("DIRECTOR: Trials' conditions not where expected") }; if *((t + 8) as *const u32) == 1 { return }
+    for k in 2..12 { *((t + k * 4) as *mut u32) = *((e + k * 4) as *const u32); } for k in [0x8c, 0x90] { *((rt + k) as *mut u32) = *((re + k) as *const u32); } l!("DIRECTOR: Trials: one to three in a fireteam, any light"); teams();
 }
 /// The match itself wants three in each team as well, or nobody ever starts: in the rules of the match, which lie some 140 KB before the records in the same data, the kind of match is followed by 3 2 2 FEWEST 3 0 FEWEST 3 1, with 3 for Trials
 /// and 1 for Elimination.

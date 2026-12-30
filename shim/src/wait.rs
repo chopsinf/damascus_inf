@@ -12,6 +12,14 @@ pub fn list(t: &str) { let n = t.split(' ').map(|w| { let w = w.to_lowercase(); 
 /// The line of party.py: how many search, how many a match waits for, and why it does not begin.
 #[derive(Clone, PartialEq, Default, Debug)] pub struct Wait { have: u32, need: u32, why: String }
 pub fn line(have: &str, need: &str, why: &str) -> Option<Wait> { Some(Wait { have: have.parse().ok()?, need: need.parse().ok()?, why: why.into() }) }
+/// Bots are wanted and none can be here: why, and what helps, in short. t: party.py's line `short`, a sentence of tools/crew.py (tight(), step()); until 30 Dec 2026 the search only said that one plays without bots, and somebody whose PC has
+/// no room for them waited without end.
+fn hinder(t: &str) -> String {
+    let has = |w: &str| t.contains(w); if has("no room for bots") && has("memory") { let gb = t.split("Missing for the first: ").nth(1).and_then(|x| x.split(' ').next()).filter(|x| x.parse::<f32>().is_ok());
+        return format!("This PC has too little free memory for bots{}. Close other programs and they come by themselves.", gb.map_or(String::new(), |g| format!(": about {g} GB more are needed"))) }
+    if has("cannot carry bots") { return if has("became slow") { "No bots on this PC: with them your own game became slow. A friend with a stronger PC can bring them." } else { "No bots on this PC: its graphics are part of the processor, and they would slow your game down. A friend's PC can bring them." }.into() }
+    if has("no room for bots") { return "No bots on this PC: the processor has nothing left for them beside your game. A friend's PC can bring them.".into() } t.into()
+}
 /// What to say: a heading and a sentence. secs: how long the search has gone on; alone: nobody has come into the group.
 fn words(p: Option<&Party>, list: &str, secs: f32, alone: bool) -> Option<(String, String)> {
     let (due, here) = p.map_or((0, 0), |p| (p.due, p.bots[1].min(p.due))); let party = p.is_some_and(|p| p.up()); let star = p.is_some_and(|p| p.connected()); let what = if list.is_empty() { "this playlist" } else { list };
@@ -19,7 +27,7 @@ fn words(p: Option<&Party>, list: &str, secs: f32, alone: bool) -> Option<(Strin
     let more = |n: u32| if n == 1 { "Waiting for one more player.".to_string() } else { format!("Waiting for {n} more players.") };
     if let Some(w) = p.and_then(|p| p.wait.as_ref()) {
         if secs < 3.0 { return None }      // most searches are over by then; and what stands there may still be about the one before
-        return match w.why.as_str() { "loading" => Some(load()), _ if w.have >= w.need => None, "bots" => Some((more(w.need - w.have), if star { "Nobody here can bring bots right now." } else { "Nobody has brought bots. Whoever turns them on brings them." }.into())),
+        return match w.why.as_str() { "loading" => Some(load()), _ if w.have >= w.need => None, "players" | "bots" if due == 0 && p.is_some_and(|p| !p.short.is_empty()) => Some((more(w.need - w.have), hinder(&p?.short))), "bots" => Some((more(w.need - w.have), if star { "Nobody here can bring bots right now." } else { "Nobody has brought bots. Whoever turns them on brings them." }.into())),
             "players" => Some((more(w.need - w.have), if w.have > 1 { format!("{} of {} are searching.", w.have, w.need) } else if star { format!("Nobody else on this star is searching {what} yet.") } else if party { format!("Nobody else in this party is searching {what} yet.") } else { "You are playing by yourself, without bots.".into() })), _ => None }
     }
     if !alone || secs < if list.is_empty() { 20.0 } else { 8.0 } { return None } if due > here { return Some(load()) }
@@ -36,7 +44,7 @@ fn state(l: &str) -> (bool, bool) { let s = l.starts_with("setup:matchmaking"); 
 pub fn look() {
     static SINCE: Mutex<Option<std::time::Instant>> = Mutex::new(None); let (part, search) = state(&gamelog::latest()); let secs = { let Ok(mut s) = SINCE.lock() else { return }; if !part { *s = None; } else if s.is_none() { *s = Some(std::time::Instant::now()); } s.map_or(0.0, |t| t.elapsed().as_secs_f32()) };
     let list = LIST.lock().map(|l| l.clone()).unwrap_or_default(); let test = TRY.lock().ok().and_then(|mut t| { if t.as_ref().is_some_and(|t| t.0.elapsed().as_secs() >= 30) { *t = None; } t.as_ref().map(|t| t.1.clone()) });
-    let say = if let Some(p) = &test { words(Some(p), if list.is_empty() { "Clash" } else { &list }, 99.0, true) } else if search && unsafe { GetTickCount64() } >= HUSH.load(Relaxed) && !menu() { words(now().as_deref(), &list, secs, !gamelog::TOGETHER.load(Relaxed)) } else { None };
+    let say = if let Some(p) = &test { words(Some(p), if list.is_empty() { "Clash" } else { &list }, 99.0, true) } else if search && unsafe { GetTickCount64() } >= HUSH.load(Relaxed) && !menu() { let p = now().map(|p| { let mut p = (*p).clone(); if !any() { p.short.clear(); } p }); words(p.as_ref(), &list, secs, !gamelog::TOGETHER.load(Relaxed)) } else { None };
     show(say);
 }
 fn show(say: Option<(String, String)>) { let Ok(mut n) = NOTE.lock() else { return }; if n.on != say.is_some() { n.on = say.is_some(); n.turned = Some(std::time::Instant::now()); if !n.on { l!("WAIT gone"); } } if let Some(s) = say { if n.said != s { l!("WAIT {} {}", s.0, s.1); n.said = s; } else if n.turned.is_some_and(|t| t.elapsed().as_millis() < 20) { l!("WAIT there again"); } } }
@@ -73,6 +81,17 @@ pub fn told(t: &str) -> String {
         assert_eq!(say("waiting\t1\t2\tbots", 5.0, true).as_deref(), Some("Waiting for one more player. Nobody has brought bots. Whoever turns them on brings them.")); assert_eq!(say("star\tconnected\tMini\t\nwaiting\t1\t2\tplayers", 5.0, true).as_deref(), Some("Waiting for one more player. Nobody else on this star is searching Clash yet."));
         assert_eq!(say("bots\t5\t2\t3\nexpect\t2,3,4,5,6\nwaiting\t1\t6\tloading", 5.0, true).as_deref(), Some("Waiting for the bots. 3 of 5 bots are still loading.")); assert_eq!(say("waiting\t1\t6\tloading", 5.0, true).as_deref(), Some("Waiting for the bots. They are still loading."));
         assert_eq!(words(Some(&read("state\tsolo\nwaiting\t1\t2\tplayers")), "Clash", 5.0, true).unwrap().1, "You are playing by yourself, without bots."); }
+    /// The sentences as tools/crew.py writes them.
+    const NO_ROOM: &str = "There is no room for bots on this PC right now: each one is a whole game and needs about 1.5 GB of memory, and 3 GB have to stay free. Closing other programs helps."; const SLOW: &str = "This PC cannot carry bots beside the game: with them your own game became slow. With a friend whose PC brings the bots there can be more.";
+    const SHARED: &str = "This PC cannot carry bots beside the game: its graphics are a part of the processor, and they would slow your own game down. With a friend whose PC brings the bots there can be more."; const ENDS: &str = "The game of a bot ends again and again; the next try comes by itself. The reason stands in app\\logs\\crew.";
+    #[test] fn says_why_no_bot_can_come() {
+        let one = |short: &str, more: &str| say(&format!("{more}bots\t11\t0\nexpect\t-\nshort\t{short}\nwaiting\t1\t2\tplayers"), 5.0, true).unwrap();
+        assert_eq!(one(&format!("{NO_ROOM} Missing for the first: 1.5 GB."), ""), "Waiting for one more player. This PC has too little free memory for bots: about 1.5 GB more are needed. Close other programs and they come by themselves.");
+        assert_eq!(one(NO_ROOM, ""), "Waiting for one more player. This PC has too little free memory for bots. Close other programs and they come by themselves."); assert!(one(SLOW, "").contains("became slow") && one(SHARED, "").contains("graphics are part of the processor")); assert!(one(ENDS, "").ends_with(ENDS)); assert!(one(SLOW, "star\tconnected\tMini\t\n").contains("became slow"));
+        assert!(one("-", "").contains("Nobody else in this party")); assert_eq!(say(&format!("bots\t11\t1\nexpect\t2\nshort\t{SLOW}\nwaiting\t1\t2\tloading"), 5.0, true).as_deref(), Some("Waiting for the bot. It is ready and joins in a moment."));
+        assert_eq!(say(&format!("short\t{SLOW}\nwaiting\t2\t2\t-"), 60.0, true), None);
+        for t in [format!("{NO_ROOM} Missing for the first: 11.5 GB."), SLOW.into(), SHARED.into(), ENDS.into()] { let (o, b) = sheet(&("Waiting for one more player.".into(), hinder(&t)), 88.0); assert!(b[3] <= HIGH && o.len() <= 5, "{t}"); let said: String = o.iter().skip(2).filter_map(|x| if let Op::Text(_, _, _, _, _, t) = x { Some(format!("{t} ")) } else { None }).collect(); assert_eq!(said.trim(), hinder(&t), "cut off"); }
+    }
     #[test] fn is_silent_when_nothing_is_missing() {
         assert_eq!(say("waiting\t1\t2\tplayers", 1.0, true), None); assert_eq!(say("waiting\t2\t2\tplayers", 60.0, true), None); assert_eq!(say("waiting\t2\t2\t-", 60.0, true), None); assert_eq!(say("waiting\t1\t2\t-", 60.0, true), None); assert_eq!(say("waiting\t3\t2\tbots", 60.0, true), None); assert_eq!(say("waiting\tx\t2\tplayers", 5.0, true), None);
         assert_eq!(state("setup:matchmaking since frame 9"), (true, true)); assert_eq!(state("setup:activity_session_creation since frame 9"), (true, false)); for s in ["setup:orbit since frame 9", "activity:in_world since frame 9", "setup:prologue_intro_loading since frame 9", ""] { assert_eq!(state(s), (false, false), "{s}"); } }

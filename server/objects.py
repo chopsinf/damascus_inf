@@ -410,7 +410,7 @@ def fill_card(b, chosen={}, light=0):
     struct.pack_into("<32I", m, 0x194, *(every + [NOBODY] * 32)[:32])      # what armour adds to every ability at once (tools/gridbook.py); repeats count, NOBODY = nothing
     if os.environ.get("D1_QUICK"): body.update({5: int(os.environ["D1_QUICK"]), 6: int(os.environ["D1_QUICK"]), 7: int(os.environ["D1_QUICK"])})      # tests: supers without the wait
     if not absent & {0x30, 0x34, 0x38, 0x3C}: level = struct.unpack_from("<i", m, 0x30)[0]; struct.pack_into("<3f", m, 0x34, level, max(level, light / 5 if light <= 200 else 20 + light / 10), light)      # level with its fraction, the rank that Light makes of it, and Light: 40, 53.5 and 335 on a real card (rule from 50 cards of Bungie's servers: ad-astra, notes/bap-schema-bitstream.md). The death screen makes the killer's Light of the rank (exe+0x9b22ba); 40 is 200
-    if 0xA38 not in absent: struct.pack_into("<I", m, 0xA3C, light)      # the Light written on the killer's card of the death screen (exe+0x9772d7); 0 shows as 200
+    if 0xA38 not in absent: struct.pack_into("<I", m, 0xA3C, 0)      # the Grimoire score. In 107 cards of the real servers it is never the Light, which stood here until 30 Dec 2026 (the user: "grimoire shouldnt be the same as my light"). Nobody has a score here, and none is made up. The death screen takes its Light from the rank at +0x38
     if extra: body = {a: v for a, v in body.items() if a in CARDLIKE and v > 0}; body[0] = light; put(0x838, body); fill(0x798, extra, 32)
     return schema.encode(CARD, m, absent)
 # A gun's attack (stat 11) is that gun's own Light, as on the real cards. Where levels count (Trials) the game does 1.02^(level of the gun - level of who is hit), the level of 400 being 60, and less for who is far below. Never a number of our own here:
@@ -1304,7 +1304,7 @@ class Player:
             if struct.unpack_from("<b", m, 0x838 + 8 * k)[0] == 0: struct.pack_into("<i", m, 0x83C + 8 * k, z)
         struct.pack_into("<f", m, 0x3C, z); return schema.encode(CARD, m, absent)
     def front(s, card):
-        """The same for the screen where one chooses a character: it shows the Light of this card (+0x3C, +0x838 stat 0, +0xA3C), and the kit's own, 385, stood there whatever was worn (the user's three Guardians of 400, 30 Dec 2026)."""
+        """The same for the screen where one chooses a character: it shows the Light of this card (+0x3C, +0x838 stat 0), and the kit's own, 385, stood there whatever was worn (the user's three Guardians of 400, 30 Dec 2026)."""
         card = s.figure(card)
         if not ESTATE: return card
         import schema
@@ -1312,7 +1312,7 @@ class Player:
         if not absent & {0x30, 0x34, 0x38, 0x3C}: struct.pack_into("<i3f", m, 0x30, l, l, max(l, z / 5 if z <= 200 else 20 + z / 10), z)
         for k in range(16):
             if 0x838 + 8 * k not in absent and struct.unpack_from("<b", m, 0x838 + 8 * k)[0] == 0: struct.pack_into("<i", m, 0x83C + 8 * k, z)
-        if 0xA38 not in absent: struct.pack_into("<I", m, 0xA3C, z)
+        if 0xA38 not in absent: struct.pack_into("<I", m, 0xA3C, 0)      # the Grimoire score, see fill_card
         return schema.encode(CARD, m, absent)
     @alone
     def cards(s):

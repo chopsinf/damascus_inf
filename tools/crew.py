@@ -180,11 +180,14 @@ class Beside:
             s.good = s.good + 1 if l[len(l) // 2] >= s.GOOD else 0
             if s.good >= 2 and time.time() - s.failed.get(s.most + 1, 0) > s.DAY: s.most, s.good = s.most + 1, 0; s.most = None if s.most >= min(MOST, s.fixed()) else s.most; s.log('the game keeps its pace: one bot more may come')
         l and s.save(); s.seen = 0; s.l, s.all, s.cut, s.hard = [], [], False, False
-def tight(n, k, why):
-    """The sentence for the person when only k of n can be there."""
+def missing(free):
+    """GB more that have to be free before the first bot comes, up to the next half: room() is 1 from FREE + EACH on."""
+    return max(1, -int(-2 * (FREE + EACH - free) // 1)) / 2
+def tight(n, k, why, free=None):
+    """The sentence for the person when only k of n can be there. free: GB that can be had now; with none there it says how much is missing (shim/src/wait.rs reads it out of this)."""
     if k >= n: return ''
     if why in ('shared', 'slow'): return (f"This PC can carry {'1 bot' if k == 1 else f'{k} bots'} beside the game: " if k else 'This PC cannot carry bots beside the game: ') + ('its graphics are a part of the processor, and ' + ('more' if k else 'they') + ' would slow your own game down.' if why == 'shared' else 'with ' + ('more of ' if k else '') + 'them your own game became slow.') + ' With a friend whose PC brings the bots there can be more.'
-    return ('There is no room for bots on this PC right now: ' if not k else f"There is room for only {'one bot' if k == 1 else f'{k} bots'} on this PC right now: ") + ('each one is a whole game and needs about 1.5 GB of memory, and 3 GB have to stay free. Closing other programs helps.' if why == 'memory' else 'the processor has to have enough left for your own game.')
+    return ('There is no room for bots on this PC right now: ' if not k else f"There is room for only {'one bot' if k == 1 else f'{k} bots'} on this PC right now: ") + ('each one is a whole game and needs about 1.5 GB of memory, and 3 GB have to stay free. Closing other programs helps.' + (f' Missing for the first: {missing(free):g} GB.' if free is not None and not k else '') if why == 'memory' else 'the processor has to have enough left for your own game.')
 
 # ---- the program behind it
 def presses():
@@ -332,7 +335,7 @@ class Serve:
         if (new or dead) and fit and now - s.last > s.STEP and sum(bool(c.game) and not getattr(c, 'orbit', False) and now - c.began < 80 for c in run) < ONCE: s.last = now; s.begin(dead[0] if dead else Copy(new[0]))
         if not why and len(want) < len(wish) and because != 'wait': why = because
         s.due, s.spare = due, (s.spare or now) if why else 0
-        s.words = tight(len(wish), len(due), why) if why and now - s.spare > 2 else next((f'The game of a bot ends again and again; the next try comes by itself. The reason stands in app\\logs\\crew.' for c in s.copies.values() if c.fails > 3), '') or s.wrong
+        s.words = tight(len(wish), len(due), why, memory()) if why and now - s.spare > 2 else next((f'The game of a bot ends again and again; the next try comes by itself. The reason stands in app\\logs\\crew.' for c in s.copies.values() if c.fails > 3), '') or s.wrong
         for c in s.copies.values(): c.look()
         with s.lock: s.live = [c.n for c in s.copies.values() if c.ready]
         s.play(now); s.tell(now)
