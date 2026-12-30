@@ -12,7 +12,7 @@ import hashlib, importlib.util, json, os, re, shutil, struct, subprocess, sys, t
 T = Path(__file__).resolve().parent; R = T.parent; sys.path.insert(0, str(T)); import update
 REPO = '/'.join(update.PAGE.split('/')[3:5]); HOME = Path.home() / '.damascus_inf'; WORK = Path(os.environ.get('D1_RELEASE_WORK') or Path.home() / 'damascus-release'); KEY = HOME / 'deploy_key'; SIGN = Path(os.environ.get('D1_SIGNKEY') or HOME / 'release-key.json'); PRIVATE = HOME / 'private.json'
 GITHUB = 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n'      # as api.github.com/meta gives it: nobody else can pretend to be GitHub
-TESTS = ('checkziptest', 'updatetest', 'releasetest'); HOME = ('bridgetest', 'ciphertest'); MORE = 'shippedtest aestest baptest botstest bridgetest ciphertest chattest clocktest crucibletest errortest feeltest fireteamtest gamefilestest gametest groundtest helptest knocktest knowntest lineuptest logboxtest losttest lowmantest modestest moodtest nativetest newborntest netpacktest nothinglosttest ordertest pagetest pipetest resetstest seattest skytest squadtest statstest teamtest waystest worntest'.split()      # MORE: on the machine that builds. The other tests need the game, or an account, or the simulation (afoottest, medictest: rock.py and arena.py are not given out); run those here before a release
+TESTS = ('checkziptest', 'updatetest', 'releasetest'); HOME = ('bridgetest', 'ciphertest'); MORE = 'shippedtest aestest baptest botstest bridgetest ciphertest chattest clocktest crucibletest errortest feeltest fireteamtest gamefilestest gametest groundtest helptest knocktest knowntest lineuptest logboxtest losttest lowmantest modestest moodtest nativetest newborntest netpacktest pagetest pipetest resetstest seattest skytest squadtest statstest teamtest waystest worntest'.split()      # MORE: on the machine that builds. The other tests need the game, or an account, or the simulation (afoottest, medictest: rock.py and arena.py are not given out); run those here before a release
 OTHER = ('aestest', 'baptest')      # compare our ciphers with those of the library cryptography
 ZIP = 'damascus_inf.zip'; PASSES = ('kernelx', 'd1ntx', 'etwplus', 'acphal', 'd1vcx11')
 SOURCE = ('shim/src/*', 'shim/gcn/*', 'shim/exports/*.def', 'shim/Cargo.toml', 'shim/Cargo.lock', 'shim/build.rs', 'shim/vendor/**/*', 'launcher/src/*', 'launcher/Cargo.toml', 'launcher/Cargo.lock', 'server/*.py', 'start/*.json', '.github/workflows/*.yml')
@@ -64,12 +64,12 @@ def looked(tree, last, seen_=()):
     place = lambda n: 'tools/' + n if n.startswith('mac/') else 'source/' + n if n.removeprefix('tools/') in m.BEHIND else n
     with tempfile.TemporaryDirectory() as d:
         z = Path(d) / 'source.zip'
-        with zipfile.ZipFile(z, 'w') as q: [q.writestr('repo/' + place(n), (tree / n).read_bytes()) for n in git(tree, 'ls-files', '-c', '-o', '--exclude-standard').splitlines() if n not in ('.gitattributes', '.gitignore')]
+        with zipfile.ZipFile(z, 'w') as q: [q.writestr('repo/' + place(n), (tree / n).read_bytes()) for n in git(tree, 'ls-files', '-c', '-o', '--exclude-standard').splitlines() if n not in ('.gitattributes', '.gitignore') and (tree / n).is_file()]
         bad = cz.check(z, ours=set())
     old = zipfile.ZipFile(last); names = set(old.namelist())
     def was(n):
         l = [x for x in ('app/tools/' + n if n.startswith('mac/') else 'app/' + n, 'app/source/' + n) if x in names]; return b'\n'.join(old.read(x) for x in l[:1])
-    more = words_more({n: (tree / n).read_bytes() for n in git(tree, 'ls-files', '-c', '-o', '--exclude-standard').splitlines()}, was, seen_); [print('  ***', x) for x in more]
+    more = words_more({n: (tree / n).read_bytes() for n in git(tree, 'ls-files', '-c', '-o', '--exclude-standard').splitlines() if (tree / n).is_file()}, was, seen_); [print('  ***', x) for x in more]
     if bad or more: stop('the source is not clean, nothing was sent')
 def checkout(version, notes, dry, last, seen_):
     """-> the clone, with everything committed"""
