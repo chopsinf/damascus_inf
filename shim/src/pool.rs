@@ -8,7 +8,7 @@ pub static USED: AtomicU64 = AtomicU64::new(0); pub static PEAK: AtomicU64 = Ato
 pub static HELPED: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
 fn over(used: u64, size: u64, limit: u64) -> bool { limit != 0 && used + size > limit }
 /// For the log and the live link.
-pub fn told() -> String { let mb = |x: &AtomicU64| x.load(Relaxed) >> 20; let h: Vec<u64> = HELPED.iter().map(|x| x.load(Relaxed)).collect(); format!("images {} MB, most so far {}, of that textures {} and {} free in our pieces; the driver had none left: {} found a hole, {} after the GPU was done, {} after textures went, {} in other memory, {} left out; {} imports tried again; limit {}", mb(&USED), mb(&PEAK), mb(&super::vk::KEPT), mb(&super::vk::IDLE), h[0], h[1], h[2], h[3], h[4], h[5], mb(&LIMIT)) }
+pub fn told() -> String { let mb = |x: &AtomicU64| x.load(Relaxed) >> 20; let h: Vec<u64> = HELPED.iter().map(|x| x.load(Relaxed)).collect(); format!("images {} MB, most so far {}, of that textures {} and {} free in our pieces; the driver had none left: {} found a hole, {} after the GPU was done, {} after textures went, {} in other memory, {} left out; {} imports tried again; limit {}", mb(&USED), mb(&PEAK), mb(&super::vk::STORED), mb(&super::vk::IDLE), h[0], h[1], h[2], h[3], h[4], h[5], mb(&LIMIT)) }
 /// Ask the driver, and keep count.
 pub unsafe fn ask(dev: &ash::Device, size: u64, kind: u32) -> Result<vk::DeviceMemory, vk::Result> {
     if over(USED.load(Relaxed), size, LIMIT.load(Relaxed)) { return Err(vk::Result::ERROR_OUT_OF_DEVICE_MEMORY) } let m = dev.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(size).memory_type_index(kind), None)?;

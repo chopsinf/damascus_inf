@@ -31,11 +31,17 @@ unsafe fn card() -> (u64, u64) {
         const FACTORY: [u8; 16] = [0x78, 0xae, 0x0a, 0x77, 0x6f, 0xf2, 0xba, 0x4d, 0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87]; const ADAPTER3: [u8; 16] = [0xa4, 0x67, 0x59, 0x64, 0x92, 0x13, 0x10, 0x43, 0xa7, 0x98, 0x80, 0x53, 0xce, 0x3e, 0x93, 0xfd];
         let make: unsafe extern "system" fn(*const [u8; 16], *mut usize) -> i32 = std::mem::transmute(f); let mut o = 0usize; if make(&FACTORY, &mut o) < 0 || o == 0 { return v } let next: unsafe extern "system" fn(usize, u32, *mut usize) -> i32 = std::mem::transmute(vt(o, 12));
         for i in 0..8 { let mut a = 0usize; if next(o, i, &mut a) < 0 || a == 0 { break } let ask: unsafe extern "system" fn(usize, *const [u8; 16], *mut usize) -> i32 = std::mem::transmute(vt(a, 0)); let mut b = 0usize; if ask(a, &ADAPTER3, &mut b) >= 0 && b != 0 { v.push(b); } } v });      // kept until the end of the program
-    all.iter().filter_map(|&a| { let info: unsafe extern "system" fn(usize, u32, u32, *mut [u64; 4]) -> i32 = std::mem::transmute(vt(a, 14)); let mut x = [0u64; 4]; (info(a, 0, 0, &mut x) >= 0).then_some((x[1] >> 20, x[0] >> 20)) }).max().unwrap_or((0, 0))
+    all.iter().filter_map(|&a| { let info: unsafe extern "system" fn(usize, u32, u32, *mut [u64; 4]) -> i32 = std::mem::transmute(vt(a, 14)); let mut x = [0u64; 4]; (info(a, 0, 0, &mut x) >= 0).then_some((x[1] >> 20, small(x[0] >> 20, SMALL.load(Relaxed)))) }).max().unwrap_or((0, 0))
 }
 /// Used and allowed, looked at every two seconds, for the store of textures (vk.rs `tidy`). In MB; allowed 0: not known.
 pub static CARD: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
-pub fn watch() { static ONCE: std::sync::Once = std::sync::Once::new(); ONCE.call_once(|| { std::thread::spawn(|| loop { let (u, s) = unsafe { card() }; CARD[0].store(u, Relaxed); CARD[1].store(s, Relaxed); if s == 0 { return } std::thread::sleep(std::time::Duration::from_secs(2)); }); }); }
+/// A test: this PC's card counts as one of so many MB (D1_TEST_CARD=4096; 0: as it is), for all three that go by its size: the store of textures (vk.rs `room`), what Windows allows, and from where on images are refused.
+pub static SMALL: AtomicU64 = AtomicU64::new(0);
+/// Of 6144 MB Windows allowed 5263 (a GTX 1060, 30 Dec 2026): six sevenths.
+fn small(share: u64, size: u64) -> u64 { if size == 0 || share == 0 { share } else { share.min(size * 6 / 7) } }
+/// What that leaves for images, once buffers and the driver's own have theirs. 0 would be no limit.
+fn leaves(share: u64, used: u64, images: u64) -> u64 { share.saturating_sub(used.saturating_sub(images)).max(1) }
+pub fn watch(follow: bool) { static ONCE: std::sync::Once = std::sync::Once::new(); ONCE.call_once(|| { std::thread::spawn(move || loop { let images = pool::USED.load(Relaxed) >> 20; let (u, s) = unsafe { card() }; if follow { CARD[0].store(u, Relaxed); CARD[1].store(s, Relaxed); } if s == 0 { return } if SMALL.load(Relaxed) != 0 { pool::LIMIT.store(leaves(s, u, images) << 20, Relaxed); } std::thread::sleep(std::time::Duration::from_secs(2)); }); }); }
 /// Every 15 seconds (report.rs): the line, and everything begins anew; 40 lines LONG at most until then.
 pub fn told() {
     if !on() { return } let n: [u32; 6] = std::array::from_fn(|i| OVER[i].swap(0, Relaxed)); let worst = WORST.swap(0, Relaxed); TOLD.store(0, Relaxed); static WAS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3]; let m: [u64; 3] = std::array::from_fn(|i| { let x = MADE[i].load(Relaxed); x - WAS[i].swap(x, Relaxed).min(x) });
@@ -47,6 +53,7 @@ pub fn told() {
     PLAYS.store(gamelog::latest().starts_with("activity:in_world"), Relaxed);
 }
 #[cfg(test)] mod tests { use super::*;
+    #[test] fn a_card_made_small_for_a_test() { assert_eq!(small(5263, 0), 5263); assert_eq!(small(5263, 4096), 3510); assert_eq!(small(3000, 4096), 3000); assert_eq!(small(0, 4096), 0); assert_eq!(leaves(3510, 5000, 3200), 1710); assert_eq!(leaves(3510, 9000, 3200), 1); }
     #[test] fn a_freeze_stands_out_and_the_next_one_too() {
         let mut u = 0; for _ in 0..200 { u = follow(u, 8_300); } assert!((7_800..8_800).contains(&u), "{u}"); assert!(long(u, 40_000) && !long(u, 24_000) && !long(20_000, 45_000));
         u = follow(u, 400_000); assert!(long(u, 40_000)); for _ in 0..200 { u = follow(u, 16_600); } assert!((15_500..17_000).contains(&u), "{u}"); assert_eq!(follow(0, 0), 1);

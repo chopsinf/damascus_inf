@@ -62,7 +62,7 @@ type Desk = std::sync::Arc<(std::sync::Mutex<Line>, std::sync::Condvar)>;
 /// D1_PROF: how long after their last portions the finished pictures were ready, sum in microseconds and number; from how many ms on a step is left out, and how often it was so.
 /* the newest finished picture << 24 | that time, or the one before's if that was shorter */ static NEWEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); pub static WAITS: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64) = (std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0)); pub static QUEUE: AtomicU32 = AtomicU32::new(42); pub static PILED: AtomicU32 = AtomicU32::new(0);
 /// Is room made at once when graphics memory is short (`home`)? Bytes free in our own pieces, and bytes of kept textures, for the line EVEN.
-pub static RELIEF: AtomicU32 = AtomicU32::new(1); pub static IDLE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); pub static KEPT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub static RELIEF: AtomicU32 = AtomicU32::new(1); pub static IDLE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); pub static STORED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub static LAG: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static BUSY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); /* [shown, skipped] steps apart */ pub static BUSY2: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 /// How much of something can be seen: the game has the pixels counted that a draw got past the depth of the scene (events 0x115 at an address and at the address + 8, eight pairs of 64 bits, the top bit: written) and shows
@@ -251,8 +251,9 @@ impl Vk {
             let bi = [vk::DescriptorBufferInfo { buffer: v.fa_buf, offset: 0, range: 16384 }]; let w: [_; 2] = std::array::from_fn(|i| vk::WriteDescriptorSet::default().dst_set(set).dst_binding(i as u32).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&bi)); v.dev.update_descriptor_sets(&w, &[]); v.rec.blocks(set, v.fa_dev); }
         l!("RENDERER constants: way {} (D1_UBO)", gcn::ubo());
         if env("D1_RELIEF").is_some_and(|x| x == "0") { RELIEF.store(0, Relaxed); } if let Some(n) = env("D1_TEST_MEMORY").and_then(|x| x.parse::<u64>().ok()) { pool::LIMIT.store(n << 20, Relaxed); l!("TEST AID D1_TEST_MEMORY: images get {n} MB at most"); }
-        if env("D1_BUDGET").is_none_or(|x| x != "0") { even::watch(); }
-        v.room = env("D1_TEXTURES_MB").and_then(|x| x.parse::<u64>().ok()).map(|x| x << 20).unwrap_or_else(|| (0..v.mem.memory_heap_count as usize).map(|i| v.mem.memory_heaps[i]).filter(|h| h.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL)).map(|h| h.size).max().unwrap_or(8 << 30) / 100 * 55);
+        let small = env("D1_TEST_CARD").and_then(|x| x.parse::<u64>().ok()).unwrap_or(0); if small != 0 { even::SMALL.store(small, Relaxed); l!("TEST AID D1_TEST_CARD: this card counts as one of {small} MB"); }
+        let follow = env("D1_BUDGET").is_none_or(|x| x != "0"); if follow || small != 0 { even::watch(follow); }
+        v.room = env("D1_TEXTURES_MB").and_then(|x| x.parse::<u64>().ok()).map(|x| x << 20).unwrap_or_else(|| (0..v.mem.memory_heap_count as usize).map(|i| v.mem.memory_heaps[i]).filter(|h| h.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL)).map(|h| h.size).max().unwrap_or(8 << 30).min(if small == 0 { u64::MAX } else { small << 20 }) / 100 * 55);
         // Each one by turns on and off in a match on the first PC (26 Dec 2026, logs/seq/cuts.py): these twelve gave 3 % together and no difference in the picture. What does not earn its place is off (the user); chips that share the memory keep them until measured there. D1_SHORT=1/0.
         if LIFE.load(Relaxed) == 0 && !env("D1_SHORT").map_or(v.shared, |x| x != "0") { for s in [&HAND, &PEEK, &PLAIN, &PLANT, &SHELF, &LAZY, &ALIKE, &SOLO, &AHEAD, &SPARE, &NARROW, &DIRECT] { s.store(0, Relaxed); } l!("RENDERER without the twelve small shortcuts"); }
         if env("D1_SIZES").is_some_and(|x| x == "0") { SIZES.store(0, Relaxed); }
@@ -1114,7 +1115,7 @@ impl Vk {
             let mut v: Vec<_> = self.texs.iter().filter(|(_, t)| t.seen != u64::MAX && t.seen + 2 * pace::rate() as u64 <= self.frame).map(|(k, t)| (t.seen, *k, t.im.size)).collect(); v.sort_by_key(|x| x.0); let mut left = all; self.old.clear(); for (_, k, size) in v { if left <= goal { break } left -= size; self.old.push(k); } self.old.reverse();
             l!("RENDERER textures: {} MB, letting go of {}{}", all >> 20, self.old.len(), if short { " (memory was short)" } else { "" }); } }
         for _ in 0..if self.old.len() > 400 { 30 } else { 12 } { let Some(k) = self.old.pop() else { break }; if !self.texs.get(&k).is_some_and(|t| t.seen + 2 * pace::rate() as u64 <= self.frame) { continue } self.drop_tex(k); } // a few per frame, so that nobody notices
-        if self.frame % 60 == 0 { IDLE.store(self.pool_.idle(), Relaxed); KEPT.store(self.texs.values().map(|t| t.im.size).sum(), Relaxed); }
+        if self.frame % 60 == 0 { IDLE.store(self.pool_.idle(), Relaxed); STORED.store(self.texs.values().map(|t| t.im.size).sum(), Relaxed); }
     }
     /// Show the surface the game asked for, scaled to the window.
     /// Our page over the finished picture. Its own picture goes to the card only when something on it has changed.
