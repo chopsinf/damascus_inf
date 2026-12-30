@@ -190,10 +190,10 @@ class Run:
     ONE_BY_ONE = {5, 6, 29, 32}      # sounds, films, triggers, the players' objective: what happens in between is seen, so every step is told
     def take(s):
         """What changed: [(key, (type, bytes))], one value for each record. Two steps of one sound in the same moment come half a second apart."""
-        o, wait, now = {}, [], s.sink.at / sink.TICKS
+        o, wait, now, sent = {}, [], s.sink.at / sink.TICKS, set()
         for k, v in s.queue:
-            if k[1] in s.ONE_BY_ONE and (k in o or now < s.held.get(k, 0)): k in o and s.held.__setitem__(k, now + .5); wait.append((k, v)); o.setdefault(k, None)
-            else: o[k] = v
+            if k[1] in s.ONE_BY_ONE and (k in o or now < s.held.get(k, 0)): (k in sent or k in o and "steps" in sink.OLD) and s.held.__setitem__(k, now + .5); wait.append((k, v)); o.setdefault(k, None)      # half a second from the step that went out. Until 30 Dec 2026 every look at two waiting steps began the half second anew: whoever had two never got another one, and a trigger stayed off for ever (The Dark Beyond, the court behind the gate)
+            else: o[k] = v; sent.add(k)
         s.queue = wait; return [(k, v) for k, v in o.items() if v]
     def drain(s):
         out, s.h.out = s.h.out, []; w = s.wants

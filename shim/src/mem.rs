@@ -47,13 +47,25 @@ struct Timed(std::time::Instant); impl Drop for Timed { fn drop(&mut self) { let
 unsafe fn empty(a: usize, n: usize) { std::ptr::write_bytes(a as *mut u8, 0, n); SPENT[1].fetch_add((n >> 10) as u32, Relaxed); }
 fn helper() { static ONCE: std::sync::Once = std::sync::Once::new(); if blind() { return } /* what it empties waits for the graphics chip (pm4::mark), and there is none: it woke 500 times a second for nothing */ ONCE.call_once(|| { std::thread::spawn(|| loop {
     std::thread::sleep(std::time::Duration::from_millis(2)); if TIDY.load(Relaxed) == 0 { continue }
-    loop { let b = { let mut l = PIECES.lock().unwrap(); let Some(p) = l.as_mut() else { break }; match p.later.front() { Some(&(b, m)) if pm4::over(m) => { p.later.pop_front(); b } _ => break } }; unsafe { std::ptr::write_bytes(b as *mut u8, 0, PIECE); } SPENT[4].fetch_add(64, Relaxed); PIECES.lock().unwrap().as_mut().unwrap().free.push(b); }
+    loop { let b = { let mut l = PIECES.lock().unwrap(); let Some(p) = l.as_mut() else { break }; match p.later.front() { Some(&(b, m)) if pm4::over(m) => { p.later.pop_front(); b } _ => break } }; if keeping() > 0 { unsafe { hold(b, PIECE, 255); } continue } unsafe { std::ptr::write_bytes(b as *mut u8, 0, PIECE); } SPENT[4].fetch_add(64, Relaxed); PIECES.lock().unwrap().as_mut().unwrap().free.push(b); }
     loop { let (a, n) = { let mut l = SHELF.lock().unwrap(); let Some(s) = l.as_mut() else { break }; match s.lies.iter_mut().find(|x| x.3 == 0 && pm4::over(x.2)) { Some(x) => { x.3 = 1; (x.0, x.1) } None => break } }; unsafe { std::ptr::write_bytes(a as *mut u8, 0, n); } SPENT[4].fetch_add((n >> 10) as u32, Relaxed); if let Some(x) = SHELF.lock().unwrap().as_mut().unwrap().lies.iter_mut().find(|x| x.0 == a) { x.3 = 2; } }
 }); }); }
+/// D1_TEST_FREED=MB, only for tests: what the game gives back is filled with 0xDD instead of zeros and kept from everybody until so many MB of it lie here; then the oldest is emptied and may be used again. What would go on the shelf is
+/// freed for good instead: its addresses never come again, so reading there stops the game at that very address. So a crash tells apart: 0xdddd.. = somebody read a block that had been given back; zeros = not from here.
+pub fn keeping() -> usize { static K: std::sync::OnceLock<usize> = std::sync::OnceLock::new(); *K.get_or_init(|| { let n = env("D1_TEST_FREED").and_then(|x| x.parse::<usize>().ok()).unwrap_or(0) << 20; if n > 0 { l!("TEST AID D1_TEST_FREED: {} MB of what is given back are kept, filled with dd", n >> 20); } n }) }
+struct Kept { lies: std::collections::VecDeque<(usize, usize, u8)>, bytes: usize }
+impl Kept { /* One more; what has to go for it, the oldest first. */ fn put(&mut self, a: usize, n: usize, what: u8, most: usize) -> Vec<(usize, u8)> { self.lies.push_back((a, n, what)); self.bytes += n; let mut o = vec![]; while self.bytes > most { let Some((a, n, w)) = self.lies.pop_front() else { break }; self.bytes -= n; o.push((a, w)); } o } }
+static KEPT: std::sync::Mutex<Kept> = std::sync::Mutex::new(Kept { lies: std::collections::VecDeque::new(), bytes: 0 });
+#[test] fn what_was_given_back_first_is_used_first() { let mut k = Kept { lies: Default::default(), bytes: 0 }; assert!(k.put(1, 10, 255, 25).is_empty() && k.put(2, 10, 4, 25).is_empty()); assert_eq!(k.put(3, 10, 255, 25), vec![(1, 255)]); assert_eq!(k.put(4, 30, 255, 25), vec![(2, 4), (3, 255), (4, 255)]); assert_eq!(k.bytes, 0); }
+/// A block nobody may use now, not even the graphics chip. what: 255 a piece, else the class of a small one.
+unsafe fn hold(a: usize, n: usize, what: u8) {
+    std::ptr::write_bytes(a as *mut u8, 0xDD, n); let old = KEPT.lock().unwrap().put(a, n, what, keeping());
+    for (b, w) in old { if w == 255 { std::ptr::write_bytes(b as *mut u8, 0, PIECE); PIECES.lock().unwrap().as_mut().unwrap().free.push(b); } else { HEAP.lock().unwrap().free[w as usize].push(b); } }
+}
 unsafe fn piece() -> P {
     let mut l = PIECES.lock().unwrap(); let p = l.get_or_insert_with(|| Pieces { later: Default::default(), blocks: Default::default(), free: vec![], used: Default::default() });
     if TIDY.load(Relaxed) == 0 { while let Some(&(b, m)) = p.later.front() { if !pm4::over(m) { break } p.later.pop_front(); empty(b, PIECE); p.free.push(b); } }
-    else if p.free.is_empty() { if let Some(&(b, m)) = p.later.front() { if pm4::over(m) { p.later.pop_front(); p.used.insert(b); drop(l); empty(b, PIECE); return b as P } } }
+    else if p.free.is_empty() && keeping() == 0 { if let Some(&(b, m)) = p.later.front() { if pm4::over(m) { p.later.pop_front(); p.used.insert(b); drop(l); empty(b, PIECE); return b as P } } }
     if p.free.is_empty() { let b = low(BLOCK, 0x10000, 0x3000, 4) as usize; if b == 0 { return std::ptr::null_mut() } p.blocks.insert(b); p.free.extend((0..BLOCK / PIECE).rev().map(|i| b + i * PIECE)); p.used.insert(b); p.free.pop(); return b as P }
     let a = p.free.pop().unwrap(); p.used.insert(a); a as P
 }
@@ -61,8 +73,9 @@ unsafe fn piece() -> P {
 pub fn piece_of(a: usize) -> Option<usize> { let l = PIECES.lock().unwrap(); let p = l.as_ref()?; let b = *p.blocks.range(..=a).next_back()?; (a < b + BLOCK).then_some(b + (a - b) / PIECE * PIECE) }
 /// Free (or just empty) a piece; false when the address is not one.
 pub unsafe fn piece_free(a: usize, n: usize, release: bool) -> bool {
-    let Some(b) = piece_of(a) else { return false }; let mut o = 0; VirtualProtect(b as P, PIECE, 4, &mut o); if !release { let e = if n == 0 { b + PIECE } else { (a + n).min(b + PIECE) }; std::ptr::write_bytes(a as *mut u8, 0, e - a); return true }
+    let Some(b) = piece_of(a) else { return false }; let mut o = 0; VirtualProtect(b as P, PIECE, 4, &mut o); if !release { if keeping() > 0 { static N: AtomicUsize = AtomicUsize::new(0); let k = N.fetch_add(1, Relaxed) + 1; if k.is_power_of_two() { l!("TEST AID D1_TEST_FREED: a part of a piece is emptied, not filled with dd: {a:#x}, {n:#x} bytes, number {k}"); } } let e = if n == 0 { b + PIECE } else { (a + n).min(b + PIECE) }; std::ptr::write_bytes(a as *mut u8, 0, e - a); return true }
     if SHELVE.load(Relaxed) == 1 { if let Some(m) = pm4::mark() { let mut l = PIECES.lock().unwrap(); let p = l.as_mut().unwrap(); if p.used.remove(&b) { p.later.push_back((b, m)); } return true } }
+    if keeping() > 0 { pm4::settle(); let had = PIECES.lock().unwrap().as_mut().unwrap().used.remove(&b); if had { hold(b, PIECE, 255); } return true }
     pm4::settle(); std::ptr::write_bytes(b as *mut u8, 0, PIECE); let mut l = PIECES.lock().unwrap(); let p = l.as_mut().unwrap(); if p.used.remove(&b) { p.free.push(b); } true
 }
 /// The shelf. In every step Destiny takes a new buffer of 0xeb000 bytes and gives an old one back. Freeing it meant waiting until the chip had finished everything (about 10 ms a step on the second PC, and then the chip had nothing to do
@@ -80,6 +93,7 @@ unsafe fn taken(size: usize, align: usize) -> P {
 }
 /// Give back the whole allocation that starts here. False: not one for the shelf, free it as usual.
 pub unsafe fn shelve(a: usize) -> bool {
+    if keeping() > 0 { if let Some(s) = SHELF.lock().unwrap().as_mut() { s.ours.remove(&a); } return false }
     let mut l = SHELF.lock().unwrap(); let Some(s) = l.as_mut() else { return false }; let Some(n) = s.ours.remove(&a) else { return false };
     // All of it still there and writable, as it was given out?
     let mut m = [0usize; 6]; let whole = VirtualQuery(a as P, m.as_mut_ptr() as P, 48) != 0 && m[0] == a && m[3] >= n && m[4] as u32 == 0x1000 && (m[4] >> 32) as u32 == 4;
@@ -149,7 +163,7 @@ pub unsafe fn alloc(n: usize, attr: u64) -> P {
 pub unsafe fn free(p: P) {
     if p.is_null() { return } let a = p as usize; let mut h = HEAP.lock().unwrap();
     let Some((&b, &(c, n))) = h.class.range(..=a).next_back() else { return l!("XMemFree of unknown {a:#x}") };
-    if c == 255 && b == a { h.class.remove(&b); drop(h); if piece_free(a, 0, true) || shelve(b) { return } pm4::memory_freed(b); let e = extent(b); let_go(b); VirtualFree(p, 0, 0x8000); gone(b, e); } else if c < 16 && a < b + n { h.free[c as usize].push(a) } else { l!("XMemFree of unknown {a:#x}") }
+    if c == 255 && b == a { h.class.remove(&b); drop(h); if piece_free(a, 0, true) || shelve(b) { return } pm4::memory_freed(b); let e = extent(b); let_go(b); VirtualFree(p, 0, 0x8000); gone(b, e); } else if c < 16 && a < b + n { if keeping() > 0 { drop(h); hold(a, 1 << c, c); } else { h.free[c as usize].push(a) } } else { l!("XMemFree of unknown {a:#x}") }
 }
 /// True when [a, a+n) is committed memory in the GPU-visible range.
 pub unsafe fn ok(a: usize, n: usize) -> bool {

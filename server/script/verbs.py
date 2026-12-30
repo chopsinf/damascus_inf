@@ -203,6 +203,7 @@ def alive_count(h, b, *_):
         placed, base = (b.desired, b.inc_at) if b.desired > 0 else (h.squad_bodies(r), h.place_kills.get(at, 0)); return min(n, max(placed - (inc - base), 0))
     if inc is not None: placed, base = (b.desired, b.inc_at) if b.desired > 0 else (h.squad_bodies(r), 0); n = max(told or 0, placed - (inc - base), 0)
     else: n = told if told is not None else b.desired if b.desired > 0 else h.squad_bodies(r)
+    if told is None and inc is None and b.desired <= 0 and not h.squad_bodies(r) and "ship" not in os.environ.get("D1_SCRIPT_OLD", "").split(",") and h.named_members(r): return members_alive(h, r)      # a ship called by itself, and no word of its squad yet: the pilot the script put there counts by his own record. Without it The Dark Beyond waited for ever for a ship that hung in the air, unless the console tells of the squad
     if h.named_members(r): n = min(n, max(h.squad_bodies(r) - sum(member_placed(h, r, m) for m in h.named_members(r)), 0) + members_alive(h, r))
     return n
 @v("max_count")
