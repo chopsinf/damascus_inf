@@ -11,7 +11,7 @@ pub static BOUNDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 /// What is drawn: indices from this buffer (null: ours) at that place (short ones?), or none; nothing at all for a clear.
 #[derive(Clone, Copy)] pub enum What { Indexed(vk::Buffer, u64, bool, u32, u32), Plain(u32, u32), Nothing }
 type Call = Box<dyn FnOnce(&ash::Device, vk::CommandBuffer)>;
-pub enum Do { Begin(vk::CommandBuffer), Draw(State, What, /* its constants are still to be gathered, see press.rs */ Option<vk_::press::Late>), /* so many bytes of the game's memory to there; a sum to compare with, or 0 */ Copy(u64, usize, usize, u64), Map(vk_::press::Map), Other(Call), Submit(vk::Fence, Option<vk::Semaphore>, vk::CommandBuffer, Vec<Up>, Box<dyn FnOnce(bool)>) }
+pub enum Do { Begin(vk::CommandBuffer), Draw(State, What, /* its constants are still to be gathered, see press.rs */ Option<vk_::press::Late>), /* so many bytes of the game's memory to there; a sum to compare with, or 0 */ Copy(u64, usize, usize, u64), Map(vk_::press::Map), /* the lists wrote into so many bytes of the game's memory from there on */ Changed(u64, u64), Other(Call), Submit(vk::Fence, Option<vk::Semaphore>, vk::CommandBuffer, Vec<Up>, Box<dyn FnOnce(bool)>) }
 /// A texture to fill before the portion begins, from this buffer. new: the image has never been used.
 pub struct Up { pub img: vk::Image, pub new: bool, pub from: vk::Buffer, pub parts: Vec<vk::BufferImageCopy> }
 struct Hand { press: Option<vk_::press::Press>, dev: ash::Device, q: vk::Queue, layout: vk::PipelineLayout, ix: vk::Buffer, cb: vk::CommandBuffer, last: Option<State>, short: Option<(vk::Buffer, bool)> }
@@ -34,6 +34,7 @@ impl Hand {
         Do::Draw(mut s, w, l) => { if let (Some(l), Some(p)) = (l, self.press.as_mut()) { p.fill(&l, &mut s.push); } self.draw(&s, w) }
         Do::Copy(a, to, n, sum) => vk_::press::copy(a, to, n, sum),
         Do::Map(m) => if let Some(p) = self.press.as_mut() { p.map = m; },
+        Do::Changed(a, n) => if let Some(p) = self.press.as_mut() { p.changed(a, n); },
     } }
     /// The uploads of a portion in a list of their own, which the GPU gets in front of it: one stop for all of them together.
     unsafe fn ahead(&self, cb: vk::CommandBuffer, ups: &[Up]) {

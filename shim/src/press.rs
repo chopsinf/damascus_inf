@@ -16,7 +16,12 @@ pub type Map = Arc<Vec<(usize, usize, u64)>>;
 #[derive(Clone, Copy)] pub struct Late { pub(super) vs: *const Shader, pub(super) ps: *const Shader, pub slot: usize, pub seq: u64, pub proof: u64 }
 /// Big buffers met: slot, address, length. The first thread fetches them.
 pub type Told = Arc<Mutex<Vec<(usize, u64, u64)>>>;
-type Tables = HashMap<(u64, u32), u64>;
+pub(super) type Tables = HashMap<(u64, u32), u64>;
+/// The lists wrote into these bytes of the game's memory: tables copied from there are copied anew. Were there any? (30 Dec 2026: until then the rest of the portion was drawn with what had been there before.)
+pub(super) fn forget(t: &mut Tables, a: u64, n: u64) -> bool { const M: u64 = 0xff_ffff_ffff; let (a, k) = (a & M, t.len()); t.retain(|x, _| { let b = x.0 & M; b >= a + n || b + x.1 as u64 <= a }); t.len() != k }
+#[test] fn only_what_was_written_is_forgotten() { let mut t = Tables::default(); for a in [0x100u64, 0x200, 0x300] { t.insert((a, 0x100), a); } assert!(!forget(&mut t, 0x400, 16)); assert!(!forget(&mut t, 0, 0x100)); assert!(forget(&mut t, 0x2ff, 2)); assert_eq!(t.into_keys().collect::<Vec<_>>(), vec![(0x100, 0x100)]); }
+/// `gather 2`, what differed: [the game's memory is as the first thread saw it, so a copy made earlier in the portion was old (the first thread's own way has the same fault); the memory changed before the second thread came to it].
+pub static ODD: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 /// The table a description names: address and length.
 fn table(v: &[u32], i: usize) -> (u64, u64) { (v[i] as u64 | (v[i + 1] as u64 & 0xffff) << 32, v[i + 2] as u64 * ((v[i + 1] >> 16 & 0x3fff) as u64).max(1)) }
 /// A sum over a program's constants and all its small tables: as the game has them (None), or as they were copied (the tables of this portion, and where offset 0 lies). Both must be the same for the same draw.
@@ -35,8 +40,11 @@ impl Press {
         if self.here != (l.slot, l.seq) { self.here = (l.slot, l.seq); let end = (l.slot + 1) * FA_SEG; self.at = [end - ROOM, end - TABLES]; self.consts.clear(); self.reads.clear(); for b in self.blocks.values_mut() { b.1 = 0; } }
         let mut seen = 0; for (s, user, to) in [(l.vs, 2, 34), (l.ps, 18, 36)] { if s.is_null() { continue } let user: [u32; 16] = push[user..user + 16].try_into().unwrap(); let a = self.flat(&*s, &user); push[to] = a as u32; push[to + 1] = (a >> 32) as u32;
             if l.proof != 0 { seen ^= proof(&*s, &user, Some((&self.consts, self.fa, if self.direct { self.fa_dev } else { FAST_VA as u64 }))).rotate_left((to == 36) as u32); } }
-        if l.proof != 0 { checked(1, seen | 1 == l.proof, || format!("constants in portion {}", l.seq)); }
+        if l.proof != 0 { let good = seen | 1 == l.proof; let old = good || { let of = |s: *const Shader, u: usize| if s.is_null() { 0 } else { let user: [u32; 16] = push[u..u + 16].try_into().unwrap(); proof(&*s, &user, None) }; let old = (of(l.vs, 2) ^ of(l.ps, 18).rotate_left(1)) | 1 == l.proof; ODD[!old as usize].fetch_add(1, Relaxed); old };
+            checked(1, good, || format!("constants in portion {}, {}", l.seq, if old { "an old copy" } else { "the memory changed" })); }
     }
+    /// See `forget`; the blocks may point at such a table.
+    pub fn changed(&mut self, a: u64, n: u64) { if forget(&mut self.consts, a, n) { for b in self.blocks.values_mut() { b.1 = 0; } } }
     unsafe fn flat(&mut self, s: &Shader, user: &[u32]) -> u64 {
         if s.flat.is_empty() { return 0 } let mut v = std::mem::take(&mut self.block); flat_into(s, user, &mut v);
         // The same values as this shader's last block in this portion: that block again.

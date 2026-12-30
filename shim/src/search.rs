@@ -48,6 +48,17 @@ unsafe fn act(b: usize, w: Way) -> String {
         Way::Home => if now == WORLD { l!("SEARCH: home to orbit"); aim(TO_ORBIT) } else { format!("not in a world: state {now:#x}") },
     }
 }
+/// A fireteam too big for what is chosen to start next. The Launch button asks the game's own rule first (exe+0x5f66b0 -> 0x7033a0 -> 0x704150: 9 too many) and never counts down; an activity that is already chosen sets out past that question, and with two people on
+/// A Guardian Rises both looked at a black picture for 91 s (flight of 30 Dec 2026, 01:42). So the rule is asked here, too. What follows is what the game itself does when a fireteam does not fit what it was about to start (exe+0x5f6c9d): orbit anew, with reason 0x118,
+/// error.fireteam_size_requirment_failed. The order goes, as the clean-up empties it, or it would try again for ever. Only with the story on, as director.rs solo(). Read in the code; not seen in the game yet.
+pub unsafe fn too_many(b: usize) -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); const SIZE: i32 = 0x118; const MANY: u32 = 9;
+    if !*ON.get_or_init(|| env("D1_STORY").is_some_and(|x| x == "1") && env("D1_SOLO").is_none_or(|x| x != "0") && known(b) && *((b + 0x704150) as *const u64) == 0x4857_5308_244c_8966) { return false }
+    let r = at::<unsafe extern "system" fn() -> usize>(b, 0x5cd810)(); if r == 0 || !matches!(*(r as *const u8), 1 | 2) { return false } let n = *((r + 2) as *const u16); if n == 0xffff { return false }
+    let mut o = [0u32; 4]; at::<unsafe extern "system" fn(u16, *mut u32)>(b, 0x704150)(n, o.as_mut_ptr()); if o[1] != MANY { return false }
+    #[repr(C, align(16))] struct Choice([u8; 512]); let mut c = Choice([0; 512]); let p = c.0.as_mut_ptr(); at::<unsafe extern "system" fn(*mut u8)>(b, 0x2be500)(p); at::<unsafe extern "system" fn(usize, *const u8)>(b, 0x314440)(r, p);
+    let done = at::<unsafe extern "system" fn(i32, i32, i32) -> u8>(b, 0x4d6850)(0, ORBIT, SIZE); l!("SEARCH: the fireteam is too big for activity {n}: not started, {}", if done != 0 { "the game says so" } else { "and the game refuses to say so" }); true
+}
 /// Out of the activity and into orbit, for a yes to an invitation (ask.rs). On the game's own thread.
 pub unsafe fn home(b: usize) -> bool { if !known(b) { return false } let a = act(b, Way::Home); if a != "ok" { l!("SEARCH: {a}"); } a == "ok" }
 /// With every reading of the input, on the thread that also runs the states.

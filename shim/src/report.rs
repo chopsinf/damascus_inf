@@ -52,7 +52,7 @@ pub fn start() {
     l!("{}", MARK.trim_end()); if !on() { return } for f in ["report.ask", "report.say", "report.bmp"] { let _ = std::fs::remove_file(file(f)); }
     std::thread::spawn(|| { let (mut shown, mut frame, mut still, mut n) = (vk::SHOWN.load(Relaxed), 0, 0u32, 0u32); loop { std::thread::sleep(std::time::Duration::from_secs(1)); n += 1; let (s, f) = (vk::SHOWN.load(Relaxed), kmd::frames());
         if let Ok(mut r) = RATE.lock() { if r.len() >= 15 { r.remove(0); } r.push((s - shown).min(9999) as u32); } shown = s;
-        if f == frame && f > 0 { still += 1; if still == 10 { l!("NOW stuck: no new picture for 10 seconds"); } } else { if still >= 10 { l!("NOW it goes on, after {still} seconds"); } still = 0; } frame = f; if n % 15 == 0 && still == 0 { now(); } } });
+        if f == frame && f > 0 { still += 1; if still == 10 { l!("NOW stuck: no new picture for 10 seconds"); } } else { if still >= 10 { l!("NOW it goes on, after {still} seconds"); } still = 0; } frame = f; if n % 15 == 0 && still == 0 { now(); even::told(); } } });
 }
 /// The renderer has given up: without this the game went on with nothing to see, and nobody knew why. Says so and ends; run.py knows the number.
 pub fn no_picture(first: bool) {

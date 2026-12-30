@@ -10,7 +10,7 @@ extern "system" { fn CloseHandle(h: P) -> i32; fn CreateToolhelp32Snapshot(f: u3
 /// The step's number, the thread that hands pictures over.
 static BEAT: AtomicU64 = AtomicU64::new(0); static WHO: AtomicU32 = AtomicU32::new(0);
 /// A picture is handed over.
-pub fn beat() { if !prof::on() || env("D1_NO_RENDER").is_some() { return } static ONCE: std::sync::Once = std::sync::Once::new(); WHO.store(unsafe { GetCurrentThreadId() }, Relaxed); BEAT.fetch_add(1, Relaxed); ONCE.call_once(|| { std::thread::spawn(|| unsafe { look() }); }); }
+pub fn beat() { even::beat(); if !prof::on() || env("D1_NO_RENDER").is_some() { return } static ONCE: std::sync::Once = std::sync::Once::new(); WHO.store(unsafe { GetCurrentThreadId() }, Relaxed); BEAT.fetch_add(1, Relaxed); ONCE.call_once(|| { std::thread::spawn(|| unsafe { look() }); }); }
 /// One look: where it is, and up to five places in the exe it was called from.
 type Look = (usize, [usize; 5]);
 /// While the thread is stopped nothing of ours may ask for memory: it might hold the lock of the heap.

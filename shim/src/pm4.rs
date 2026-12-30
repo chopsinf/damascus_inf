@@ -230,9 +230,9 @@ unsafe fn run_de(g: &mut Gpu, a: u64, n: usize, depth: u32) {
             0x48 if c >= 4 => if d[2] >> 29 == 2 { g.after.push((q(d[1], d[2]), vec![d[3]])) },
             0x49 if c >= 6 => match d[1] >> 29 { 1 => g.after.push((q(d[2], d[3]), vec![d[4]])), 2 => g.after.push((q(d[2], d[3]), vec![d[4], d[5]])), 3 | 4 => { let t = kmd::gpu_ticks(); g.after.push((q(d[2], d[3]), vec![t as u32, (t >> 32) as u32])) } _ => {} },
             0x3c if c >= 6 => if d[0] >> 4 & 1 == 1 && !met(g, q(d[1], d[2]) & !3, d[3], d[4], d[0] & 7) { prof::why(|| format!("label {:#x} f{} r{:x} m{:x} is {:x?} coming {:?}", q(d[1], d[2]), d[0] & 7, d[3], d[4], cpu(q(d[1], d[2]) & !3, 4).map(|p| *(p as *const u32)), g.vk.as_ref().and_then(|v| v.coming(q(d[1], d[2]) & !3)))); flush(g); wait(q(d[1], d[2]), d[3], d[4], d[0] & 7) },
-            0x50 if c >= 6 && ready(g, d) && early(g, d) => { dma(d); if let Some(v) = g.vk.as_mut() { v.moved(); } } // no need to stop for it
+            0x50 if c >= 6 && ready(g, d) && early(g, d) => { dma(d); if let Some(v) = g.vk.as_mut() { v.moved(); v.changed(q(d[3], d[4]), (d[5] & 0x1f_ffff) as u64); } } // no need to stop for it
             0x50 if c >= 6 && same(g, d) => {} // nothing would change: no need to stop for it
-            0x50 if c >= 6 => { prof::why(|| format!("DMA {:#x} from {:#x} {} bytes", q(d[3], d[4]), q(d[1], d[2]), d[5] & 0x1f_ffff)); flush(g); dma(d) }
+            0x50 if c >= 6 => { prof::why(|| format!("DMA {:#x} from {:#x} {} bytes", q(d[3], d[4]), q(d[1], d[2]), d[5] & 0x1f_ffff)); flush(g); dma(d); if let Some(v) = g.vk.as_mut() { v.changed(q(d[3], d[4]), (d[5] & 0x1f_ffff) as u64); } }
             0x3f if c >= 3 && depth < 4 => run_de(g, q(d[0], d[1]), (d[2] & 0xf_ffff) as usize, depth + 1),
             0x46 if c >= 3 && d[0] & 0x3f == 0x15 => if let Some(v) = g.vk.as_mut() { v.ask(q(d[1], d[2]) & !7) }, // how much of the next draws can be seen
             0x10 | 0x12 | 0x42 | 0x43 | 0x46 | 0x58 | 0x8b => {} // no-op, state shadow control, cache flushes and events: nothing cached here
@@ -256,7 +256,7 @@ unsafe fn wait(a: u64, r: u32, m: u32, f: u32) {
         if t.elapsed().as_millis() > 100 { return l!("GPU wait gave up: [{a:#x}]&{m:#x}={v:#x} function {f} reference {r:#x}") } std::thread::yield_now();
     }
 }
-unsafe fn shown(a: u64, w: u32, h: u32, k: u64) { if let Some(v) = GPU.lock().unwrap().as_mut().and_then(|g| g.vk.as_mut()) { v.present(a, w, h, k); } }
+unsafe fn shown(a: u64, w: u32, h: u32, k: u64) { if let Some(v) = GPU.lock().unwrap().as_mut().and_then(|g| g.vk.as_mut()) { v.present(a, w, h, k); v.caught_up(); /* the game may use the picture's memory again as soon as it hears of it: a step that was not drawn went on here without waiting for the second thread, which still gathered its constants (30 Dec 2026) */ } }
 /// After a lost device: start again, at most 5 times.
 unsafe fn revive(g: &mut Gpu) {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0); if !g.vk.as_ref().is_some_and(|v| v.lost) { return } let n = N.fetch_add(1, Relaxed); if n >= 5 { if n == 5 { report::no_picture(false); } return }

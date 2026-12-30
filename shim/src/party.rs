@@ -36,7 +36,7 @@ pub fn waiting() -> bool { WAITS.load(Relaxed) }
 /// In the place of exe+0x7033a0 at exe+0x5f67a5. o: activity 2, level 2, answer 4, whose fault it is 4 (one bit for each player).
 unsafe extern "system" fn may(activity: u16, level: u16, o: *mut u32, x: *mut u32) { let f: unsafe extern "system" fn(u16, u16, *mut u32, *mut u32) = std::mem::transmute(MAY.load(Relaxed)); f(activity, level, o, x); if waiting() && *o.add(1) == 0 { *o.add(1) = 0x15; *o.add(2) = BIT.load(Relaxed); } }
 /// In the place of exe+0x4da8d0 (do we lead?) at exe+0x5f61b9, where the next step would be to set out.
-unsafe extern "system" fn heads(which: i32) -> u8 { let f: unsafe extern "system" fn(i32) -> u8 = std::mem::transmute(HEADS.load(Relaxed)); if waiting() { 0 } else { f(which) } }
+unsafe extern "system" fn heads(which: i32) -> u8 { let f: unsafe extern "system" fn(i32) -> u8 = std::mem::transmute(HEADS.load(Relaxed)); if waiting() { return 0 } let r = f(which); if r != 0 && search::too_many(GetModuleHandleW(std::ptr::null()) as usize) { 0 } else { r } }
 /// The `call` at this place goes to ours instead; `real` keeps where it went.
 pub unsafe fn instead(b: usize, place: usize, target: usize, real: &AtomicUsize, ours: usize) -> bool {
     let p = b + place; let mut was = [0xe8u8, 0, 0, 0, 0]; was[1..].copy_from_slice(&((target as i64 - place as i64 - 5) as i32).to_le_bytes()); if *(p as *const [u8; 5]) != was { return false } let c = mouse::room(b); if c.is_null() { return false } real.store(b + target, Relaxed);
