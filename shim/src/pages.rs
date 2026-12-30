@@ -55,7 +55,7 @@ static FONT: AtomicU64 = AtomicU64::new(0);
 /// Which list's name stood last in each font: the pop-up on the Crucible page and the launch screen's big title have one each. Friends clicked Trials and played Control on 30 Dec 2026, now and then, and no log said what the screen had shown.
 static NAMED: Mutex<Vec<(u16, &'static [u8])>> = Mutex::new(Vec::new());
 fn told(l: &mut Vec<(u16, &'static [u8])>, word: &'static [u8], font: u16) -> bool { match l.iter_mut().find(|x| x.0 == font) { Some(x) => { let new = x.1 != word; x.1 = word; new } None => { l.push((font, word)); true } } }
-fn named(word: &'static [u8], font: u16) { if NAMED.try_lock().is_ok_and(|mut l| told(&mut l, word, font)) { l!("PAGES the screen says {} (font {font})", String::from_utf8_lossy(word)); } }
+fn titled(word: &'static [u8], font: u16) { if NAMED.try_lock().is_ok_and(|mut l| told(&mut l, word, font)) { l!("PAGES the screen says {} (font {font})", String::from_utf8_lossy(word)); } }
 /// Every letter the game asks for. Some: another letter in its place.
 pub fn heard(ch: u32, font: u16, map: i32) -> Option<u32> {
     let c = ch & 0xffff; let mut r = None;
@@ -66,7 +66,7 @@ pub fn heard(ch: u32, font: u16, map: i32) -> Option<u32> {
         // (Not at the very first start: its heading SET SCREEN BOUNDS became WET SCREEN & VIEW, 26 Dec 2026.)
         // a private match's launch screen: nothing is searched there, but it has a button of this name
         if *page == OPTIONS { if n == word.len() && i + 1 == n && ORBIT.swap(2, Relaxed) != 2 { l!("PAGES launch screen of a private match"); touch(); } }
-        else if n == word.len() && i + 1 == n && (LAUNCH..=ARRIVED).contains(page) { match *page { ARRIVED => { ORBIT.store(1, Relaxed); friends::wait::list(""); } LAUNCH => { named(word, font); friends::wait::list(&String::from_utf8_lossy(word)); if ORBIT.load(Relaxed) == 1 { ORBIT.store(2, Relaxed); l!("PAGES launch screen: {}", String::from_utf8_lossy(word)); touch(); } } _ => ORBIT.store(0, Relaxed) } }
+        else if n == word.len() && i + 1 == n && (LAUNCH..=ARRIVED).contains(page) { match *page { ARRIVED => { ORBIT.store(1, Relaxed); friends::wait::list(""); } LAUNCH => { titled(*word, font); friends::wait::list(&String::from_utf8_lossy(word)); if ORBIT.load(Relaxed) == 1 { ORBIT.store(2, Relaxed); l!("PAGES launch screen: {}", String::from_utf8_lossy(word)); touch(); } } _ => ORBIT.store(0, Relaxed) } }
         else if n == word.len() && i + 1 == n { ORBIT.store(0, Relaxed); if AT.swap(*page, Relaxed) != *page { DEEPER.store(false, Relaxed); l!("PAGES the game shows its {} page", ["", "character", "settings", "", "", "", "roster"][*page as usize]); } if *page == CHARACTER { FONT.store(1 << 63 | (font as u64) << 32 | map as u32 as u64, Relaxed); } }
         FAR[k].store(n as u32, Relaxed); }
     r
