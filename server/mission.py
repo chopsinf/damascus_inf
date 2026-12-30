@@ -318,7 +318,7 @@ def hear(q, log):
     import base64
     try: m = json.loads(base64.urlsafe_b64decode(q)); what, act, me, i, c = str(m["what"]), int(m["act"]), f"{near.MINE:016x}" in m["who"], str(m["id"])[:60], int(m.get("item", 0))
     except (ValueError, KeyError, TypeError, OverflowError): return b"no"
-    t = near.game()
+    t = near.game(); import record
     if not me or not t or t.over or not t.player.chosen or not on() or not 0 < act < 0xFFFF: return b"not here"
     if what == "end" and i in WON: return WON[i]      # told again: the same answer, nothing is given twice
     p = t.player; again = VISIT.get("id") == i and VISIT.get("at") == max(near.HELD.values(), default=None)
@@ -332,14 +332,19 @@ def hear(q, log):
         if p.track not in (None, 0xFFFF):
             p.track = 0xFFFF
             if ENDING and p.__dict__.get("latch"): p.latch = 0
+            record.on() and record.leave(p)
             t.dress("without the last activity")
-        p.track = act; t.dress("with the mission"); log(f"   MISSION: {act} is written down as the activity one is in")
+        p.track = act; record.on() and record.look(p, True); t.dress("with the mission"); log(f"   MISSION: {act} is written down as the activity one is in")
     elif what == "found": import findings; import host; findings.got(t, c, str(host.ACTIVITIES[act].get("world", "")), i, log)      # on patrol: a plant, a chest
     elif what == "give" and any(c in (v if isinstance(v, list) else [v]) for v in (data(act) or {}).get("events", {}).values()): give(t, c, log)      # only what this mission has to give
     elif what in ("end", "booked") and i not in SEEN:
         SEEN.add(i); VISIT["done"] = True; import random, threading; won = []; stays = m.get("rest"); stays = min(60.0, max(.4, stays)) if type(stays) in (int, float) else .4
         try: import story; x = story.done(p, act, random.Random(), log, won) if hasattr(story, "done") else None
         except ImportError: x = None
+        if record.on() and record.mine(p).get("act") == act:      # all of it in one change, and it stays until the player has gone (record.left, from bap.py)
+            record.finish(p, won); t.dress("with a mission done and completed"); log(f"   MISSION: {act} is completed, {len(won)} things to wear, until one leaves")
+            if what == "end" and won: import objects; WON[i] = b"won " + json.dumps(dict(who=f"{near.MINE:016x}", got=[(objects.kind(c), objects.one(c).hex()) for c in won[:4]])).encode(); return WON[i]
+            return b"seen"
         x is not None and t.dress("with a mission done")
         if act in CHAINED: p.track, p.latch = act, 1; t.dress("with the mission completed"); log("   MISSION: completed, the game goes on by itself")
         if what == "booked": return b"seen"      # stays until the next one begins

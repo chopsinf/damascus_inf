@@ -101,6 +101,7 @@ def grant(player, c, r, why=3, source="match"):
     player.tell(objects.THING + c, why); return w, c
 def learn(player, n):
     """Experience. Every 25,000 a Mote of Light."""
+    __import__("record").earned(player, n)
     if player.novice(): import story; n = story.grow(player, n)
     k = of(player); m = (k["xp"] + n) // MOTE - k["xp"] // MOTE; k["xp"] += n; k["motes"] += m
     if m: player.tell(889, 3)
@@ -280,7 +281,7 @@ def opened(player, log=print, r=random):
         player.save(); log(f"   CAREER: the chest of the Lighthouse: {', '.join(objects.called(c) for c in got) or 'nothing new'}, {INSIDE['coins']} Passage Coins, {INSIDE['motes']} Motes of Light"); return got
 def tracks(player):
     """What the profile says of it: {track: progress}."""
-    k = of(player); return {**({117: player.slots[player.at].get("grown", 0)} if player.novice() else {}), WINS: k["wins"], LOSSES: k["losses"], FAME: k["fame"], 118: k["xp"], **{t: k.get("standing", {}).get(str(t), 0) for t in STANDING}, **__import__("orders").tracks(player)}
+    k = of(player); return {**({117: player.slots[player.at].get("grown", 0)} if player.novice() else {}), WINS: k["wins"], LOSSES: k["losses"], FAME: k["fame"], 118: k["xp"], **{t: k.get("standing", {}).get(str(t), 0) for t in STANDING}, **__import__("orders").tracks(player), **__import__("record").tracks(player)}
 def boons(player):
     """The card's nodes: Mercy, Favor, Boldness, as bought. That one is spent stands among the pips."""
     return of(player)["boons"]
@@ -386,6 +387,7 @@ def hear(q, log, now=False):
         if jobs.live(t.player, dict(me, id=str(m["id"]), mode=str(m["mode"]), won=0), log) and t.player.chosen: t.dress("after a kill that counts")
         return b"seen"
     got = finish(t.player, dict(me, id=str(m["id"]), mode=str(m["mode"]), won=int(me["won"])), log)
-    if got is not None: threading.Timer(4.0, lambda: t.over or not t.player.chosen or t.dress("after a match")).start(); TRACK and threading.Timer(8.0, untrack, (t,)).start()      # once the board stands
+    import record; hold = TRACK and record.on() and record.mine(t.player).get("act") is not None; got is not None and hold and record.finish(t.player, got)
+    if got is not None: threading.Timer(4.0, lambda: t.over or not t.player.chosen or t.dress("after a match")).start(); TRACK and not hold and threading.Timer(8.0, untrack, (t,)).start()      # once the board stands
     if got: return b"won " + json.dumps(dict(who=f"{near.MINE:016x}", got=[(objects.kind(c), objects.one(c).hex()) for c in got[:4]])).encode()
     return b"counted" if got is not None else b"known"

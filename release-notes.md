@@ -1,24 +1,15 @@
-**The bots look at what you carry and play as a team, and Restoration can be finished.**
+**Bots shoot when they see you up close.**
 
-There is no 0.1.41: our own check stopped it.
+**Bots, from skill 3.5 up, not yet played against people**
+- Whoever sees somebody within 25 meters with a loaded gun in the hands shoots before anything else. In seven situations they never did or came much too late: a shotgun in the hands at 7 meters, an empty rocket launcher, a super that did not start, loading although the other gun was ready.
+- When no shot goes, they take aim less exactly instead of waiting. Nobody aims better than before.
+- The line per match in logs/play/matches.txt says what the time before a first shot went into.
 
-**Bots, switched on, not yet played against people**
-- Shotgun or fusion rifle: from skill 3.5 up they keep their distance, back off and shoot instead of running in, also when they are angry.
-- Sniper rifle: they leave its line and take another way.
-- As a team: they go together, stay in cover until they are whole, let you come when they are fewer (only in modes with rounds, and not for ever) and keep their super for when it helps.
-- They do not walk up an open line at you beyond 20 meters, and change place or gun after two sniper shots.
-- They run to a fallen friend only when the way there is out of sight.
-- They go by the gun in your hands, the inspect screen and what has killed in this match. That is not written down.
-- Every match leaves one line of numbers about the bots in logs/play/matches.txt, without names.
+**Story and strikes**
+- The page after the end keeps what the real servers keep: experience and prizes together, and the way to orbit. Seen after The Dark Within and The Undying Mind, both only from near their end. If you get stuck on that page, please report it.
 
-**Story**
-- Restoration: the second Ghost prompt works. Played in a test from there to Mission Complete.
-- The same repair, after recordings of the real servers, is in The Warmind (first scan seen) and four more missions with scans (not yet seen).
-
-**From the last two versions, not yet seen in the game**
-- First finish of eight story missions gives what the recordings show, nothing random on top.
-- Dismantling for Guardians started from level 1, 50 reputation for a blue engram, the Striker's talent tree.
-- Strikes: after a wipe everybody begins at the place they came in by. If the screen stays black, please report it.
+**From 0.1.42**
+- Bots react to your guns and play as a team, Restoration can be finished, five more missions got the same scan repair.
 
 **Known**
 - Patrols: the Walker public event does not come. The game could crash beside one. This was already so before and was missing in the notes.

@@ -886,7 +886,7 @@ class Player:
         """The character with this id is played from now on. False: there is none."""
         n = next((n for n, x in enumerate(s.slots) if x["id"] == i), None)
         if n is None: return False
-        s.store(); s.at = n; s.load(); s.apart(); s.chosen = True; s.ring, s.track, s.lying = [], None, {}; s.save(); return True
+        s.store(); s.at = n; s.load(); s.apart(); s.chosen = True; s.ring, s.track, s.lying = [], None, {}; s.__dict__.pop("rec", None); s.save(); return True
     def leave(s):
         """Back to the character choice; everything stays saved."""
         s.save(); s.chosen = False
@@ -1322,7 +1322,7 @@ class Player:
         for n, x in enumerate(s.slots): s.at = n; s.load(); r.append((CHARACTER_TYPE, x["id"], s.look.card(x["id"], s.worn(), s.nodes, s.front)))
         s.at = back; s.load(); return r
     def profile(s):
-        s.adopt(); b = REVS["next"]; p = __import__("uses").on_profile(s, s.profile_()); REVS["next"] != b and s.chosen and s.save(); return p
+        s.adopt(); b = REVS["next"]; import record; record.on() and record.look(s); p = record.put(s, __import__("uses").on_profile(s, s.profile_())); REVS["next"] != b and s.chosen and s.save(); return p
     def whereabouts(s):
         """The activity one is in, for the profile: a mission or a match that is being counted (track), else the place (uses.walk)."""
         return s.track if not ESTATE or s.track not in (None, 0xFFFF) else s.place
@@ -1335,8 +1335,8 @@ class Player:
         q = s.lying; [q.pop(c) for c in list(q) if c not in s.post()]; [q.__setitem__(c, next(k for k in POST if k not in q.values())) for c in s.post()[:len(POST)] if c not in q]; more = [(k, c, THING + c, ()) for c, k in q.items() if c not in s.vault]      # who lies where stays
         if NOVICE[0]:
             import story; own_ = {*s.planes()[3]} | {place for f in (*story.gone(s), *story.crests(s)) for k, place in [story.places().get(f, (0, 0))] if k == 3}
-            return __import__("engrams").on_ground(s, news(purse(s.marked(s.recall(level_40(plain_profile(p, s.worn(), jobs.places(s) + more, career.held(s), (*story.LOCKS, *career.weekly(s), *own_)), career.tracks(s)))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
-        return __import__("engrams").on_ground(s, news(purse(s.marked(s.recall(level_40(open_slots(dress_profile(p, s.worn(), jobs.places(s) + more, career.held(s)), (*SLOTS, *DONE, *career.weekly(s), *s.planes()[3])), career.tracks(s)))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
+            return __import__("engrams").on_ground(s, news(purse(__import__("record").shown(s, s.marked(s.recall(level_40(plain_profile(p, s.worn(), jobs.places(s) + more, career.held(s), (*story.LOCKS, *career.weekly(s), *own_)), career.tracks(s))))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
+        return __import__("engrams").on_ground(s, news(purse(__import__("record").shown(s, s.marked(s.recall(level_40(open_slots(dress_profile(p, s.worn(), jobs.places(s) + more, career.held(s)), (*SLOTS, *DONE, *career.weekly(s), *s.planes()[3])), career.tracks(s))))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
     def marks(s): return s.slots[s.at].setdefault("marks", {}) if s.slots else {}
     def fixed(s):
         """{item id: handle} of the gear that belongs to the basic outfit: part() lets none of it go. The game offered it for infusion and dismantling all the same, one held the button, and nothing happened (28 Dec 2026). Shown as locked it is not offered:
