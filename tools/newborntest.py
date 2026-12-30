@@ -14,11 +14,11 @@ def child(srv, d, what):
         p.save(); p = o.Player(0xD100000000000001, f)
     if what == 'make':
         p.select(p.slots[-1]['id']); p.slots[p.at]['begin'] = 1; n = len(o.presets().get('classes', {}).get(p.cls(), [])) + 1; x = p.order(f'begin {n}'); x['ok'] or bad.append(x['why']); p.novice() or bad.append('no novice')
-    had = [(s['id'], s.get('grown'), len(s.get('gear', {}))) for s in p.slots]
+    had = [(s['id'], s.get('grown'), dict(s.get('gear', {})), list(s.get('own', []))) for s in p.slots]
     for s in list(p.slots):
         try: p.select(s['id']); [p.delivery(k) for k in (3, 4, 0, 2)]; bap.world(503, bap.wanted(p)); p.beginning(); import story; story.skills(p) if p.novice() else None; story.grow(p, 0) if p.novice() else None; p.save()
         except Exception as e: bad.append(f"character {s['id'] & 15}: {e!r}"[:160])
-    if [(s['id'], s.get('grown'), len(s.get('gear', {}))) for s in p.slots] != had: bad.append('somebody lost something')
+    if len(p.slots) != len(had) or any(s['id'] != i or s.get('grown') != g or any(s.get('gear', {}).get(k) != v for k, v in w.items()) or set(l) - set(s.get('own', [])) for s, (i, g, w, l) in zip(p.slots, had)): bad.append('somebody lost something')
     print('; '.join(bad)); return bool(bad)
 def main():
     srv = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(R, 'server'); T = tempfile.mkdtemp(); bad = []; none = os.path.join(T, 'server'); whole = all(os.path.exists(os.path.join(srv, 'data', f)) for f in NEED)

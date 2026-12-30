@@ -649,20 +649,24 @@ def sit_again(i, seats=None):
     if WHOSE[0] == i: return
     if WHOSE[0] is not None: SAT[WHOSE[0]] = dict(SEATS)
     SEATS.clear(); SEATS.update(SAT.get(i) or {int(k): v for k, v in (seats or {}).items()}); WHOSE[0] = i
+NAMED = {1: "helmet", 2: "pair of gauntlets", 3: "chest armor", 4: "leg armor", 6: "primary weapon", 7: "special weapon", 8: "heavy weapon"}
+OUTSIDE = (*range(262, 278), *range(290, 340), *range(250, 262))      # where things lie that find no place among their kind. 278 and 279 are two of the materials (career.stacks): they were written over whatever lay there; 280 to 289 are the artifacts, and what one buys in stacks goes to 250 to 261, so those come last
+TAKEN = set()      # the slots stacks lie in now (Player.profile_): some of those are among these, and the later one written hid the other
 def settle(l, worn):
     """Item -> backpack slot. Whoever has one keeps it: the game announces an item in another slot as newly won (one thing out of the builder made half the backpack pop up, 25 Dec 2026).
     Among its own kind, nine behind the worn one: elsewhere the character screen shows an empty slot. Worn things never lie outside (a tenth one showed as an empty slot that loads for ever)."""
     t = item_table(); place = lambda c: t.get(kind(c), {}).get("place"); homes = lambda pl: LOOKS.get(pl) or (range(PLACES[pl] + (not (ownall() and (NOVICE[0] or pl in OUTFIT))), PLACES[pl] + (3 if pl == 0 else 10)) if pl in PLACES else range(0))
     for c in [c for c in SEATS if c not in l]: del SEATS[c]
-    for c in sorted(dict.fromkeys(l), key=lambda c: c not in worn):
-        if c in SEATS and (SEATS[c] in homes(place(c)) or c not in worn): continue
+    for c in sorted(dict.fromkeys(l), key=lambda c: (c not in worn, c not in SEATS, c not in worn and SEATS.get(c, 0))):      # who has waited outside takes a free place of its kind before something new does
+        if c in SEATS and SEATS[c] in homes(place(c)): continue
         full = {k: x for x, k in SEATS.items() if x != c}; k = next((k for k in homes(place(c)) if k not in full and k not in __import__("orders").HELD), None)
         if k is None and c in worn and (x := next((full[k] for k in homes(place(c)) if full.get(k, next(iter(worn), None)) not in worn), None)) is not None: k = SEATS.pop(x)      # one that nobody wears makes room
-        if k is None: k = next((k for k in range(250, 340) if k not in full and not 280 <= k < 290), None)
+        if k is None and c in SEATS and SEATS[c] in OUTSIDE and SEATS[c] not in TAKEN: continue      # nothing free: it stays where it is
+        if k is None: k = next((k for k in OUTSIDE if k not in full and k not in TAKEN), None)
         if k is None: SEATS.pop(c, None); continue
         SEATS[c] = k
     for c in dict.fromkeys(l):
-        if c not in SEATS and (k := next((k for k in (*homes(place(c)), *range(250, 340)) if k not in SEATS.values() and k not in __import__("orders").HELD and (k in homes(place(c)) or not 280 <= k < 290)), None)) is not None: SEATS[c] = k
+        if c not in SEATS and (k := next((k for k in (*homes(place(c)), *OUTSIDE) if k not in SEATS.values() and k not in TAKEN and k not in __import__("orders").HELD), None)) is not None: SEATS[c] = k
     return dict(SEATS)
 def dress_profile(b, worn={}, jobs=(), passage=True):
     """Profile: the equipped item ids (20 x 64 bits from bit 62868) and the backpack (181 bits a slot from bit 363: content, id, ...). Everything equipped must also be in the backpack."""
@@ -803,17 +807,20 @@ class Player:
                 for c, q in s.rolls.items(): q.get("nodes") and q.__setitem__("nodes", bare(int(c), q["nodes"]))
             VREVS.clear(); VREVS.update(kept(d.get("revs", {}))); COUNTS.clear(); s.load(); s.apart()
     def adopt(s):
-        """Once: what is there of the ready-made outfit becomes this character's own. As something handed out on top it went away again when something was won or put on in its place (30 Dec 2026)."""
+        """Once: what is there of the ready-made outfit becomes this character's own. As something handed out on top it went away again when something was won or put on in its place (30 Dec 2026).
+        All of it, however many there are of a kind already: nothing is ever dropped. What has no place among its kind lies outside (settle) until one is free."""
         x = s.slots[s.at] if s.slots else {}
         if not ESTATE or not s.look or NOVICE[0] or ADOPTED[0] or x.get("begin") or os.path.basename(KIT) != "geared": return
-        t, b, n = item_table(), book(), {}; place = lambda c: t.get(kind(c), {}).get("place"); old = s.marks(); l = [(c, i) for _, _, c, i in bag()]; swap = {place(c): (c, i) for c, i in SWAP_PROFILE.values()}; kit = {**{place(c): (c, i) for i, c in kit_numbers().items()}, **swap}
-        for c in EXTRA: n[place(c)] = n.get(place(c), 0) + 1
+        t, b = item_table(), book(); place = lambda c: t.get(kind(c), {}).get("place"); old = s.marks(); l = [(c, i) for _, _, c, i in bag()]; swap = {place(c): (c, i) for c, i in SWAP_PROFILE.values()}; kit = {**{place(c): (c, i) for i, c in kit_numbers().items()}, **swap}
         for pl, (c, i) in kit.items():
             if pl in OUTFIT and (s.gear.get(pl, c) == c or c not in GONE and b.get(c, {}).get("cls") in ("", s.cls())): s.gear.setdefault(pl, c); l.insert(0, (c, i))
         ADOPTED[0] = x["adopted"] = True
         for c, i in l:
-            if c not in EXTRA and (n.get(place(c), 0) < most(place(c)) or c in s.gear.values()): s.gain(c); n[place(c)] = n.get(place(c), 0) + 1; f"{i:x}" in old and old.__setitem__(f"{THING + c:x}", old.pop(f"{i:x}"))
-        s.save()
+            if c in EXTRA: continue
+            if c in s.post():      # one of its sort waits at the Postmaster under the same number: that one gets a number of its own, with its roll
+                h = s.another(c); s.post()[s.post().index(c)] = h; c in s.lying and s.lying.__setitem__(h, s.lying.pop(c)); [d.__setitem__(h, d.pop(c)) for d in (SEEDS, ROLLED, LIGHTS, s.nodes) if c in d]
+            s.gain(c); f"{i:x}" in old and old.__setitem__(f"{THING + c:x}", old.pop(f"{i:x}"))
+        s.apart(); s.save()
     def before(s, path):
         """The account as the last version left it, kept once beside it: account.before-estate.json."""
         import shutil; f = os.path.join(os.path.dirname(path) or ".", "account.before-estate.json")
@@ -906,9 +913,12 @@ class Player:
         return worn_light(s.on([x for x in numbers() if item_table().get(kind(x), {}).get("place") in LIT]))
     def outfit(s):
         """What a new character starts with: the outfits for its class (presets) as loadouts, the first one on. `begin` stays with the slot until one is chosen on the page in the game (order "begin"). It used to wear the kit, and that is a Titan's."""
-        l = presets().get("classes", {}).get(s.cls(), []); mine = set(s.vault)      # what lies in the vault keeps its own roll and is fetched when it is put on
+        l = presets().get("classes", {}).get(s.cls(), []); mine = set() if ESTATE else set(s.vault); its = {}      # things of its own: what lies in the vault stays there, whatever sort it is. Without numbers of their own two of a sort cannot be told apart, there it is fetched as before
+        def new(c):
+            if c not in its: its[c] = s.another(c) if ESTATE and (c in s.vault or c in s.post()) else c
+            return its[c]
         for n, x in enumerate(l):
-            g = {int(k): c for k, c in x["gear"].items()}; own_ = [c for c in g.values() if c not in mine]; nodes, seeds = ({c: v for c, v in ((int(c), v) for c, v in x[k].items()) if c in own_} for k in ("nodes", "seeds"))
+            g = {int(k): new(c) for k, c in x["gear"].items()}; own_ = [c for c in g.values() if c not in mine]; nodes, seeds = ({c: v for c, v in ((new(int(c)), v) for c, v in x[k].items()) if c in own_} for k in ("nodes", "seeds"))
             [(s.gain(c), s.handed(c, rules.START)) for c in own_]; s.nodes.update(nodes); SEEDS.update(seeds); s.loadouts[x["name"]] = dict(gear={str(k): c for k, c in g.items()}, nodes={str(c): v for c, v in nodes.items()}, seeds={str(c): v for c, v in seeds.items()})
         s.apart()
         if l: s.slots[s.at]["begin"] = 1; s.wear_loadout(l[0]["name"])
@@ -920,8 +930,8 @@ class Player:
             import story
             for x in presets().get("classes", {}).get(s.cls(), []):
                 g = {int(k): c for k, c in x["gear"].items()}; rare = [g[pl] for pl in (1, 2, 3, 4) if pl in g and book().get(g[pl], {}).get("rarity") == "exotic"]
-                r.append("\t".join((x["name"], str(int(all(s.gear.get(k) == c for k, c in g.items()))), x["line"], ", ".join(called(c) for c in (g[0], *(g[pl] for pl in (6, 7, 8)), *rare)), ",".join(str(g[pl]) for pl in (0, 6, 7, 8, 1, 2, 3, 4, 5, 16, 13, 11, 9) if pl in g))) + "\n")
-            if story.ON() and story.outfit(s): r.append("\t".join(("From the beginning", "0", "Level 1, a plain gun and the first mission. Everything else you find, earn and buy yourself.", "", "0")) + "\n")
+                r.append("\t".join((x["name"], str(int(all(kind(s.gear.get(k, -1)) == c for k, c in g.items()))), x["line"], ", ".join(called(c) for c in (g[0], *(g[pl] for pl in (6, 7, 8)), *rare)), ",".join(str(g[pl]) for pl in (0, 6, 7, 8, 1, 2, 3, 4, 5, 16, 13, 11, 9) if pl in g))) + "\n")
+            if story.ON() and story.outfit(s): r.append("\t".join(("From the beginning", "0", "Level 1, a plain gun and the first mission. Everything else you find, earn and buy yourself. What this character has now is gone then.", "", "0")) + "\n")
             return "".join(r)
     def begin(s, n):
         """Outfit n (from 1) is put on, or with 0 it stays as it is; the page does not ask again."""
@@ -967,8 +977,7 @@ class Player:
             mine = [h for h in numbers() if item_table().get(kind(h), {}).get("place") == pl]; now = s.gear.get(pl) or next(iter(mine), None)
             if pl == s.fits(c) or rare(now) != "exotic": continue
             r[pl] = next((x for x in mine if rare(x) not in ("exotic", None) and book()[kind(x)].get("cls") in ("", book()[kind(c)].get("cls") or book()[kind(x)].get("cls"))), None)
-            if r[pl] is None and (x := next((x for x, i in book().items() if i.get("rarity") == "legendary" and offered(i, s.cls()) and item_table().get(x, {}).get("place") == pl), None)) is not None: s.handed(x); s.gain(x); r[pl] = x      # nothing else there: one is handed out
-            if r[pl] is None: raise ValueError(f"only one exotic at a time, and there is nothing else to wear instead of {called(now)}")
+            if r[pl] is None: raise ValueError(f"only one exotic at a time: put another {NAMED.get(pl, 'thing')} on first")      # nothing is made for it (until 30 Dec 2026 a legendary was handed out)
         return r
     def with_card(s):
         import career, jobs; return {**s.nodes, -1: (career.boons(s), career.pips(s)) if career.held(s) else None, -2: jobs.places(s), -3: [c for c in dict.fromkeys((*s.vault, *s.post())) if kind(c) in item_table() or ESTATE and kind(c) in __import__("engrams").table()[0]]}
@@ -1310,6 +1319,7 @@ class Player:
         import career, jobs
         l = career.stacks(s) if ESTATE else [(k, c, n) for k, (c, n) in enumerate(((career.COIN, career.of(s)["coins"]), (889, career.of(s)["motes"]), (1604, 200), (872, career.of(s)["strange"])))]      # Passage Coins, Motes of Light, Weapon Parts (as many as one can carry, like the Glimmer), Strange Coins, and what else there is
         if os.path.basename(KIT) != "geared": return p
+        TAKEN.clear(); TAKEN.update(k for k, _, n in l if n)
         q = s.lying; [q.pop(c) for c in list(q) if c not in s.post()]; [q.__setitem__(c, next(k for k in POST if k not in q.values())) for c in s.post()[:len(POST)] if c not in q]; more = [(k, c, THING + c, ()) for c, k in q.items() if c not in s.vault]      # who lies where stays
         if NOVICE[0]:
             import story; own_ = {*s.planes()[3]} | {place for f in (*story.gone(s), *story.crests(s)) for k, place in [story.places().get(f, (0, 0))] if k == 3}

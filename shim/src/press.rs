@@ -43,7 +43,7 @@ pub fn wrote(p: usize, n: usize, what: &'static str) { if !built() || PRESS.load
 unsafe fn piece(p: usize, n: usize, stride: usize) -> Piece { Piece { at: p as u64, stride, bytes: std::slice::from_raw_parts(p as *const u8, n).to_vec() } }
 unsafe fn pieces(s: &Shader, user: &[u32], out: &mut Vec<Piece>) {
     for f in &s.flat { let n = f.dwords as usize; if let Some(p) = chase(user, &f.r, n) { out.push(piece(p, n * 4, 0)); } }
-    let v = flat_words(s, user); for &i in &s.vsharps { let (a, n) = table(&v, i as usize); if n == 0 || n > 16384 || a & 3 != 0 { continue } if let Some(p) = cpu(a, n as usize) { out.push(piece(p, n as usize, (v[i as usize + 1] >> 16 & 0x3fff) as usize)); } }
+    let v = flat_words(s, user); for &i in &s.vsharps { let (a, n) = table(&v, i as usize); if n == 0 || n > 16384 || a & 3 != 0 { continue } if let Some((p, n)) = reach(a, n as usize) { out.push(piece(p, n, (v[i as usize + 1] >> 16 & 0x3fff) as usize)); } }
 }
 pub(super) unsafe fn note(vs: &Shader, vu: &[u32], ps: Option<(&Shader, &[u32])>, proof: u64, takes: Option<(u64, u64)>, offset: u32) { let mut v = vec![]; pieces(vs, vu, &mut v); if let Some((p, u)) = ps { pieces(p, u, &mut v); } PIECES.lock().unwrap().push_back(Seen { given: [&[offset][..], vu].concat(), proof, pieces: v, takes, told: told(), when: std::time::Instant::now() }); }
 unsafe fn compare(l: &Late, push: &[u32; 38], seen: Seen) { let was = seen.pieces; let since = told(); let since = [since[0].wrapping_sub(seen.told[0]), since[1].wrapping_sub(seen.told[1])]; let lag = seen.when.elapsed().as_micros();
@@ -57,10 +57,25 @@ unsafe fn compare(l: &Late, push: &[u32; 38], seen: Seen) { let was = seen.piece
 }
 /// The table a description names: address and length.
 fn table(v: &[u32], i: usize) -> (u64, u64) { (v[i] as u64 | (v[i + 1] as u64 & 0xffff) << 32, v[i + 2] as u64 * ((v[i + 1] >> 16 & 0x3fff) as u64).max(1)) }
+/// A small table, as far as it can be read. The game often gives a table's length in bytes where we take records of the table's stride: 120 for ten corners of 12 bytes, so we ask for 1,440. Where such a table lies shortly before the end of a piece of memory
+/// the whole length cannot be read, and until 30 Dec 2026 the program then got zeros instead of the table, on PCs whose chip shares the PC's memory: all corners of the Moon's haze box had the texture's middle, a flat blue wall in the sky (the second PC). Page by page
+/// now, also across two pieces that touch; what is missing after that reads as 0. D1_CUT=0 or `cut 0` on the live link: as before.
+pub static CUT: std::sync::LazyLock<AtomicU32> = std::sync::LazyLock::new(|| AtomicU32::new(env("D1_CUT").is_none_or(|x| x != "0") as u32));
+/// Copies of tables that could be read only in part, that lie across two pieces, and of which nothing could be read; and large tables cut short.
+pub static CUTS: [AtomicU32; 4] = [const { AtomicU32::new(0) }; 4];
+pub unsafe fn reach(a: u64, n: usize) -> Option<(usize, usize)> {
+    if let Some(p) = cpu(a, n) { return Some((p, n)) } if CUT.load(Relaxed) == 0 { CUTS[2].fetch_add(1, Relaxed); return None }
+    let mut m = (4096 - (a as usize & 4095)).min(n); let Some(p) = cpu(a, m) else { CUTS[2].fetch_add(1, Relaxed); return None };
+    while m < n { let k = (n - m).min(4096); if cpu(a + m as u64, k) != Some(p + m) { break } m += k; }
+    CUTS[(m == n) as usize].fetch_add(1, Relaxed); Some((p, m))
+}
+/// The copy of such a table, zeros after what could be read.
+pub unsafe fn lay(from: (usize, usize), to: *mut u8, n: usize) { std::ptr::copy_nonoverlapping(from.0 as *const u8, to, from.1); if from.1 < n { std::ptr::write_bytes(to.add(from.1), 0, n - from.1); } }
+pub fn cuts() -> String { let c = |i: usize| CUTS[i].load(Relaxed); format!("on {}, copies of small tables: {} in part, {} across two pieces, {} not at all; large ones cut short {}", CUT.load(Relaxed), c(0), c(1), c(2), c(3)) }
 /// A sum over a program's constants and all its small tables: as the game has them (None), or as they were copied (the tables of this portion, and where offset 0 lies). Both must be the same for the same draw.
 pub(super) unsafe fn proof(s: &Shader, user: &[u32], copies: Option<(&Tables, *const u8, u64)>) -> u64 {
     if s.flat.is_empty() { return 0 } let mut v = vec![]; flat_into(s, user, &mut v); let sum = |h: u64, p: *const u8, n: usize| (h ^ super::hash(std::slice::from_raw_parts(p, n))).wrapping_mul(0x9E3779B97F4A7C15).rotate_left(23); let mut h = sum(1, v.as_ptr() as *const u8, v.len() * 4);
-    for &i in &s.vsharps { let (a, n) = table(&v, i as usize); if n == 0 || n > 16384 || a & 3 != 0 { continue } let here = cpu(a, n as usize).map(|p| p as *const u8); let p = match copies { Some((t, base, zero)) => t.get(&(a, n as u32)).map(|x| base.add((*x - zero) as usize)).or(here), None => here }; if let Some(p) = p { h = sum(h, p, n as usize); } }
+    for &i in &s.vsharps { let (a, n) = table(&v, i as usize); if n == 0 || n > 16384 || a & 3 != 0 { continue } let Some((here, m)) = reach(a, n as usize) else { continue }; let here = here as *const u8; let p = match copies { Some((t, base, zero)) => t.get(&(a, n as u32)).map_or(here, |x| base.add((*x - zero) as usize)), None => here }; h = sum(h, p, m); }
     h
 }
 /// Indices to the card. sum: what the first thread saw.
@@ -95,8 +110,8 @@ impl Press {
             if !small || !room { if self.reads.insert((a, n), ()).is_none() { self.told.lock().unwrap().push((self.here.0, a, n)); }
                 // The shader goes through the page table once for the whole buffer then: all of it must lie in one piece, else only as much as does.
                 if direct { let m = &self.map; let k = m.partition_point(|x| x.0 <= a as usize); let (left, d) = if k == 0 { (0, 0) } else { let (s, l, d) = m[k - 1]; ((s + l).saturating_sub(a as usize) as u64, d + (a as usize - s) as u64) }; let st = ((v[i + 1] >> 16 & 0x3fff) as u64).max(1);
-                    if left < st.max(4) { nothing(&mut v, self.zero_dev); } else { put(&mut v, d); if left < n { v[i + 2] = (left / st) as u32; } } } continue }
-            let Some(p) = cpu(a, n as usize) else { if direct { nothing(&mut v, self.zero_dev); } continue }; let o = self.at[1]; self.at[1] = (o + n as usize + 255) & !255; std::ptr::copy_nonoverlapping(p as *const u8, self.fa.add(o), n as usize);
+                    if left < n { CUTS[3].fetch_add(1, Relaxed); } if left < st.max(4) { nothing(&mut v, self.zero_dev); } else { put(&mut v, d); if left < n { v[i + 2] = (left / st) as u32; } } } continue }
+            let Some(p) = reach(a, n as usize) else { if direct { nothing(&mut v, self.zero_dev); } continue }; let o = self.at[1]; self.at[1] = (o + n as usize + 255) & !255; lay(p, self.fa.add(o), n as usize);
             let t = if direct { self.fa_dev + o as u64 } else { (FAST_VA + o) as u64 }; self.consts.insert((a, n as u32), t); put(&mut v, t); }
         std::ptr::copy_nonoverlapping(v.as_ptr(), self.fa.add(o) as *mut u32, v.len()); self.block = v; self.fa_dev + o as u64
     }

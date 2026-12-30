@@ -84,10 +84,11 @@ def give(player, kind, r, only=lambda c: True, source="match"):
     cls = player.cls(); have = player.all_kinds(); l = [c for c in pool(kind) if c not in have and only(c) and fit(c, cls)]
     if not l: return None
     return won(player, r.choice([c for c in l if not light.old(c) or objects.item_table().get(c, {}).get("place") not in objects.LIT] or l), r, source)
+SAY = [print]      # d1server.py puts its log here
 def won(player, c, r, source="match"):
     """grant() for a prize: -> its handle, or None where there is no room anywhere."""
     try: return grant(player, c, r, source=source)[1]
-    except ValueError: return None
+    except ValueError as e: SAY[0](f"   PRIZE LOST: {objects.called(c)} ({c}) from {source}: {e}"); return None
 def grant(player, c, r, why=3, source="match"):
     """One of this sort, with a roll of its own. Where: Player.hand. -> (where, its handle)"""
     sort = c; c = player.new(c); it = objects.book().get(sort, {}); objects.ROLLED.pop(c, None); objects.LIGHTS.pop(c, None); player.nodes.pop(c, None); c != sort and objects.SEEDS.pop(c, None)
@@ -151,7 +152,7 @@ def add(player, c, n):
         if new == 0: z.pop(str(c), None)
         elif str(c) in z: z[str(c)][0] = new
         else:
-            used = {k for _, k in z.values()} | {0, 1, 2, 3}; k = next((k for k in range(first, first + many) if k not in used), None)      # the first four are the Passage Coins, Motes, Weapon Parts and Strange Coins (Player.profile)
+            used = {k for _, k in z.values()} | {0, 1, 2, 3} | set(objects.SEATS.values()); k = next((k for k in range(first, first + many) if k not in used), None)      # the first four are the Passage Coins, Motes, Weapon Parts and Strange Coins (Player.profile)
             if k is None: return 0
             z[str(c)] = [new, k]      # keeps its slot: one that moves is announced as new
     return new - now
@@ -302,7 +303,7 @@ def ours(who, me):
     for x in l:
         for w, n in x.get("all", {}).items(): o[w] = o.get(w, 0) + n
     return o
-def letter(match, o): return base64.urlsafe_b64encode(json.dumps(dict(act=getattr(getattr(match, "asked", None), "mode", -1), id=f"{near.ME}-{match.began or time.time():.0f}", mode=match.rule["name"], who=o)).encode()).decode()
+def letter(match, o): return base64.urlsafe_b64encode(json.dumps(dict(act=getattr(getattr(match, "asked", None), "mode", -1), id=f"{near.ME}-{match.began or time.time():.0f}", mode=match.rule["name"], who=o, **__import__("stats").extra(match, o))).encode()).decode()
 def live(match, log):
     """The host, every tick while they play: how far everybody is goes round at most every 3 s when something was done, and every 15 s so that it stays (jobs.live). The game's own servers told it after every kill too (Project Tiger)."""
     now = time.time(); d = match.__dict__
@@ -365,7 +366,7 @@ def sane(x, deep=3):
     return max(-1, min(int(x), 1000000)) if isinstance(x, (int, float)) and abs(x) < 1e9 else 0
 def hear(q, log, now=False):
     """A match is over. Bots win nothing, and neither do test copies unless D1_CAREER=1."""
-    import lineup
+    import lineup, stats; stats.hear(q, log, now)      # for the page of numbers in the settings
     try: m = json.loads(base64.urlsafe_b64decode(q)); m = dict(who={str(k): sane(v) for k, v in m["who"].items()}, id=str(m["id"])[:60], mode=str(m["mode"])[:60], act=int(m.get("act", -1))); me = m["who"].get(f"{near.MINE:016x}"); me = me and dict(me, ours=ours(m["who"], me))
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError) as e: log(f"   CAREER: a result nobody understands: {e!r}"[:200]); return b"no"
     if me is None or os.environ.get("D1_CAREER") != "1" and (near.ME >= 12 and near.ME not in lineup.GUESTS or near.ME in lineup.BOTS): now or me is not None or log(f"   CAREER: a result without this player ({near.MINE:016x}): {sorted(m['who'])}"); return b"not here"

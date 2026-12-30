@@ -110,6 +110,7 @@ fn run(l: &str) -> String {
         "flat" => pages::FLAT.store(num(1, 1) != 0, Relaxed), "fov" => view::FOV.store(num(1, 0) as u32, Relaxed), "shape" => view::TRY.store(a.get(1).and_then(|x| x.parse::<f32>().ok()).map_or(0, |x| (x * 10000.0) as u32), Relaxed),      // degrees across; the window's shape as a test, 2.37
         "flow" => { vk::FLOW.store(1, Relaxed); }      // copies, clears and passes of the next frame
         "keep" => { vk::keep::OFF.store(a.get(1) == Some(&"off"), Relaxed); vk::keep::SOME.store(a.get(1) == Some(&"some"), Relaxed); }      // geometry in the graphics card's memory: for comparing in one scene
+        "cut" => { if a.len() > 1 { vk::press::CUT.store((num(1, 1) != 0) as u32, Relaxed); vk::press::CUTS.iter().for_each(|x| x.store(0, Relaxed)); } return vk::press::cuts() }      // cut 0/1: tables that end where memory ends, zeros or what can be read
         "line" => if let Some(n) = l.split_whitespace().nth(1).and_then(|x| x.parse::<usize>().ok()) { pm4::DEPTH.store(n.clamp(1, 4), Relaxed); },
         "drag" => if let Some(n) = l.split_whitespace().nth(1).and_then(|x| x.parse::<usize>().ok()) { pm4::DRAG.store(n.min(50), Relaxed); },
         "late" => if let Some(n) = a.get(1).and_then(|x| x.parse::<i64>().ok()) { pace::LIMIT.store(n.clamp(1, 28), Relaxed); },

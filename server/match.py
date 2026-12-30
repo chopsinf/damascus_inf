@@ -3,7 +3,7 @@
 All of it travels as records of the map (message 5): a full list first, then only what changed. Field meanings from the reference project
 (crates/d1-activity-host: pvp.rs, pvp_driver.rs, pvp_wire.rs, scoreboard_rows.rs, rows.rs; GPL-2.0-or-later); this is a rewrite."""
 import json, math, os, struct, threading, time
-import near, schema
+import near, schema, stats
 HERE = os.path.dirname(os.path.abspath(__file__)); EMPTY = 0x811C9DC5
 PREGAME, COUNTDOWN, PLAY, RESULTS, POSTGAME, OVER = 1, 2, 3, 6, 7, 8
 OBJECT, PLAYER, BOARD, LIFETIME, TIMER = 4, 12, 15, 16, 17        # kinds of records
@@ -307,7 +307,7 @@ class Game:
             if s.seats.get(getattr(host, "seat", None)) is host:
                 # Whoever leaves stays listed until the group's leader gives the seat back (message 13). The leader's game remembers whom it has asked a seat for, and forgets it only through that;
                 # gone from the list at once, it would never ask again, and the player could not come back into the running match (exe+4B6770).
-                n = host.seat; del s.seats[n]; w = bytes(host.join[0x10:0x38]); s.log(f"   GAME: seat {n} left"); s.gone[w[16:24]] = dict(who=w[24:32], stats=s.stats[n], tally=s.__dict__.get("tallies", {}).get(n), points=s.points.get(host.team, 0), team=host.team); s.hand_on(); s.met()
+                n = host.seat; del s.seats[n]; w = bytes(host.join[0x10:0x38]); s.log(f"   GAME: seat {n} left"); s.gone[w[16:24]] = dict(who=w[24:32], stats=s.stats[n], tally=s.__dict__.get("tallies", {}).get(n), points=s.points.get(host.team, 0), team=host.team); s.hand_on(); s.met(); stats.went(s, s.log)
                 if s.seats and s.phase < RESULTS: s.held[n] = w; t = threading.Timer(120, s.lapse, (n, w)); t.daemon = True; t.start()
     def hand_on(s):
         """Who runs the map's own things (crates, flags, doors): one console, from its coming until it leaves. Then the lowest seat that is on the map gets them; whoever comes back does not take them again, or two would run them at once.
@@ -537,7 +537,7 @@ class Game:
     def posthumous(s, g, victim, names, image):
         """The kill of somebody who has left counts as any other: for their team, and for themselves should they come back. Until 30 Dec 2026 the fallen one had "died by their own hand", and in Clash the team went without its 100."""
         if g["team"] == s.seats[victim].team and s.rule["teams"] or "betrayal" in names: return
-        p = sum(x for _, x in s.earned(None, victim, names, image, g["team"])); g["stats"]["kills"] += 1; g["stats"]["score"] += p; g["points"] = g.get("points", 0) + p
+        p = sum(x for _, x in s.earned(None, victim, names, image, g["team"])); stats.killed(s, next(a for a, x in s.gone.items() if x is g), stats.who(s.seats[victim]), names); g["stats"]["kills"] += 1; g["stats"]["score"] += p; g["points"] = g.get("points", 0) + p
         if s.rule["teams"]: s.points[g["team"]] = s.points.get(g["team"], 0) + p
     def heard(s, host, names, image=None, raw=None):
         """What a console saw happen (incident names). A kill is told by one console, the victim's in the first match seen; should two tell it, it counts once."""
@@ -571,15 +571,15 @@ class Game:
             if told: killer, victim = told[0] if told[0] is not None else told[1], told[1]; alone = killer == victim or "suicide" in names      # nobody named as the killer: the map itself; until 28 Dec 2026 whoever stood near was taken for it
             if died or kill:
                 if time.time() - s.__dict__.setdefault("fell", {}).get(victim, 0) < 2: return
-                s.__dict__.setdefault("down", set()).add(victim); s.fell[victim] = time.time(); s.log("   GAME: " + (f"seat {victim} was killed by somebody who has left" if left else f"seat {victim} died by their own hand" if alone else f"seat {killer} killed seat {victim}")); s.stats[victim]["deaths"] += 1
+                s.__dict__.setdefault("down", set()).add(victim); s.fell[victim] = time.time(); s.log("   GAME: " + (f"seat {victim} was killed by somebody who has left" if left else f"seat {victim} died by their own hand" if alone else f"seat {killer} killed seat {victim}")); s.stats[victim]["deaths"] += 1; stats.fell(s, stats.who(s.seats[victim]), None if "betrayal" in names else next(a for a, x in s.gone.items() if x is left) if left else None if alone else stats.who(s.seats[killer]))
             if (died or kill) and s.spark and s.spark.get("step") == "held" and victim == s.spark["runner"]: s.stopped(None if alone else killer)
             if kill and not alone and "betrayal" not in names: s.tally(killer, victim, names)
             elif died and victim in s.__dict__.get("tallies", {}): s.tallies[victim]["life"] = {}
-            if kill and not alone and "betrayal" not in names: l = s.earned(killer, victim, names, image); q = s.streak(killer) if l else 0; s.stats[killer]["kills"] += 1; s.stats[killer]["score"] += q; s.points[s.seats[killer].team] += q; [s.pay(killer, w, x) for w, x in l]
+            if kill and not alone and "betrayal" not in names: l = s.earned(killer, victim, names, image); q = s.streak(killer) if l else 0; s.stats[killer]["kills"] += 1; stats.killed(s, stats.who(s.seats[killer]), stats.who(s.seats[victim]), names); s.stats[killer]["score"] += q; s.points[s.seats[killer].team] += q; [s.pay(killer, w, x) for w, x in l]
             if kill and left: s.posthumous(left, victim, names, image)
             if died and "assist_damage" in names:                    # only those who hit; the message names bystanders too, and until 28 Dec 2026 they were paid as well, one assist in three
                 for n in told[2] if told else order:
-                    if n not in (killer, victim) and s.seats[n].team == (left["team"] if left else s.seats[killer].team): s.stats[n]["assists"] += 1; s.award(n, "assist")
+                    if n not in (killer, victim) and s.seats[n].team == (left["team"] if left else s.seats[killer].team): s.stats[n]["assists"] += 1; stats.helped(s, stats.who(s.seats[n]), stats.who(s.seats[victim])); s.award(n, "assist")
             if "resurrection_ally" in names or "pvp_score_revive" in names:      # told by the console of the one who was REVIVED; the helper is the other name (Project Tiger, death-and-kill-witness.md). Until 27 Dec 2026 the revived one got it
                 for n in [n for n in order if n != host.seat][:1]: s.stats[n]["revives"] = s.stats[n].get("revives", 0) + 1; s.award(n, "revive"); s.__dict__.setdefault("helped", {})[host.seat] = time.time(); s.log(f"   GAME: seat {n} revived seat {host.seat}")
             if died or kill or "assist_damage" in names or "resurrection_ally" in names or "pvp_score_revive" in names: s.score(); s.log(f"   GAME: {s.points} {s.stats}")

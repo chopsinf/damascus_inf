@@ -201,7 +201,7 @@ class Talk:
             if d := near.delivery(f, root): s.push(d, f"family {f} of another player, {root:x}, late", True); s.follow(f, root, d); break
         s.asking.discard((f, root))
     def run(s):
-        if s.player.path and not s.far: threading.Thread(target=s.closet, daemon=True).start()
+        if s.player.path and not s.far: threading.Thread(target=s.closet, daemon=True).start(); threading.Thread(target=__import__("stats").begin, args=(s.log,), daemon=True).start()
         if (os.environ.get("D1_OWN") or os.environ.get("D1_BAGFILE")) and not s.far: threading.Thread(target=s.watch, daemon=True).start()
         while True:
             ver, mode, size = struct.unpack(">BBI", s.exact(6))

@@ -9,6 +9,7 @@ LOG = open(sys.argv[1], "a", encoding="utf-8", buffering=1) if len(sys.argv) > 1
 _t0 = time.time(); _lock = threading.Lock()
 def log(*a):
     with _lock: print(f"{time.time()-_t0:8.3f}", *a, file=LOG, flush=True)
+import career; career.SAY[0] = log
 def hexs(b, n=96): return b[:n].hex(" ") + (f" ... {len(b)} bytes" if len(b) > n else "")
 
 def stun(port):
