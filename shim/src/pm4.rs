@@ -121,7 +121,7 @@ unsafe fn run(de: u64, ce: u64) {
 /// Finish recorded draws, then release the fences and labels that were waiting for them.
 unsafe fn flush(g: &mut Gpu) { let after = std::mem::take(&mut g.after); match g.vk.as_mut() { Some(v) if !v.lost => v.finish_with(after), _ => release_labels(&after) } }
 /// Tell the game that work is done. An empty value stands for the time.
-pub unsafe fn release_labels(l: &[(u64, Vec<u32>)]) { for (a, v) in l { if v.is_empty() { let t = kmd::gpu_ticks(); write(*a, &[t as u32, (t >> 32) as u32], "time"); } else { write(*a, v, "label"); } } }
+pub unsafe fn release_labels(l: &[(u64, Vec<u32>)]) { vk::press::TOLD[0].fetch_add(l.len() as u32, Relaxed); for (a, v) in l { if v.is_empty() { let t = kmd::gpu_ticks(); write(*a, &[t as u32, (t >> 32) as u32], "time"); } else { write(*a, v, "label"); } } }
 /// The value the last of these labels gives an address; None inside: a time.
 pub fn in_labels(l: &[(u64, Vec<u32>)], a: u64) -> Option<Option<u32>> { l.iter().rev().find_map(|(b, v)| { let n = if v.is_empty() { 2 } else { v.len() } as u64; (a >= *b && a < b + n * 4).then(|| v.get(((a - b) / 4) as usize).copied()) }) }
 

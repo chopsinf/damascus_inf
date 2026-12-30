@@ -945,7 +945,8 @@ impl Vk {
         drop(sp); let sp = prof::spot(7); self.big.clear();
         // The second thread gathers the constants (press.rs) and puts their addresses into `push`. (`early 2`, a test, needs them here.)
         let way = PRESS.load(Relaxed); let late = (press::built() && way > 0 && EARLY.load(Relaxed) < 2 && self.tap.is_none()).then(|| press::Late { vs: std::rc::Rc::as_ptr(&vs), ps: ps.as_ref().map_or(std::ptr::null(), |p| std::rc::Rc::as_ptr(p)), slot: self.cur, seq: self.seq, proof: if way == 2 { press::proof(&vs, vu, None) ^ ps.as_ref().map_or(0, |p| press::proof(p, pu, None).rotate_left(1)) | 1 } else { 0 } });
-        if let Some(l) = late.as_ref().filter(|l| l.proof != 0) { press::note(&vs, vu, ps.as_ref().map(|p| (&**p, pu)), l.proof); }
+        if let Some(l) = late.as_ref().filter(|l| l.proof != 0) { let takes = if d.instances > 1 { None } else if d.index == 0 { Some((0, d.count as u64)) } else { cpu(d.index, d.count as usize * d.index_size as usize).and_then(|p| { let (mut lo, mut hi) = (u64::MAX, 0); for i in 0..d.count as usize { let x = if d.index_size == 4 { *((p + i * 4) as *const u32) } else { match *((p + i * 2) as *const u16) { 0xffff => u32::MAX, x => x as u32 } }; if x != u32::MAX { lo = lo.min(x as u64); hi = hi.max(x as u64 + 1); } } (lo < hi).then_some((lo, hi)) }) };
+            press::note(&vs, vu, ps.as_ref().map(|p| (&**p, pu)), l.proof, takes, c[0x102]); }
         if late.is_some() { self.ordered += press::size(&vs) + ps.as_ref().map_or(0, |p| press::size(p)); } else { let a = self.flat(&vs, vu); put(&mut push, 34, a); if let Some(p) = &ps { let a = self.flat(p, pu); put(&mut push, 36, a); } } let big = std::mem::take(&mut self.big);
         drop(sp);
         // `early 2`: which bytes of the big buffers this draw takes its vertices from (by its lowest and highest index).

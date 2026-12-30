@@ -3,7 +3,8 @@ import os; os.environ.setdefault('D1_FRIENDS', os.devnull + '-none/friends.txt')
 import os, sys, time, socket, threading, subprocess; T = os.path.dirname(os.path.abspath(__file__)); B = os.path.join(T, 'bridge.py'); P = os.environ.get('P', '31277'); ok = True
 def check(what, x):
     global ok; ok &= bool(x); print('  ' + ('ok  ' if x else 'FAIL'), what)
-def start(net, *a): return subprocess.Popen([sys.executable, '-u', B, *a], env=dict(os.environ, D1_NET=net), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+STARTED = []; import atexit; atexit.register(lambda: [p.kill() for p in STARTED])      # a test that broke off left its host running, and the next one found "all places taken" (30 Dec 2026)
+def start(net, *a): p = subprocess.Popen([sys.executable, '-u', B, *a], env=dict(os.environ, D1_NET=net), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); STARTED.append(p); return p
 def listen(p, l): threading.Thread(target=lambda: [l.append(x.strip()) for x in p.stdout], daemon=True).start()
 def until(f, s=12):
     e = time.time() + s
@@ -26,7 +27,7 @@ def ask(src, dst, port, d):
     except OSError as e: return repr(e).encode()
 def broken():
     """The line between the two breaks three times and once goes dead without a word; one connection of the game runs on through all of it."""
-    H, J = [], []; h = start('0', 'host', 'PORT=31278', 'MINE=63', 'THEIRS=68'); listen(h, H); until(lambda: H); code = H[0].split('PC: ')[1]; pairs = []; dead = [False]
+    H, J = [], []; h = start('0', 'host', 'PORT=31278', 'MINE=63', 'THEIRS=68'); listen(h, H); until(lambda: [x for x in H if 'PC: ' in x]); code = next(x for x in H if 'PC: ' in x).split('PC: ')[1]; pairs = []; dead = [False]
     l = socket.socket(); l.bind(('127.0.0.1', 31279)); l.listen(8)
     def pipe(a, b):
         try:
@@ -54,8 +55,8 @@ def broken():
     time.sleep(1.5); dead[0] = len(pairs); time.sleep(8); stop[0] = 1; time.sleep(1); clean = got.replace(b'127.1.0.68|', b'')
     check(f'cut three times and dead once: {len(sent)} bytes sent, all back in order, longest silence {last[1]:.1f} s', until(lambda: got.replace(b'127.1.0.68|', b'') == sent, 5) and last[1] < 8); check('it says so: ' + ' '.join(J[-1:]), sum('is back' in x for x in J) >= 4); '-v' in sys.argv and print('\n'.join(['HOST'] + H + ['JOIN'] + J)); j.kill(); h.kill()
 if 'broken' in sys.argv: broken(); print('broken line test:', 'pass' if ok else 'FAIL', flush=True); os._exit(not ok)
-H, J = [], []; h = start('0', 'host', 'PORT=' + P, 'MINE=61-62', 'THEIRS=67'); listen(h, H); until(lambda: H); code = H[0].split('PC: ')[1]
-w = []; bad = start('77', 'join', '127.0.0.1', 'AAAAA-BBBBB-CCCCC-DDDDD', 'PORT=' + P, 'MINE=67', 'THEIRS=61-62'); listen(bad, w); until(lambda: w); check('a wrong code stays out', 'did not let us in' in ' '.join(w)); bad.kill()
+H, J = [], []; h = start('0', 'host', 'PORT=' + P, 'MINE=61-62', 'THEIRS=67'); listen(h, H); until(lambda: [x for x in H if 'PC: ' in x]); code = next(x for x in H if 'PC: ' in x).split('PC: ')[1]
+w = []; bad = start('77', 'join', '127.0.0.1', 'AAAAA-BBBBB-CCCCC-DDDDD', 'PORT=' + P, 'MINE=67', 'THEIRS=61-62'); listen(bad, w); until(lambda: 'did not let us in' in ' '.join(w)); check('a wrong code stays out', 'did not let us in' in ' '.join(w)); bad.kill()
 j = start('77', 'join', '127.0.0.1', code, 'PORT=' + P, 'MINE=67', 'THEIRS=61-62'); listen(j, J); check('the right one gets in', until(lambda: any('connected' in x for x in J))); time.sleep(.5)
 [echo(*x) for x in (('127.0.0.61', 8090, b'A'), ('127.0.0.61', 3075, b'A'), ('127.0.77.67', 8090, b'B'), ('127.0.77.67', 3075, b'B'))]; check('each hears which copies run over there', until(lambda: any('player 61' in x for x in J) and any('player 67' in x for x in H)))
 r = ask('127.0.77.67', '127.0.77.61', 8090, b'hello'); check('their server asks ours, and we see its own number ' + repr(r[:30]), r == b'A127.1.0.67|hello')

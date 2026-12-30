@@ -68,7 +68,7 @@ fn pace_flip() {
     static K: AtomicU64 = AtomicU64::new(0); pm4::frame_edge(K.fetch_add(1, Relaxed) + 1);
 }
 /// The frame is on its way to the screen: the one before it is free. The game takes this as "the GPU is past it" and uses its memory again, so it comes from whoever has worked through the frame.
-pub fn flipped(slot: usize) {
+pub fn flipped(slot: usize) { crate::vk::press::TOLD[1].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     static LAST: AtomicUsize = AtomicUsize::new(99);
     let prev = LAST.swap(slot, Relaxed); let p = SHARED.load(Relaxed);
     if prev != 99 && prev != slot && p != 0 { unsafe { AtomicU32::from_ptr((p + 0x1000 + prev * 4) as *mut u32).fetch_add(1, std::sync::atomic::Ordering::Release); } }

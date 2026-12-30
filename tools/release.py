@@ -12,7 +12,7 @@ import hashlib, importlib.util, json, os, re, shutil, struct, subprocess, sys, t
 T = Path(__file__).resolve().parent; R = T.parent; sys.path.insert(0, str(T)); import update
 REPO = '/'.join(update.PAGE.split('/')[3:5]); HOME = Path.home() / '.damascus_inf'; WORK = Path(os.environ.get('D1_RELEASE_WORK') or Path.home() / 'damascus-release'); KEY = HOME / 'deploy_key'; SIGN = Path(os.environ.get('D1_SIGNKEY') or HOME / 'release-key.json'); PRIVATE = HOME / 'private.json'
 GITHUB = 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n'      # as api.github.com/meta gives it: nobody else can pretend to be GitHub
-TESTS = ('checkziptest', 'updatetest', 'releasetest'); MORE = 'shippedtest aestest baptest botstest bridgetest chattest clocktest crucibletest errortest feeltest fireteamtest gamefilestest gametest groundtest helptest knocktest knowntest lineuptest logboxtest losttest lowmantest modestest moodtest nativetest newborntest netpacktest pagetest pipetest resetstest seattest skytest squadtest teamtest waystest worntest'.split()      # MORE: on the machine that builds. The other tests need the game, or an account, or the simulation (afoottest, medictest: rock.py and arena.py are not given out); run those here before a release
+TESTS = ('checkziptest', 'updatetest', 'releasetest'); HOME = ('bridgetest', 'ciphertest'); MORE = 'shippedtest aestest baptest botstest bridgetest ciphertest chattest clocktest crucibletest errortest feeltest fireteamtest gamefilestest gametest groundtest helptest knocktest knowntest lineuptest logboxtest losttest lowmantest modestest moodtest nativetest newborntest netpacktest pagetest pipetest resetstest seattest skytest squadtest teamtest waystest worntest'.split()      # MORE: on the machine that builds. The other tests need the game, or an account, or the simulation (afoottest, medictest: rock.py and arena.py are not given out); run those here before a release
 OTHER = ('aestest', 'baptest')      # compare our ciphers with those of the library cryptography
 ZIP = 'damascus_inf.zip'; PASSES = ('kernelx', 'd1ntx', 'etwplus', 'acphal', 'd1vcx11')
 SOURCE = ('shim/src/*', 'shim/gcn/*', 'shim/exports/*.def', 'shim/Cargo.toml', 'shim/Cargo.lock', 'shim/build.rs', 'shim/vendor/**/*', 'launcher/src/*', 'launcher/Cargo.toml', 'launcher/Cargo.lock', 'server/*.py', 'start/*.json', '.github/workflows/*.yml')
@@ -198,9 +198,11 @@ def star(version):
 def tests(tree):
     e = dict(tidy_env(), PYTHONIOENCODING='utf-8'); e.pop('D1_PRIVATE', 0)
     l = [t for t in (*TESTS, *(OTHER if importlib.util.find_spec('cryptography') else [])) if os.name == 'nt' or t != 'checkziptest']      # that one plants python.exe: GitHub's Windows has run it
-    for t in l:
-        q = subprocess.run([sys.executable, str(tree / f'tools/{t}.py')], cwd=tree, env=e, capture_output=True, text=True, encoding='utf-8', errors='replace')
-        if q.returncode: stop(f'{t}: ' + (q.stdout + q.stderr)[-800:])
+    if os.name == 'nt': l += HOME      # the line between two PCs: ten minutes on GitHub ended there on 30 Dec 2026
+    from concurrent.futures import ThreadPoolExecutor as Pool
+    with Pool(3) as pool: r = list(pool.map(lambda t: subprocess.run([sys.executable, str(tree / f'tools/{t}.py')], cwd=tree, env=e, capture_output=True, text=True, encoding='utf-8', errors='replace'), l))      # none uses what another one uses
+    bad = [f'{t}: ' + (q.stdout + q.stderr)[-800:] for t, q in zip(l, r) if q.returncode]
+    if bad: stop('\n'.join(bad))
     say('tests:', ', '.join(l), 'fine')
 def main(a):
     if a[:1] == ['build']: return build(a[1])

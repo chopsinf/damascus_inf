@@ -23,25 +23,36 @@ pub(super) fn forget(t: &mut Tables, a: u64, n: u64) -> bool { const M: u64 = 0x
 /// `gather 2`, what differed: [the game's memory is as the first thread saw it, so a copy made earlier in the portion was old (the first thread's own way has the same fault); the memory changed before the second thread came to it].
 pub static ODD: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 /// `gather 2` only: whose writing that was. The first thread notes every piece of a draw's constants (address, bytes, sum, its first words) and everything our own lists write; the second compares piece by piece.
-type Piece = (u64, usize, u64, [u32; 4]);
-/* by the draw's `proof`: one that was given up after all leaves its pieces behind */ static PIECES: Mutex<std::collections::VecDeque<(u64, Vec<Piece>)>> = Mutex::new(std::collections::VecDeque::new());
+#[derive(PartialEq)] struct Piece { at: u64, stride: usize, bytes: Vec<u8> }
+/// What the first thread saw of a draw: its pieces, which vertices it takes by its indices (first, one past the last; None: not known; a program may add a start of its own, so the message shows what it was given: VGT_INDX_OFFSET, then its user words), what the game had been told by then (`TOLD`), and when.
+struct Seen { given: Vec<u32>, proof: u64, pieces: Vec<Piece>, takes: Option<(u64, u64)>, told: [u32; 2], when: std::time::Instant }
+/// How often the game has been told that something is done: by a label, by a picture shown. After that it may write.
+pub static TOLD: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2]; fn told() -> [u32; 2] { [TOLD[0].load(Relaxed), TOLD[1].load(Relaxed)] }
+/// First changed byte and one past the last.
+fn changed_bytes(a: &[u8], b: &[u8]) -> Option<(usize, usize)> { let i = a.iter().zip(b).position(|(x, y)| x != y)?; Some((i, a.iter().zip(b).rposition(|(x, y)| x != y)? + 1)) }
+/// Does the draw take any of the changed bytes? None: that cannot be said.
+fn takes_them(stride: usize, takes: Option<(u64, u64)>, d: (usize, usize)) -> Option<bool> { let (lo, hi) = takes?; if stride == 0 || lo >= hi { return None } Some((d.0 as u64) < hi * stride as u64 && lo * (stride as u64) < d.1 as u64) }
+#[test] fn changed_bytes_are_held_against_what_the_draw_takes() { assert_eq!(changed_bytes(&[1, 2, 3, 4], &[1, 9, 8, 4]), Some((1, 3))); assert_eq!(changed_bytes(&[1, 2], &[1, 2]), None);
+    assert_eq!(takes_them(16, Some((0, 4)), (64, 80)), Some(false)); assert_eq!(takes_them(16, Some((0, 5)), (64, 80)), Some(true)); assert_eq!(takes_them(16, Some((5, 9)), (64, 80)), Some(false)); assert_eq!(takes_them(0, Some((0, 5)), (0, 4)), None); assert_eq!(takes_them(16, None, (0, 4)), None); }
+/* by the draw's `proof`: one that was given up after all leaves its pieces behind */ static PIECES: Mutex<std::collections::VecDeque<Seen>> = Mutex::new(std::collections::VecDeque::new());
 static WRITES: Mutex<std::collections::VecDeque<(u64, u64, &'static str, std::time::Instant)>> = Mutex::new(std::collections::VecDeque::new());
 static WHOSE: Mutex<std::collections::BTreeMap<&'static str, u32>> = Mutex::new(std::collections::BTreeMap::new());
 pub fn whose() -> String { format!("{:?}", WHOSE.lock().unwrap()) }
 /// Our lists (or the thread that hands out their results) wrote there.
 pub fn wrote(p: usize, n: usize, what: &'static str) { if !built() || PRESS.load(Relaxed) != 2 { return } let mut w = WRITES.lock().unwrap(); if w.len() >= 60_000 { w.pop_front(); } w.push_back((p as u64, (p + n) as u64, what, std::time::Instant::now())); }
-unsafe fn piece(p: usize, n: usize) -> Piece { let b = std::slice::from_raw_parts(p as *const u8, n); let mut f = [0u32; 4]; for (i, x) in f.iter_mut().enumerate().take(n / 4) { *x = *((p + i * 4) as *const u32); } (p as u64, n, super::hash(b), f) }
+unsafe fn piece(p: usize, n: usize, stride: usize) -> Piece { Piece { at: p as u64, stride, bytes: std::slice::from_raw_parts(p as *const u8, n).to_vec() } }
 unsafe fn pieces(s: &Shader, user: &[u32], out: &mut Vec<Piece>) {
-    for f in &s.flat { let n = f.dwords as usize; if let Some(p) = chase(user, &f.r, n) { out.push(piece(p, n * 4)); } }
-    let v = flat_words(s, user); for &i in &s.vsharps { let (a, n) = table(&v, i as usize); if n == 0 || n > 16384 || a & 3 != 0 { continue } if let Some(p) = cpu(a, n as usize) { out.push(piece(p, n as usize)); } }
+    for f in &s.flat { let n = f.dwords as usize; if let Some(p) = chase(user, &f.r, n) { out.push(piece(p, n * 4, 0)); } }
+    let v = flat_words(s, user); for &i in &s.vsharps { let (a, n) = table(&v, i as usize); if n == 0 || n > 16384 || a & 3 != 0 { continue } if let Some(p) = cpu(a, n as usize) { out.push(piece(p, n as usize, (v[i as usize + 1] >> 16 & 0x3fff) as usize)); } }
 }
-pub(super) unsafe fn note(vs: &Shader, vu: &[u32], ps: Option<(&Shader, &[u32])>, proof: u64) { let mut v = vec![]; pieces(vs, vu, &mut v); if let Some((p, u)) = ps { pieces(p, u, &mut v); } PIECES.lock().unwrap().push_back((proof, v)); }
-unsafe fn compare(l: &Late, push: &[u32; 38], was: Vec<Piece>) {
+pub(super) unsafe fn note(vs: &Shader, vu: &[u32], ps: Option<(&Shader, &[u32])>, proof: u64, takes: Option<(u64, u64)>, offset: u32) { let mut v = vec![]; pieces(vs, vu, &mut v); if let Some((p, u)) = ps { pieces(p, u, &mut v); } PIECES.lock().unwrap().push_back(Seen { given: [&[offset][..], vu].concat(), proof, pieces: v, takes, told: told(), when: std::time::Instant::now() }); }
+unsafe fn compare(l: &Late, push: &[u32; 38], seen: Seen) { let was = seen.pieces; let since = told(); let since = [since[0].wrapping_sub(seen.told[0]), since[1].wrapping_sub(seen.told[1])]; let lag = seen.when.elapsed().as_micros();
     let mut now = vec![]; pieces(&*l.vs, &push[2..18], &mut now); if !l.ps.is_null() { pieces(&*l.ps, &push[18..34], &mut now); } let say = |t: String| { static N: AtomicU32 = AtomicU32::new(0); if N.fetch_add(1, Relaxed) < 60 { l!("{t}"); } }; let count = |k: &'static str| *WHOSE.lock().unwrap().entry(k).or_insert(0) += 1;
     if now.len() != was.len() { count("other pieces"); return say(format!("CHECK pieces: {} were {}", now.len(), was.len())) }
-    let mut any = false; for (i, (a, b)) in was.iter().zip(&now).enumerate() { if a.0 == b.0 && a.1 == b.1 && a.2 == b.2 { continue } any = true;
-        let who = |p: u64, n: usize| WRITES.lock().unwrap().iter().rev().find(|w| w.0 < p + n as u64 && p < w.1).map(|w| (w.2, w.3.elapsed().as_micros())); let (k, t) = who(b.0, b.1).unwrap_or(("the game itself", 0)); let k = if a.0 != b.0 { "it lies elsewhere now" } else { k }; count(k);
-        say(format!("CHECK piece {i} of {} portion {}: {:x}+{:x} now {:x}+{:x}, by {k} {t} us ago; {:08x?} now {:08x?} as numbers {:?} now {:?}", was.len(), l.seq, a.0, a.1, b.0, b.1, a.3, b.3, a.3.map(f32::from_bits), b.3.map(f32::from_bits))); }
+    let mut any = false; for (i, (a, b)) in was.iter().zip(&now).enumerate() { if a == b { continue } any = true;
+        let who = |p: u64, n: usize| WRITES.lock().unwrap().iter().rev().find(|w| w.0 < p + n as u64 && p < w.1).map(|w| (w.2, w.3.elapsed().as_micros())); let (k, t) = who(b.at, b.bytes.len()).unwrap_or(("the game itself", 0)); let d = if a.bytes.len() == b.bytes.len() { changed_bytes(&a.bytes, &b.bytes) } else { None }; let used = d.and_then(|d| takes_them(b.stride, seen.takes, d));
+        let k = if a.at != b.at { "it lies elsewhere now" } else if k != "the game itself" { k } else { match (used, since) { (Some(false), _) => "the game itself, bytes the draw does not take", (Some(true), [0, 0]) => "the game itself, bytes the draw takes, nothing was said", (Some(true), [_, 0]) => "the game itself, bytes the draw takes, after a label", (Some(true), _) => "the game itself, bytes the draw takes, after a picture was shown", (None, [0, 0]) => "the game itself, not known if taken, nothing was said", (None, _) => "the game itself, not known if taken, after a label or picture" } }; count(k);
+        say(format!("CHECK piece {i} of {} portion {}: {:x}+{:x} now {:x}+{:x}, by {k} {t} us ago; bytes {d:?} changed, {} each, the draw takes {:?}; {lag} us after the first thread, labels told since {}, pictures {}; {:02x?} now {:02x?}; given {:x?}", was.len(), l.seq, a.at, a.bytes.len(), b.at, b.bytes.len(), b.stride, seen.takes, since[0], since[1], d.map(|d| &a.bytes[d.0..d.1.min(d.0 + 16)]), d.map(|d| &b.bytes[d.0..d.1.min(d.0 + 16)]), seen.given)); }
     if !any { count("the same again"); }
 }
 /// The table a description names: address and length.
@@ -66,7 +77,7 @@ impl Press {
         if self.here != (l.slot, l.seq) { self.here = (l.slot, l.seq); let end = (l.slot + 1) * FA_SEG; self.at = [end - ROOM, end - TABLES]; self.consts.clear(); self.reads.clear(); for b in self.blocks.values_mut() { b.1 = 0; } }
         let mut seen = 0; for (s, user, to) in [(l.vs, 2, 34), (l.ps, 18, 36)] { if s.is_null() { continue } let user: [u32; 16] = push[user..user + 16].try_into().unwrap(); let a = self.flat(&*s, &user); push[to] = a as u32; push[to + 1] = (a >> 32) as u32;
             if l.proof != 0 { seen ^= proof(&*s, &user, Some((&self.consts, self.fa, if self.direct { self.fa_dev } else { FAST_VA as u64 }))).rotate_left((to == 36) as u32); } }
-        if l.proof != 0 { let was = { let mut q = PIECES.lock().unwrap(); loop { match q.pop_front() { Some((k, v)) if k == l.proof => break v, Some(_) => {} None => break vec![] } } }; let good = seen | 1 == l.proof; if !good { compare(l, push, was); } let old = good || { let of = |s: *const Shader, u: usize| if s.is_null() { 0 } else { let user: [u32; 16] = push[u..u + 16].try_into().unwrap(); proof(&*s, &user, None) }; let old = (of(l.vs, 2) ^ of(l.ps, 18).rotate_left(1)) | 1 == l.proof; ODD[!old as usize].fetch_add(1, Relaxed); old };
+        if l.proof != 0 { let was = { let mut q = PIECES.lock().unwrap(); loop { match q.pop_front() { Some(v) if v.proof == l.proof => break v, Some(_) => {} None => break Seen { given: vec![], proof: 0, pieces: vec![], takes: None, told: told(), when: std::time::Instant::now() } } } }; let good = seen | 1 == l.proof; if !good { compare(l, push, was); } let old = good || { let of = |s: *const Shader, u: usize| if s.is_null() { 0 } else { let user: [u32; 16] = push[u..u + 16].try_into().unwrap(); proof(&*s, &user, None) }; let old = (of(l.vs, 2) ^ of(l.ps, 18).rotate_left(1)) | 1 == l.proof; ODD[!old as usize].fetch_add(1, Relaxed); old };
             checked(1, good, || format!("constants in portion {}, {}", l.seq, if old { "an old copy" } else { "the memory changed" })); }
     }
     /// See `forget`; the blocks may point at such a table.
