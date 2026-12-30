@@ -57,7 +57,7 @@ unsafe fn read() -> Pad {
     turns::picture(); let (x, y) = mouse::stick(); if x != 0.0 { p.a[2] = x; } if y != 0.0 { p.a[3] = y; }
     script(&mut p); eyes::watch(); director::tick(); search::tick(); if !cheap::on("pages") { pages::tick(&mut p); chat::tick(); } ZOOM.store(p.a[0] > 0.3 || acts::aims(), Relaxed); acts::EXTRA.store((p.b[4] as u32) << acts::MENU | (p.b[5] as u32) << acts::VIEW, Relaxed);
     static LAST: std::sync::Mutex<[bool; 14]> = std::sync::Mutex::new([false; 14]); let mut l = LAST.lock().unwrap();
-    if *l != p.b { let on: Vec<_> = (0..14).filter(|&i| p.b[i]).map(|i| NAMES[i]).collect(); l!("INPUT buttons {on:?}"); *l = p.b; } p
+    if *l != p.b { let on: Vec<_> = (0..14).filter(|&i| p.b[i]).map(|i| NAMES[i]).collect(); l!("INPUT buttons {on:?}"); if on.contains(&"A") && mouse::pointing() { let c = mouse::CURSOR.try_lock().map(|c| *c).unwrap_or_default(); l!("PAGES pressed at {:.0}, {:.0}", c.0, c.1); } *l = p.b; } p
 }
 
 // ---- objects ----

@@ -328,7 +328,7 @@ def results(match, log):
         for a in got:
             if a[:4] == b"won ":
                 try: x = json.loads(a[4:]); w[str(x["who"])] = [(int(c), bytes.fromhex(b)) for c, b in x["got"] if 0 < int(c) < 0xFFFF and len(b) == 368][:4]      # an item of another length would break the message for everybody
-                except (ValueError, KeyError, TypeError, OverflowError): log("   CAREER: an answer nobody understands")
+                except (ValueError, KeyError, TypeError, OverflowError, RecursionError): log("   CAREER: an answer nobody understands")
         if w:
             with match.lock: match.__dict__["prizes"] = w; match.score()
     threading.Thread(target=tell, daemon=True).start()

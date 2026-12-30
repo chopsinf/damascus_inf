@@ -867,7 +867,7 @@ class Player:
         if item_table().get(kind(c), {}).get("place") in LIT: LIGHTS[c] = rules.handed(kind(c), s.light() if n is None else n)
     def light(s):
         """The Light of the active character: of what it wears."""
-        return worn_light(s.on([x for x in s.has() if item_table().get(kind(x), {}).get("place") in LIT]))
+        return worn_light(s.on([x for x in numbers() if item_table().get(kind(x), {}).get("place") in LIT]))
     def outfit(s):
         """What a new character starts with: the outfits for its class (presets) as loadouts, the first one on. `begin` stays with the slot until one is chosen on the page in the game (order "begin"). It used to wear the kit, and that is a Titan's."""
         l = presets().get("classes", {}).get(s.cls(), []); mine = set(s.vault)      # what lies in the vault keeps its own roll and is fetched when it is put on

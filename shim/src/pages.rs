@@ -52,6 +52,10 @@ static COPIED: AtomicU32 = AtomicU32::new(0);
 fn invite() -> Vec<(String, String)> { std::fs::read_to_string(worn_file("invite.txt")).unwrap_or_default().lines().filter_map(|l| l.split_once('\t')).map(|(a, b)| (a.to_string(), b.trim().to_string())).collect() }
 /// Font and character map of the character page's headings: ours are written in it. (The settings page's lighter one gives empty letters this way.)
 static FONT: AtomicU64 = AtomicU64::new(0);
+/// Which list's name stood last in each font: the pop-up on the Crucible page and the launch screen's big title have one each. Friends clicked Trials and played Control on 30 Dec 2026, now and then, and no log said what the screen had shown.
+static NAMED: Mutex<Vec<(u16, &'static [u8])>> = Mutex::new(Vec::new());
+fn told(l: &mut Vec<(u16, &'static [u8])>, word: &'static [u8], font: u16) -> bool { match l.iter_mut().find(|x| x.0 == font) { Some(x) => { let new = x.1 != word; x.1 = word; new } None => { l.push((font, word)); true } } }
+fn named(word: &'static [u8], font: u16) { if NAMED.try_lock().is_ok_and(|mut l| told(&mut l, word, font)) { l!("PAGES the screen says {} (font {font})", String::from_utf8_lossy(word)); } }
 /// Every letter the game asks for. Some: another letter in its place.
 pub fn heard(ch: u32, font: u16, map: i32) -> Option<u32> {
     let c = ch & 0xffff; let mut r = None;
@@ -62,7 +66,7 @@ pub fn heard(ch: u32, font: u16, map: i32) -> Option<u32> {
         // (Not at the very first start: its heading SET SCREEN BOUNDS became WET SCREEN & VIEW, 26 Dec 2026.)
         // a private match's launch screen: nothing is searched there, but it has a button of this name
         if *page == OPTIONS { if n == word.len() && i + 1 == n && ORBIT.swap(2, Relaxed) != 2 { l!("PAGES launch screen of a private match"); touch(); } }
-        else if n == word.len() && i + 1 == n && (LAUNCH..=ARRIVED).contains(page) { match *page { ARRIVED => { ORBIT.store(1, Relaxed); friends::wait::list(""); } LAUNCH => { friends::wait::list(&String::from_utf8_lossy(word)); if ORBIT.load(Relaxed) == 1 { ORBIT.store(2, Relaxed); l!("PAGES launch screen: {}", String::from_utf8_lossy(word)); touch(); } } _ => ORBIT.store(0, Relaxed) } }
+        else if n == word.len() && i + 1 == n && (LAUNCH..=ARRIVED).contains(page) { match *page { ARRIVED => { ORBIT.store(1, Relaxed); friends::wait::list(""); } LAUNCH => { named(word, font); friends::wait::list(&String::from_utf8_lossy(word)); if ORBIT.load(Relaxed) == 1 { ORBIT.store(2, Relaxed); l!("PAGES launch screen: {}", String::from_utf8_lossy(word)); touch(); } } _ => ORBIT.store(0, Relaxed) } }
         else if n == word.len() && i + 1 == n { ORBIT.store(0, Relaxed); if AT.swap(*page, Relaxed) != *page { DEEPER.store(false, Relaxed); l!("PAGES the game shows its {} page", ["", "character", "settings", "", "", "", "roster"][*page as usize]); } if *page == CHARACTER { FONT.store(1 << 63 | (font as u64) << 32 | map as u32 as u64, Relaxed); } }
         FAR[k].store(n as u32, Relaxed); }
     r
@@ -1104,3 +1108,4 @@ impl Coming {
     l.push(("first".into(), 3, START)); STILL.store(false, Relaxed);
     for (n, page, s) in l { if !want.is_empty() && !want.iter().any(|w| n.starts_with(w.as_str())) { continue } let ops = layout(page, &s).0; let [bw, bh] = [k as i32, (k * 9 / 16) as i32]; let mut b = vec![]; for go in 0..2 { b = [38u8, 50, 60, 255].repeat((bw * bh) as usize); paint(&mut b, [0, 0, bw, bh], k as f32 / 1920.0, &ATLAS.lock().unwrap(), &ops); if go == 0 { wait(); } }
         let mut f = format!("P6 {bw} {bh} 255\n").into_bytes(); f.extend(b.chunks(4).flat_map(|c| [c[0], c[1], c[2]])); std::fs::write(format!("{d}/{n}.ppm"), f).unwrap(); } }
+#[cfg(test)] mod names { use super::told; #[test] fn once_each() { let mut l = vec![]; assert!(told(&mut l, b"TRIALS OF OSIRIS", 7) && !told(&mut l, b"TRIALS OF OSIRIS", 7) && told(&mut l, b"TRIALS OF OSIRIS", 3) && told(&mut l, b"CONTROL", 7) && !told(&mut l, b"TRIALS OF OSIRIS", 3)); } }
