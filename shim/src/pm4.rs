@@ -39,7 +39,7 @@ pub unsafe fn cpu(a: u64, n: usize) -> Option<usize> {
     mem::ok(a, n).then_some(a)
 }
 unsafe fn write(a: u64, v: &[u32], what: &str) {
-    match cpu(a & !3, v.len() * 4) { Some(p) => for (i, x) in v.iter().enumerate() { AtomicU32::from_ptr((p + i * 4) as *mut u32).store(*x, std::sync::atomic::Ordering::Release) }, None => l!("GPU {what}: bad address {a:#x}, write dropped") }
+    match cpu(a & !3, v.len() * 4) { Some(p) => { vk::press::wrote(p, v.len() * 4, match what { "constant dump" => "the constant engine", "label" | "time" => "a label", _ => "the register image" }); for (i, x) in v.iter().enumerate() { AtomicU32::from_ptr((p + i * 4) as *mut u32).store(*x, std::sync::atomic::Ordering::Release) } } None => l!("GPU {what}: bad address {a:#x}, write dropped") }
 }
 unsafe fn buf(a: u64, n: usize) -> Option<&'static [u32]> { cpu(a, n * 4).map(|p| std::slice::from_raw_parts(p as *const u32, n)) }
 
@@ -168,16 +168,16 @@ unsafe fn ce_step(g: &mut Gpu) -> bool {
 fn set(v: &mut [u32], d: &[u32]) { let o = ((d[0] & 0xffff) as usize).min(v.len()); let n = (d.len() - 1).min(v.len() - o); v[o..o + n].copy_from_slice(&d[1..1 + n]); }
 /// The hardware writes registers through to their memory image; here the image is brought up to date before anything can read it.
 unsafe fn save(g: &mut Gpu, which: usize) {
-    if !g.shadowing { return }
+    if !g.shadowing { return } let _s = prof::few(14);
     for (k, v) in [&g.r.ctx, &g.r.sh, &g.r.uc].into_iter().enumerate() { if (which == 3 || which == k) && g.shadow[k] != 0 { image(g.shadow[k], v); } }
 }
 /// 40 KB, some 57 times in a recorded fight's frame, and only read back by `load`: so in one go, not word by word like a label. D1_IMAGE=0: word by word.
 unsafe fn image(a: u64, v: &[u32]) {
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); if !*T.get_or_init(|| env("D1_IMAGE").is_none_or(|x| x != "0")) { return write(a, v, "register image") }
-    match cpu(a & !3, v.len() * 4) { Some(p) => { std::ptr::copy_nonoverlapping(v.as_ptr(), p as *mut u32, v.len()); std::sync::atomic::fence(std::sync::atomic::Ordering::Release); } None => l!("GPU register image: bad address {a:#x}, write dropped") }
+    match cpu(a & !3, v.len() * 4) { Some(p) => { vk::press::wrote(p, v.len() * 4, "the register image"); std::ptr::copy_nonoverlapping(v.as_ptr(), p as *mut u32, v.len()); std::sync::atomic::fence(std::sync::atomic::Ordering::Release); } None => l!("GPU register image: bad address {a:#x}, write dropped") }
 }
 unsafe fn load(g: &mut Gpu, k: usize, d: &[u32]) { // {image address, then (offset, count) pairs}
-    let b = q(d[0], d[1]); g.shadow[k] = b; // (values set while shadowing was off are meant to be lost here)
+    let _s = prof::few(15); let b = q(d[0], d[1]); g.shadow[k] = b; // (values set while shadowing was off are meant to be lost here)
     if let Some(t) = g.dump.as_mut() { let _ = writeln!(t, "  LOAD {} {d:x?}", ["context", "shader", "uconfig"][k]); }
     let v = [&mut g.r.ctx, &mut g.r.sh, &mut g.r.uc]; let v = v.into_iter().nth(k).unwrap();
     for p in d[2..].chunks_exact(2) { let (o, n) = ((p[0] & 0xffff) as usize, (p[1] & 0x3fff) as usize); if n > 0 && o + n <= v.len() { if let Some(s) = buf(b + o as u64 * 4, n) { v[o..o + n].copy_from_slice(s); } } }
@@ -277,7 +277,7 @@ unsafe fn early(g: &Gpu, d: &[u32]) -> bool {
 unsafe fn ready(g: &mut Gpu, d: &[u32]) -> bool { if let Some(v) = g.vk.as_mut() { if !v.notes.contains(&(q(d[3], d[4]) & 0xff_ffff_ffff)) { v.caught_up(); } } true }
 unsafe fn dma(d: &[u32]) {
     let n = (d[5] & 0x1f_ffff) as usize; let (ss, ds) = (d[0] >> 29 & 3, d[0] >> 20 & 3); if n == 0 || (ds != 0 && ds != 3) { return }
-    let Some(t) = cpu(q(d[3], d[4]), n) else { return l!("GPU DMA to bad address") };
+    let Some(t) = cpu(q(d[3], d[4]), n) else { return l!("GPU DMA to bad address") }; vk::press::wrote(t, n, "a copy of the lists");
     match ss { 0 | 3 => if let Some(s) = cpu(q(d[1], d[2]), n) { std::ptr::copy(s as *const u8, t as *mut u8, n) }, 2 => for i in 0..n / 4 { *((t + i * 4) as *mut u32) = d[1]; }, _ => {} }
 }
 unsafe fn draw(g: &mut Gpu, mut d: Draw, _ib: u64) {

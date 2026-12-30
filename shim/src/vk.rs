@@ -109,7 +109,7 @@ pub static FRESH: std::sync::LazyLock<AtomicU32> = std::sync::LazyLock::new(|| A
 /// The pipeline of the draw before, when all that decides about it is the same: compared once instead of worked into a sum, looked up and compared. `last 0/1` on the live link, D1_LAST=0: always looked up. D1_PROF: how often it held.
 pub static LAST: std::sync::LazyLock<AtomicU32> = std::sync::LazyLock::new(|| AtomicU32::new(way("D1_LAST"))); pub static HELD: AtomicU32 = AtomicU32::new(0);
 fn checked(k: usize, good: bool, what: impl FnOnce() -> String) { CHECKED[k * 2].fetch_add(1, Relaxed); if !good && CHECKED[k * 2 + 1].fetch_add(1, Relaxed) < 20 { l!("CHECK {} DIFFERENT: {}", ["memo", "gather"][k], what()); } }
-pub fn checks() -> String { let c = |i: usize| CHECKED[i].load(Relaxed); format!("memo {} compared, {} different; gather {} compared, {} different (by an old copy {}, because the memory changed {}); tables forgotten {}, the pipeline of the draw before {} times", c(0), c(1), c(2), c(3), press::ODD[0].load(Relaxed), press::ODD[1].load(Relaxed), FORGOT.load(Relaxed), HELD.load(Relaxed)) }
+pub fn checks() -> String { let c = |i: usize| CHECKED[i].load(Relaxed); format!("memo {} compared, {} different; gather {} compared, {} different (by an old copy {}, because the memory changed {}, by {}); tables forgotten {}, the pipeline of the draw before {} times", c(0), c(1), c(2), c(3), press::ODD[0].load(Relaxed), press::ODD[1].load(Relaxed), press::whose(), FORGOT.load(Relaxed), HELD.load(Relaxed)) }
 struct Shader { fmts: u64, vsharps: Vec<u16>, module: vk::ShaderModule, images: Vec<gcn::Res>, samplers: Vec<gcn::Res>, flat: Vec<gcn::Flat>, flat_dwords: u32, outputs: u32, bad: bool, code: Vec<u32> }
 #[derive(PartialEq, Eq, Hash, Clone)] pub struct PipeKey { pub vs: u64, pub ps: u64, pub rect: u32, pub fmt: [i32; 8], pub depth: i32, pub blend: [u32; 8], pub mask: u32, pub topo: i32, pub cull: u32 }
 #[derive(PartialEq, Eq, Hash, Clone, Copy)] struct ShKey { addr: u64, fetch: u64, ps: bool, link: u64, sig: u64 }
@@ -329,7 +329,7 @@ impl Vk {
     unsafe fn ask_stop(&mut self) { if let Some(q) = self.asks.live.take() { self.end_pass(); self.rec.cmd_end_query(self.asks.pool, q); } }
     pub unsafe fn kick(&mut self, labels: Vec<(u64, Vec<u32>)>) {
         self.ask_stop();
-        self.keep_join(); tile::settle();
+        self.keep_join(); { let _s = prof::few(12); tile::settle(); }
         let mut fence = None; if self.open && !self.lost {
             self.barrier_cpu(); self.mark("(end)"); fence = Some(self.slots[self.cur].fence); }
         self.open = false; if fence.is_none() && labels.is_empty() { return }
@@ -337,7 +337,7 @@ impl Vk {
         self.seq += 1; let seq = self.seq; let job = std::sync::Arc::new(Job { picture: std::mem::take(&mut self.ready), draws: std::mem::take(&mut self.since), sums, idle: self.idle, at: Default::default(), seq, fence, back: std::mem::take(&mut self.back), asks: (self.asks.pool, std::mem::take(&mut self.asks.done)), labels }); { let mut l = self.desk.0.lock().unwrap(); l.jobs.push_back(job.clone()); if fence.is_none() { self.desk.1.notify_all(); } }
         if let Some(f) = fence { let desk = self.desk.clone(); self.rec.put(scribe::Do::Submit(f, self.signal.take(), self.slots[was].pre, std::mem::take(&mut self.ahead), Box::new(move |ok| { let _ = job.at.set(std::time::Instant::now()); let mut l = desk.0.lock().unwrap(); l.sent = seq; l.lost |= !ok; desk.1.notify_all(); }))); self.rec.send(); }
         if fence.is_some() { self.slots[self.cur].seq = self.seq; self.cur = (self.cur + 1) % SLOTS; let n = self.slots[self.cur]; self.until(n.seq); (self.cb, self.pool) = (n.cb, n.pool); self.bury(false);
-            if n.seq != 0 { let _ = self.dev.reset_fences(&[n.fence]); let _ = self.dev.reset_descriptor_pool(n.pool, Default::default()); } self.times(); self.up_off = self.cur * UP_SEG; self.fa_off = self.cur * FA_SEG; self.consts.clear(); self.copied.clear(); self.ordered = 0; press::BACK[self.cur].store(0, Relaxed); self.collect(); let c = self.cur; self.reads[c].clear(); }
+            if n.seq != 0 { let _ = self.dev.reset_fences(&[n.fence]); let _ = self.dev.reset_descriptor_pool(n.pool, Default::default()); } { let _s = prof::few(13); self.times(); } self.up_off = self.cur * UP_SEG; self.fa_off = self.cur * FA_SEG; self.consts.clear(); self.copied.clear(); self.ordered = 0; press::BACK[self.cur].store(0, Relaxed); self.collect(); let c = self.cur; self.reads[c].clear(); }
     }
     /// D1_PROF: a mark that takes no time itself, so that what lies between it and the next pass shows as a gap.
     unsafe fn mark(&self, w: &str) { if self.ts.is_some() { self.time_begin(|| w.into()); let Some(t) = &self.ts else { return }; let mut t = t.borrow_mut(); if t.open { let k = self.cur; let i = (k * 2048) as u32 + t.n[k]; if t.stat != vk::QueryPool::null() { self.rec.cmd_end_query(t.stat, i / 2); } self.rec.cmd_write_timestamp(vk::PipelineStageFlags::BOTTOM_OF_PIPE, t.pool, i); t.n[k] += 1; t.open = false; } } }
@@ -924,6 +924,7 @@ impl Vk {
         drop(sp); let sp = prof::spot(7); self.big.clear();
         // The second thread gathers the constants (press.rs) and puts their addresses into `push`. (`early 2`, a test, needs them here.)
         let way = PRESS.load(Relaxed); let late = (press::built() && way > 0 && EARLY.load(Relaxed) < 2 && self.tap.is_none()).then(|| press::Late { vs: std::rc::Rc::as_ptr(&vs), ps: ps.as_ref().map_or(std::ptr::null(), |p| std::rc::Rc::as_ptr(p)), slot: self.cur, seq: self.seq, proof: if way == 2 { press::proof(&vs, vu, None) ^ ps.as_ref().map_or(0, |p| press::proof(p, pu, None).rotate_left(1)) | 1 } else { 0 } });
+        if let Some(l) = late.as_ref().filter(|l| l.proof != 0) { press::note(&vs, vu, ps.as_ref().map(|p| (&**p, pu)), l.proof); }
         if late.is_some() { self.ordered += press::size(&vs) + ps.as_ref().map_or(0, |p| press::size(p)); } else { let a = self.flat(&vs, vu); put(&mut push, 34, a); if let Some(p) = &ps { let a = self.flat(p, pu); put(&mut push, 36, a); } } let big = std::mem::take(&mut self.big);
         drop(sp);
         // `early 2`: which bytes of the big buffers this draw takes its vertices from (by its lowest and highest index).
@@ -1051,8 +1052,8 @@ impl Vk {
         guard::tell(); self.fresh.set(false); self.frame = frame; prof::step(self.idle); prof::frame(frame); let _p = prof::scope(10); if self.lost { return } let hidden = self.idle; self.idle = pace::late(self.piled()) && !self.staging(); if self.idle { self.left = frame + 1; } if !hidden { SHOWN.fetch_add(1, Relaxed); } if hidden { self.idles += 1; self.roll(); return } self.tidy(); if frame % 600 < 2 && self.idles > 0 { l!("PACE {} frames not drawn so far", self.idles); } if gamelog::due("D1_LOSE", frame) { l!("RENDERER test: pretending the device was lost"); self.lost = true; return } if self.sc.is_null() && self.swapchain().is_err() { return }
         if window::renew() && self.swapchain().is_err() { return }
         { let bad = { let mut l = self.showing.0.lock().unwrap(); while l.0 { l = self.showing.1.wait(l).unwrap(); } std::mem::take(&mut l.1) }; if bad && self.swapchain().is_err() { return } }      // the window's pictures belong to one thread at a time
-        let r = self.sc_fn.acquire_next_image(self.sc, 1_000_000_000, vk::Semaphore::null(), self.sync); let i = match r { Ok((i, _)) => i, Err(_) => { let _ = self.swapchain(); return } };
-        let _ = self.dev.wait_for_fences(&[self.sync], true, 1_000_000_000); let _ = self.dev.reset_fences(&[self.sync]);
+        let _w = prof::few(16); let r = self.sc_fn.acquire_next_image(self.sc, 1_000_000_000, vk::Semaphore::null(), self.sync); let i = match r { Ok((i, _)) => i, Err(_) => { let _ = self.swapchain(); return } };
+        let _ = self.dev.wait_for_fences(&[self.sync], true, 1_000_000_000); drop(_w); let _ = self.dev.reset_fences(&[self.sync]);
         let img = self.sc_images[i as usize]; self.begin();
         if let Some(k) = self.targets.iter().filter(|(k, _)| k.0 == addr).max_by_key(|(_, t)| t.gen).map(|x| *x.0) { self.owing(k); }
         let src = self.targets.iter().filter(|(k, _)| k.0 == addr).max_by_key(|(_, t)| t.gen).map(|(_, t)| (t.im.img, t.im.w, t.im.h));

@@ -22,6 +22,28 @@ pub(super) fn forget(t: &mut Tables, a: u64, n: u64) -> bool { const M: u64 = 0x
 #[test] fn only_what_was_written_is_forgotten() { let mut t = Tables::default(); for a in [0x100u64, 0x200, 0x300] { t.insert((a, 0x100), a); } assert!(!forget(&mut t, 0x400, 16)); assert!(!forget(&mut t, 0, 0x100)); assert!(forget(&mut t, 0x2ff, 2)); assert_eq!(t.into_keys().collect::<Vec<_>>(), vec![(0x100, 0x100)]); }
 /// `gather 2`, what differed: [the game's memory is as the first thread saw it, so a copy made earlier in the portion was old (the first thread's own way has the same fault); the memory changed before the second thread came to it].
 pub static ODD: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
+/// `gather 2` only: whose writing that was. The first thread notes every piece of a draw's constants (address, bytes, sum, its first words) and everything our own lists write; the second compares piece by piece.
+type Piece = (u64, usize, u64, [u32; 4]);
+/* by the draw's `proof`: one that was given up after all leaves its pieces behind */ static PIECES: Mutex<std::collections::VecDeque<(u64, Vec<Piece>)>> = Mutex::new(std::collections::VecDeque::new());
+static WRITES: Mutex<std::collections::VecDeque<(u64, u64, &'static str, std::time::Instant)>> = Mutex::new(std::collections::VecDeque::new());
+static WHOSE: Mutex<std::collections::BTreeMap<&'static str, u32>> = Mutex::new(std::collections::BTreeMap::new());
+pub fn whose() -> String { format!("{:?}", WHOSE.lock().unwrap()) }
+/// Our lists (or the thread that hands out their results) wrote there.
+pub fn wrote(p: usize, n: usize, what: &'static str) { if !built() || PRESS.load(Relaxed) != 2 { return } let mut w = WRITES.lock().unwrap(); if w.len() >= 60_000 { w.pop_front(); } w.push_back((p as u64, (p + n) as u64, what, std::time::Instant::now())); }
+unsafe fn piece(p: usize, n: usize) -> Piece { let b = std::slice::from_raw_parts(p as *const u8, n); let mut f = [0u32; 4]; for (i, x) in f.iter_mut().enumerate().take(n / 4) { *x = *((p + i * 4) as *const u32); } (p as u64, n, super::hash(b), f) }
+unsafe fn pieces(s: &Shader, user: &[u32], out: &mut Vec<Piece>) {
+    for f in &s.flat { let n = f.dwords as usize; if let Some(p) = chase(user, &f.r, n) { out.push(piece(p, n * 4)); } }
+    let v = flat_words(s, user); for &i in &s.vsharps { let (a, n) = table(&v, i as usize); if n == 0 || n > 16384 || a & 3 != 0 { continue } if let Some(p) = cpu(a, n as usize) { out.push(piece(p, n as usize)); } }
+}
+pub(super) unsafe fn note(vs: &Shader, vu: &[u32], ps: Option<(&Shader, &[u32])>, proof: u64) { let mut v = vec![]; pieces(vs, vu, &mut v); if let Some((p, u)) = ps { pieces(p, u, &mut v); } PIECES.lock().unwrap().push_back((proof, v)); }
+unsafe fn compare(l: &Late, push: &[u32; 38], was: Vec<Piece>) {
+    let mut now = vec![]; pieces(&*l.vs, &push[2..18], &mut now); if !l.ps.is_null() { pieces(&*l.ps, &push[18..34], &mut now); } let say = |t: String| { static N: AtomicU32 = AtomicU32::new(0); if N.fetch_add(1, Relaxed) < 60 { l!("{t}"); } }; let count = |k: &'static str| *WHOSE.lock().unwrap().entry(k).or_insert(0) += 1;
+    if now.len() != was.len() { count("other pieces"); return say(format!("CHECK pieces: {} were {}", now.len(), was.len())) }
+    let mut any = false; for (i, (a, b)) in was.iter().zip(&now).enumerate() { if a.0 == b.0 && a.1 == b.1 && a.2 == b.2 { continue } any = true;
+        let who = |p: u64, n: usize| WRITES.lock().unwrap().iter().rev().find(|w| w.0 < p + n as u64 && p < w.1).map(|w| (w.2, w.3.elapsed().as_micros())); let (k, t) = who(b.0, b.1).unwrap_or(("the game itself", 0)); let k = if a.0 != b.0 { "it lies elsewhere now" } else { k }; count(k);
+        say(format!("CHECK piece {i} of {} portion {}: {:x}+{:x} now {:x}+{:x}, by {k} {t} us ago; {:08x?} now {:08x?} as numbers {:?} now {:?}", was.len(), l.seq, a.0, a.1, b.0, b.1, a.3, b.3, a.3.map(f32::from_bits), b.3.map(f32::from_bits))); }
+    if !any { count("the same again"); }
+}
 /// The table a description names: address and length.
 fn table(v: &[u32], i: usize) -> (u64, u64) { (v[i] as u64 | (v[i + 1] as u64 & 0xffff) << 32, v[i + 2] as u64 * ((v[i + 1] >> 16 & 0x3fff) as u64).max(1)) }
 /// A sum over a program's constants and all its small tables: as the game has them (None), or as they were copied (the tables of this portion, and where offset 0 lies). Both must be the same for the same draw.
@@ -40,7 +62,7 @@ impl Press {
         if self.here != (l.slot, l.seq) { self.here = (l.slot, l.seq); let end = (l.slot + 1) * FA_SEG; self.at = [end - ROOM, end - TABLES]; self.consts.clear(); self.reads.clear(); for b in self.blocks.values_mut() { b.1 = 0; } }
         let mut seen = 0; for (s, user, to) in [(l.vs, 2, 34), (l.ps, 18, 36)] { if s.is_null() { continue } let user: [u32; 16] = push[user..user + 16].try_into().unwrap(); let a = self.flat(&*s, &user); push[to] = a as u32; push[to + 1] = (a >> 32) as u32;
             if l.proof != 0 { seen ^= proof(&*s, &user, Some((&self.consts, self.fa, if self.direct { self.fa_dev } else { FAST_VA as u64 }))).rotate_left((to == 36) as u32); } }
-        if l.proof != 0 { let good = seen | 1 == l.proof; let old = good || { let of = |s: *const Shader, u: usize| if s.is_null() { 0 } else { let user: [u32; 16] = push[u..u + 16].try_into().unwrap(); proof(&*s, &user, None) }; let old = (of(l.vs, 2) ^ of(l.ps, 18).rotate_left(1)) | 1 == l.proof; ODD[!old as usize].fetch_add(1, Relaxed); old };
+        if l.proof != 0 { let was = { let mut q = PIECES.lock().unwrap(); loop { match q.pop_front() { Some((k, v)) if k == l.proof => break v, Some(_) => {} None => break vec![] } } }; let good = seen | 1 == l.proof; if !good { compare(l, push, was); } let old = good || { let of = |s: *const Shader, u: usize| if s.is_null() { 0 } else { let user: [u32; 16] = push[u..u + 16].try_into().unwrap(); proof(&*s, &user, None) }; let old = (of(l.vs, 2) ^ of(l.ps, 18).rotate_left(1)) | 1 == l.proof; ODD[!old as usize].fetch_add(1, Relaxed); old };
             checked(1, good, || format!("constants in portion {}, {}", l.seq, if old { "an old copy" } else { "the memory changed" })); }
     }
     /// See `forget`; the blocks may point at such a table.
