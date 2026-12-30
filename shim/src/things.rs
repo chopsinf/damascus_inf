@@ -37,7 +37,17 @@ unsafe extern "system" fn hung(rec: usize, heap: usize) -> u8 {
     let Some(shot) = bodies::shot(packet) else { SEEN[5].fetch_add(1, Relaxed); return r }; let to = *((heap + 0x30) as *const usize); if to < 0x10000 { return r }
     for i in 0..2 { let at = *((rec + 0xa8 + i * 8) as *const usize); if b(0xb8 + i) != 1 || at == 0 || at & 15 != 0 || at > 0x33000 - 32 { continue } let p = &mut *((to + at + 16) as *mut [f32; 3]); let ok = spot(&mut SPOTS.lock().unwrap()[n][i], who, on, at, shot.step, shot.part, p); SEEN[4 - ok as usize].fetch_add(1, Relaxed); } r
 }
-pub fn places() -> [(usize, usize, usize); 4] { [(0x86f4ba, 0x2bfeb0, first as *const () as usize), (0x86f7fa, 0x2bfeb0, second as *const () as usize), (0x8f5a33, 0x2bfeb0, third as *const () as usize), (0x8d33db, 0x8a5b80, hung as *const () as usize)] }
+/// The figure in a menu (a vendor's window, the character page). The menus, built once a picture, name the figure they want; the game looks at that name once a step, forgets it, and puts away every figure not named. With two steps in one picture
+/// the second found no name: the figure went and needed about three pictures to come back (Rahool gone in 127 of 224 pictures, 30 Dec 2026). The console makes one step a picture and never met it. So the name now holds until the picture's last step.
+/// `figure 0/1` on the live link, D1_FIGURE=0.
+pub static FIGURE: AtomicBool = AtomicBool::new(true); pub static HELD: AtomicU32 = AtomicU32::new(0);
+fn hold(last: bool, was: i32, now: i32) -> i32 { if !last && now == -1 { was } else { now } }
+unsafe extern "system" fn figure() {
+    let b = tick::base(); let look: unsafe extern "system" fn() = std::mem::transmute(b + 0x973e20); if !FIGURE.load(Relaxed) || *((b + 0x286fb60) as *const u8) == 0 { return look() }
+    let name = (((b + 0x286ec1f) & !15) + 0x584) as *mut i32; let was = *name; look(); let i = *((b + 0x19db680) as *const i32) as usize & 1; let last = *((b + 0x19db610 + i * 0x38 + 0x2b) as *const u8) != 0;
+    let to = hold(last, was, *name); if to != *name { *name = to; HELD.fetch_add(1, Relaxed); }
+}
+pub fn places() -> [(usize, usize, usize); 5] { if env("D1_FIGURE").as_deref() == Some("0") { FIGURE.store(false, Relaxed); } [(0x47689f, 0x973e20, figure as *const () as usize), (0x86f4ba, 0x2bfeb0, first as *const () as usize), (0x86f7fa, 0x2bfeb0, second as *const () as usize), (0x8f5a33, 0x2bfeb0, third as *const () as usize), (0x8d33db, 0x8a5b80, hung as *const () as usize)] }
 
 /// The menus' clock counts whole milliseconds and lost what was left over with every picture: at 240 a second 4.17 became 4, everything timed by it 4 % slow. What is left over now goes into the next one.
 unsafe extern "system" fn whole(s: f32) -> i32 { static LEFT: AtomicU32 = AtomicU32::new(0); let (n, left) = carry(s, f32::from_bits(LEFT.load(Relaxed))); LEFT.store(left.to_bits(), Relaxed); n }
@@ -51,6 +61,10 @@ pub unsafe fn clock(room: usize) {
 }
 pub fn told(secs: u64) -> String { SEEN.iter().chain(&BY).for_each(|x| x.store(0, Relaxed)); std::thread::sleep(std::time::Duration::from_secs(secs)); let v: Vec<u32> = SEEN.iter().chain(&BY).map(|x| x.load(Relaxed)).collect(); format!("in {secs} s: things blended, resting, new {:?} (by call {:?}); effects blended, untouched, without a picture {:?}", &v[..3], &v[6..], &v[3..6]) }
 #[cfg(test)] mod tests { use super::*;
+    #[test] fn a_figure_stays_named_until_the_last_step() {
+        // two steps in one picture: the name survives the first and is used up by the last; none named stays none
+        assert_eq!(hold(false, 3, -1), 3); assert_eq!(hold(true, 3, -1), -1); assert_eq!(hold(false, -1, -1), -1); assert_eq!(hold(false, 3, 5), 5);
+    }
     #[test] fn between_steps() {
         let mut b = None; let go = |b: &mut Option<Thing>, x: f32, n, part| { let mut a = Bone { q: [0.0, 0.0, 0.0, 1.0], ps: [x, 0.0, 0.0, 1.0] }; (step(b, 7, &mut a, n, part), a.ps[0]) };
         assert_eq!(go(&mut b, 0.0, 10, 0.5), (2, 0.0)); assert_eq!(go(&mut b, 1.0, 11, 0.25), (0, 0.25)); assert_eq!(go(&mut b, 1.0, 11, 0.75), (0, 0.75)); assert_eq!(go(&mut b, 1.0, 12, 0.5), (1, 1.0)); assert_eq!(go(&mut b, 50.0, 13, 0.5), (2, 50.0)); assert_eq!(go(&mut b, 51.0, 14, 0.5), (2, 51.0)); assert_eq!(go(&mut b, 52.0, 15, 0.5), (0, 51.5)); assert_eq!(go(&mut b, 3.0, 14, 0.5).0, 2);

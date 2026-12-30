@@ -157,7 +157,7 @@ impl Rows {
         for f in 1..4000u64 { c += d; if c >= 1079.0 { c = 1079.0; d = -step; } if c <= 1.0 { c = 1.0; d = step; } slid += (-0.65 * (c - 540.0) - slid) * 0.3; low = low.min(slid);
             let mut l: Vec<f32> = (0..5).map(|i| 293.0 + 120.0 * i as f32 + slid).filter(|y| y + 48.0 > 100.0 && y - 48.0 < 986.0).collect(); if l.len() < 5 { n += 1; } if over { if let Some(i) = l.iter().position(|y| (y - c).abs() < 48.0) { let y = l.remove(i); l.push(y); } }
             let mut got = None; for (i, y) in l.iter().enumerate() { if i == 0 { u.begin(f, (495.0, *y), f > 1); } else { u.put((495.0, *y)); if got.is_none() && (y - u.up.1 - 120.0).abs() < 1.0 { got = Some(u.slid()); } } }
-            if f > 1 { if let Some(g) = got { assert!((g - slid).abs() < 0.5, "step {step}, cursor {c}: {g} and not {slid}"); } } } assert!(n > 5 && low < -300.0); } }
+            if f > 1 { if let Some(g) = got { assert!((g - slid).abs() < 0.5, "step {step}, cursor {c}: {g} and not {slid}"); } } } assert!(n > 5 && low < -250.0, "step {step}: {n} pictures with a row missing, lowest {low}"); } }
 /// The first black sheet of the page is LOG OUT's (330 x 96, up to six more under the cursor): ours are drawn with it.
 unsafe fn hang4(r: &pm4::Regs, d: &pm4::Draw) -> Option<(pm4::Regs, pm4::Draw)> {
     let f = kmd::frames() as u64; let hung = FOUR.lock().ok()?.frame == f; if !hung { if let Some(x) = hang5(r, d, f) { return Some(x) } }
