@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Programs of the game translated before it asks for them. Each new one was translated on the drawing thread, about a millisecond and a half; when a match begins or a new effect appears dozens come at once: 25 rows of them took 78 to
 //! 297 ms in the user's log of 30 Dec 2026. Nearly all had been met on an earlier day and stand in recipes.bin. A thread of the lowest priority translates those at the start of the game; the drawing thread then only looks whether what the
-//! translator asks about descriptors has the same answer now. D1_READY=1: on (off since no gain was shown on 30 Dec); 2: translate all the same and compare word by word (a test).
+//! translator asks about descriptors has the same answer now. D1_READY=0: off. On since 30 Dec 2026: on a fast PC the picture of 69 to 81 ms at the player's own body was gone in 2 starts of 2, there in 5 of 5 without; on a laptop no gain; 2: translate all the same and compare word by word (a test).
 use super::*; use std::{collections::HashMap, sync::{Mutex, atomic::{AtomicBool, AtomicU64}}};
 struct Made { input: Vec<u32>, /* question, and what of the answer counts */ asked: Vec<([u32; 6], u32)>, words: Vec<u8>, images: Vec<gcn::Res>, samplers: Vec<gcn::Res>, flat: Vec<gcn::Flat>, vsharps: Vec<u16>, deep: Vec<gcn::Deep>, outputs: u32, writes_depth: i32, flat_dwords: u32, unflat: i32 }
 static BOOK: Mutex<Option<HashMap<u64, Vec<Made>>>> = Mutex::new(None); static BYTES: AtomicU64 = AtomicU64::new(0); static SEEN: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4]; // asked for, were there, microseconds spent translating, not the same
-fn mode() -> u32 { static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new(); *M.get_or_init(|| env("D1_READY").and_then(|x| x.parse().ok()).unwrap_or(0)) }
+fn mode() -> u32 { static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new(); *M.get_or_init(|| env("D1_READY").and_then(|x| x.parse().ok()).unwrap_or(1)) }
 /// Packed: a program's words are mostly small numbers.
 fn pack(w: &[u32]) -> Vec<u8> { let mut o = Vec::with_capacity(w.len() * 2); for &x in w { let mut x = x; while x > 127 { o.push(x as u8 | 128); x >>= 7; } o.push(x as u8); } o.shrink_to_fit(); o }
 fn unpack(b: &[u8]) -> Vec<u32> { let mut o = Vec::with_capacity(b.len()); let (mut x, mut s) = (0u32, 0); for &c in b { x |= ((c & 127) as u32) << s; if c > 127 { s += 7; } else { o.push(x); x = 0; s = 0; } } o }

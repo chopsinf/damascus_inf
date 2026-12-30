@@ -30,8 +30,8 @@ const PAGE: [(usize, u16, u16); 9] = [
     (PRIVATE, 896, 610),
 ];
 /// The main node at the top follows the calendar, as in the real game (the user, 30 Dec 2026): an Iron Banner in its week, Trials of Osiris from Friday to the reset on Tuesday, else the week's own list out of the five the game's data has at
-/// this very place, one after the other, a new one every Tuesday (table 0x80a63adc). On every day Trials are not up there they stand beside the test nodes (SPARE, one step further in the same row), so they can be played all week.
-const MAIN: (u16, u16) = (896, 312); const SPARE: (u16, u16) = (1216, 730);
+/// this very place, one after the other, a new one every Tuesday (table 0x80a63adc). On every day Trials are not up there they stand beside the test nodes (SPARE, in the same row; a full step further, at 1216, it touched the footer while the cursor was high on the page), so they can be played all week.
+const MAIN: (u16, u16) = (896, 312); const SPARE: (u16, u16) = (1188, 730);
 const WEEKLY: [usize; 5] = [COMBINED_ARMS, ZONE_CONTROL, MAYHEM_CLASH, DOUBLES, MAYHEM_RUMBLE];
 /// Iron Banner's lists, the usual ones first. A second and a third one go beside the top, where the page of April 2016 had its two featured lists.
 const BANNER: [usize; 5] = [4, 1, 6, 8, 2]; const BESIDE: [(u16, u16); 2] = [(754, 331), (1038, 331)];

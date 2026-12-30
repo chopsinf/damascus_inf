@@ -219,7 +219,9 @@ def combat(h, b, *_):
 def is_bound(h, b, *_):
     r = row_of(b, ACTOR)
     if not r: return False
-    on = b.placed if b.placed is not None else squad_there(h, b); x = h.recs.get(r.at); return on if not x or x.bound is None else on and x.bound[1] and not x.bound[0]
+    on = b.placed if b.placed is not None else squad_there(h, b); x = h.recs.get(r.at)
+    if on and b.placed is None and (not x or x.bound is None) and "bound" not in os.environ.get("D1_SCRIPT_OLD", "").split(",") and (y := h.recs.get(r.squad.at)) and y.alive == 0 and (y.deaths or 0) >= h.squad_bodies(r.squad): return False      # he came with his squad, no word of himself, and the squad says all its bodies are dead: so is he. Without it Exclusion Zone waited 900 s beside its dead boss
+    return on if not x or x.bound is None else on and x.bound[1] and not x.bound[0]
 @v("add_child")
 def add_child(h, b, c=None, *_):
     if type(c) is Bound: b.children.append(c)

@@ -1,1 +1,1 @@
-test build: memory pattern for the crash hunt
+test build: a film of every test copy
