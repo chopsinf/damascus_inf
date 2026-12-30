@@ -10,7 +10,7 @@ import base64, json, os, random, struct, time
 import match, mission, near, pve, resets, strike
 HERE = os.path.dirname(os.path.abspath(__file__)); U = strike.U
 def on(): return os.environ.get("D1_RAID") == "1" and mission.on() and strike.on()
-def ours(index, a): return on() and "RAID" in (a.get("type") or "").upper() and mission.ours(index, a.get("world"))
+def ours(index, a): return on() and any(x in (a.get("type") or "").upper() for x in ("RAID", "ARENA")) and mission.ours(index, a.get("world"))
 # ---- where each encounter begins: {world: [(area, landing spot, its number for the scripts) for each phase of the script, in order]}; None: the source has no spot there
 S = 0x2EA8FB98
 START = {
@@ -69,6 +69,7 @@ class Raid(strike.Strike):
     def __init__(s, recs, areas, rule, log, world="", index=0):
         s.at_, s.shut_, s.index = None, (), index; strike.Strike.__init__(s, recs, areas, rule, log, world, index=index); s.rules_ = {}; s.resumes = False      # begin() has chosen the area already
         if s.run and (b := s.begins()) and (x := start(world, b["phase"])): h = s.run.h.raid; h.insertion, h.resumed = x[2], b["phase"] > 0
+        if s.run and world == "arena_champion": s.run.h.raid.launch = index - 1      # which row was launched: the rounds, the boss and the chests of the script depend on it. Its numbers are the PS4 table's (26 Level 28, 27 to 36 the five challenges, 37 Skolas), ours are one higher (27, 28 to 37, 38: the same names in the same order)
         log(f"   RAID: {world}, " + (f"phase {s.begins()['phase']}" if s.begins() else "from the beginning"))
     def begins(s):
         """What the script is opened with (mission.Mission): the encounter the Director's choice begins with."""
@@ -86,6 +87,7 @@ class Raid(strike.Strike):
         r, w = s.run, s.run.wants; strike.Strike.play(s, now, here); i = (w.get("phase") or {}).get("number")
         if i is not None and i != s.at_ and i < len(r.rows): s.at_ = i; s.arrive(i)
         if (d := tuple(n for n, h in sorted(s.seats.items()) if s.shut(h))) != s.shut_: new = set(d) ^ set(s.shut_); s.shut_ = d; [s.set(s.players[n], s.record(n, s.seats[n])) for n in new if n in s.here and n in s.seats]; s.log(f"   RAID: nobody of seats {list(d)} comes back by himself" if d else "   RAID: whoever falls may come back")
+        if s.world == "raid_promise": s.spinners()
         for n in w.pop("cues", ()): s.tell(n)
         if x := w.pop("transition", None): s.led(x)
         if x := w.pop("chest", None): s.log(f"   RAID: the chest of {x['segment']}"); s.round("chest", world=s.world, chest=str(x["segment"]))
@@ -93,6 +95,22 @@ class Raid(strike.Strike):
         if w.get("last") and w.get("complete") and "end" not in s.told: s.told["end"] = 1; l = r.h.library("", "get_lifetime_sensor"); r.h.v.end_game(r.h, l, 30); r.drain(); s.log("   RAID: finished")      # the scripts leave the end to the host; the strikes' own way: "end_game(30)", in six of their scripts
         if s.seats and not s.move and i is not None and i < len(r.rows) and (x := start(s.world, i)) and all(getattr(h, "stands", None) == x[0] for h in s.seats.values()):      # whoever comes later begins here too
             for h in s.seats.values(): h.match.region, h.match.spawn = x[:2]
+    def spinners(s):
+        """Only for the log: how full Vosik's three spinners are and whether the script counts the shank at each as alive, a line per change. The script's own lines end after a fixed number: on 30 Dec 2026 nobody could tell afterwards why ten minutes of filling never filled all three."""
+        V = next((i.V for i in s.run.h.instances.values() if not i.dead and "drain_at" in i.V and "deliveries" in i.V), None); now = V and (tuple(V["deliveries"].get(l, 0) for l in range(3)), tuple(V["eater_seen_at"].get(l, 0) > 0 for l in range(3))); was = s.__dict__.get("spin_"); s.spin_ = now
+        if not now or not was: return
+        for l, side in enumerate(("centre", "right", "left")):
+            if now[0][l] != was[0][l]: s.log(f"   RAID: spinner {l} ({side}) {was[0][l]} -> {now[0][l]}" + (", drained" if now[0][l] == was[0][l] - 1 and not V["producing"] else "") + f", all three {now[0]}")
+            if now[1][l] != was[1][l]: s.log(f"   RAID: the shank at spinner {l} ({side}) counts as " + ("alive" if now[1][l] else "dead"))
+    def fighter(s, k, m, came, now, host):
+        """Only for the log: a boss's health as his console tells it, at every twentieth it moves, at most once a second. Vosik may leave by his health (footage), and nobody knows yet whether it is told at all."""
+        strike.Strike.fighter(s, k, m, came, now, host); r = s.run.facts.rows.get(k)
+        if 0x3C not in came or not r or "__boss" not in (r.name or ""): return
+        v = struct.unpack_from("<f", m, 0x3C)[0]; l = s.__dict__.setdefault("hp_said", {}); o = l.get(k)
+        if not o or o[0] != U(m, 0) or abs(o[1] - v) >= .05 and now - o[2] >= 1: l[k] = U(m, 0), v, now; s.log(f"   RAID: {r.name} has {v:.0%} of his health")
+    def credit(s, k, x):
+        """The kill's own line knows only the kind (\"one of 3\"); by now it is known which body it was."""
+        strike.Strike.credit(s, k, x); r = s.run.facts.rows.get(k); s.log(f"   RAID: it was {r.name if r else k}, life {x['life']}")
     def inside(s, now):
         """Only for the phase's own thread, which would stand still. An ambush beside it waits until somebody walks in: after a wipe in the Abyss all six came at once, though the two players had met them one by one over 140 s on the way and stood at the start again (30 Dec 2026)."""
         if s.again: s.again["done"].update(l for l, *_ in s.run.waits() if not l.endswith(".main"))

@@ -1,22 +1,13 @@
-**Trials on every day of the week, supplies in the Enclave, and more of the missions.**
-
-**New**
-- The Enclave has "supplies": a Trials Passage, Passage Coins and ammo syntheses, on any day. A Passage with matches or boons on it is only replaced after a second press. Brother Vance and his calendar stay as they are.
-- Crucible page: the main place shows Trials from Friday to Tuesday, and the game's own list of the week on the other days. On those days Trials stands to the right of Rift.
-- Trials map: Black Shield until 8 January, noon, then Last Exit for one week.
-- The weekly story lists can be played. Which mission belongs to which list is partly our guess.
-- Prison of Elders starts (the Level 28 arena). Nobody has played it yet.
-- Blighted Chalice is back on the map.
+**Wrath of the Machine: the way to Vosik as it was.**
 
 **Fixed**
-- Trials matches without a Passage were counted, and nine wins opened the Lighthouse. Nothing is counted without a Passage now.
-- An Iron Banner week would have shut all other lists on the Crucible page.
-- A friend's rewards were missing on the results page of a mission. The friend did get them.
-- The Will of Crota: nearly all enemies know where to go now.
-- Enemy of My Enemy, Bad Blood and A Symbol of Honor: some things the Ghost should scan were not there.
-- One cause of the endless black screen at the start of a patrol. It was rare, and it was not the only one.
+- One full spinner is enough now, then all three give SIVA Charges. Before, all three had to be full at the same time, and two players could hardly get there. Checked against four videos from 2016 to 2026.
+- A spinner loses a charge every 13 seconds instead of every 7, and the message comes with each one.
+- Prison of Elders: the arena you choose is the one that starts.
 
 **Known**
-- Ammo syntheses do not work on patrol yet. In missions, strikes and raids nobody has tried them.
+- Vosik leaves after three rounds of damage. In the real raid strong teams needed fewer.
+- Not seen in the real game yet: how Atheon in the Vault of Glass sends players away.
+- Ammo syntheses do not work on patrol yet.
 - A patrol or strike can still start with a black screen. Close the game and start it again.
 - In patrols the game can crash while a public event is running.
