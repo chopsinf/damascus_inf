@@ -59,10 +59,16 @@ When you open your game to others, their logs arrive in logs\\from-friends.
 You do not want that? Make a file app\\user\\logs.txt with the word no in it: no log is kept, and nothing is sent,
 your reports included.
 
-When you play alone with bots, your PC writes down how you and they move and shoot, for the bots to learn from.
-That stays on your PC (app\\logs\\play) and is never sent. You do not want it?
-Make a file app\\user\\record-play.txt with the word off in it.
-While you play, the bots look at what you carry, as the inspect screen shows it. That is not written down.
+On a star whose owner has switched it on, the bots learn from how everybody there plays. Your Crucible matches with
+bots are then written down (app\\logs\\play) and go to the owner of that star: where you stand, your health,
+crouching, shots and kills, your class, subclass, kinds of guns and what your exotic armor does, also the map, mode,
+date and time, your team, your active skills, the gun in your hands, and when the bots can see you. No name, account,
+address or chat. You do not want that? Make a file app\\user\\play.txt with the word no in it: nothing about you is
+written down any more, and a match that is just being written is thrown away. What the star has already got stays
+there; nothing in it says who it was.
+Without a star, or on any other one, only matches you play alone with bots are written down, without what you wear,
+and they stay on your PC; the same file ends that too.
+While you play, the bots look at what you carry, as the inspect screen shows it, whatever that file says.
 
 HOW TO GET RID OF IT
 Close the game, move your two folders of the game out of this folder, then delete the folder. Your characters are in it.
@@ -74,7 +80,7 @@ Free software, GPL-2.0-or-later, the source is in app\\source. Whose work it sta
 Not affiliated with Bungie. The game belongs to Bungie.
 '''
 STORY = os.environ.get('D1_PACK_STORY') != '0'      # the missions, their scripts (2 MB) and Project Tiger's tables for them go along since 0.1.29 (the user, 30 Dec 2026); 0: without, as before; also in make_kit.py
-VERSION = os.environ.get('D1_VERSION') or '0.1.47'      # one higher for every release: people's copies only take a higher one
+VERSION = os.environ.get('D1_VERSION') or '0.1.48'      # one higher for every release: people's copies only take a higher one
 def tools():
     """Names under tools/, and those that are named but not there."""
     got, todo, T = set(), list(START), R / 'tools'; todo += [f'{m.split(".")[0]}.py' for f in cz.MAC if f.endswith('.py') for m in make_python.needs((R / 'mac' / f).read_text(encoding='utf-8'))]      # a star (mac/) needs its own: starkeys.py, together.py

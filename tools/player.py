@@ -231,7 +231,12 @@ class Crates:
         """Under which name each copy came into the match. It is often not the one in who.json: the next match's search begins a second after the last one, before the game has taken the new name. Whether it is the one on people's screens has not been looked at yet."""
         for m in re.finditer(rb'introduces itself: [0-9a-f]*?01000000([0-9a-f]{2})0000d1[0-9a-f]*?4064757240((?:[0-9a-f]{2}){1,40}?)40(?:3[0-9]|6[1-6]){8}', t):
             s.names[s.whose(g, int(m[1], 16) + 1)] = bytes.fromhex(m[2].decode()).decode('latin-1')
+    lift = None
     def good(s, n, who):
+        """How good copy n plays in this match: as ever, but at least as good as a flawless card on the other side asks for (tools/bar.py)."""
+        if s.lift is None: import bar; s.lift = bar.Lift(s.copies)
+        s.lift.look(time.time(), s.match); return s.lift.good(s, n, who, s.plain(n, who))
+    def plain(s, n, who):
         """How good copy n plays: as the name in who.json says. With D1_SEEN_NAME=1 as the name says under which it came into the match; off until a picture has shown that this is the one people see."""
         x = s.names.get(n); flat = lambda y: y.replace(' ', '_').lower()
         if os.environ.get('D1_SEEN_NAME') != '1' or not x or not x.isascii() or who and flat(who.get('name') or '') == flat(x): return squad.skill(who)      # the game writes a space as _
@@ -302,7 +307,7 @@ class Player(threading.Thread):
         s.shot_at = now
         if s.guns[s.gun].kind == 'sniper' and s.feet: s.burnt = tuple(s.feet), now + 10
         s.next = now - .033 + max(s.guns[s.gun].beat, s.slow * .8) * s.r.uniform(.9, 1.1); s.count['shots'] += 1; return False
-    burnt = door = None; edge_at = -99; kept = doing = ''; loading = None; sup_at = shot_at = -99; edge = None; held_from = held_last = 0; go_till = 0; sheet = None; threats = None; nook_at = -9; nook_to = None; out = None; words = None; will = None; near_at = 0      # words: what the team writes and reads (words.py); will: (order of a person, until)
+    burnt = door = None; edge_at = -99; kept = doing = ''; loading = None; sup_at = shot_at = -99; may = staticmethod(lambda n: True); edge = None; held_from = held_last = 0; go_till = 0; sheet = None; threats = None; nook_at = -9; nook_to = None; out = None; words = None; will = None; near_at = 0      # words: what the team writes and reads (words.py); will: (order of a person, until)
     fresh = other = None; zoom = 100; scoped = held = 0; peer = 0; spy = 0
     def sight(s, d):
         """Is the gun's sight worth it from here? A sniper always, a shotgun and a rocket never, the others from their own distance on."""
@@ -1169,7 +1174,7 @@ def main():
     voice = collections.defaultdict(words.Words) if os.environ.get('D1_CHAT') != '0' else None
     had, first = (world.name, news(world.name)), world.name; sides = collections.defaultdict(Side); l = [Player(n, g, sides, float(a['SKILL']) if 'SKILL' in a else squad.skill(squad.person(n)), end, a.get('FIGHT', '1') != '0', track) for n in copies]; [(setattr(p, 'crates', crates), setattr(p, 'no', {}), setattr(p, 'crew', l), setattr(p, 'words', voice), p.start()) for p in l]
     for p in l: print('player', p.n, 'is', (p.who or {}).get('name', 'nobody'), 'skill', p.skill, flush=True)
-    mem = recall(world.name, l, crates); import lessons; rec = lessons.Recorder(l, crates, lambda: world.name); rec.start(); own = os.environ.get('D1_PERSON', '1'); eye = threat.Threats(l, crates, lessons.PERSON, lessons.weapon, rec.kits, rec.hand, int(own) if own.isdigit() else 1); sheet = Sheet(l, crates, lambda: world.name, lessons.PERSON); crates.told = lambda g, t: (rec.told(g, t), eye.told(g, t), sheet.told(g, t)); [(setattr(p, 'threats', eye), setattr(p, 'sheet', sheet)) for p in l]; print(sheet.on(), flush=True)
+    mem = recall(world.name, l, crates); import lessons; rec = lessons.Recorder(l, crates, lambda: world.name); rec.start(); own = os.environ.get('D1_PERSON', '1'); eye = threat.Threats(l, crates, lessons.PERSON, lessons.weapon, rec.kits, rec.hand, int(own) if own.isdigit() else 1); may = Told(lessons.agrees); [setattr(p, 'may', may) for p in l]; sheet = Sheet(l, crates, lambda: world.name, lessons.PERSON, may=may); crates.told = lambda g, t: (rec.told(g, t), eye.told(g, t), sheet.told(g, t)); [(setattr(p, 'threats', eye), setattr(p, 'sheet', sheet)) for p in l]; print(sheet.on(), flush=True)
     while time.time() < end and any(p.is_alive() for p in l):
         time.sleep(3 if time.time() % 9 < 6 else 1); world.look(); k = (world.name, news(world.name))
         if k != had: had = k; g = ground.load(world.name, seeds if world.name == first else ()); [setattr(p, 'fresh', g) for p in l]
@@ -1186,9 +1191,16 @@ SWITCHES = 'LEARNT READY_FINGER NOTICE KEEP_GUN LATE_NADE ARRIVE STAND SAFE_HELP
 DOOR = 3      # seconds the scope stays on an opening nobody comes out of
 SHOOT = 25      # metres: nearer than this somebody in plain view is shot at first (D1_SHOOT)
 DOING = {'SUPER': 'super', 'LB': 'grenade', 'RB': 'punch', 'X': 'load', 'Y': 'swap', 'HEAVY': 'swap'}      # what the hands are at while the gun cannot shoot
+class Told:
+    """Who may be written about at all (lessons.agrees), asked for every three seconds."""
+    def __init__(s, agrees): s.agrees = agrees; s.kept = {}
+    def __call__(s, n):
+        t = time.time(); k = s.kept.get(n)
+        if k is None or t - k[0] > 3: k = s.kept[n] = t, bool(s.agrees(n))
+        return k[1]
 class Sheet:
-    """One line a match in logs/play/matches.txt and in heads.txt: which switches were on, and for each test player skill, class, guns, kills and falls, against people apart, shots, hits, seconds from seeing somebody to the first shot. No names, of nobody. The line of a match that still runs is written again every 15 s, so that one is left when the program is ended."""
-    def __init__(s, crew, crates, world, person, root=R): s.crew, s.crates, s.world, s.person, s.file = crew, crates, world, person, os.path.join(root, 'logs', 'play', 'matches.txt'); s.lock = threading.Lock(); s.why = ''; s.begin()
+    """One line a match in logs/play/matches.txt and in heads.txt: which switches were on, and for each test player skill, class, guns, kills and falls, against people apart, shots, hits, seconds from seeing somebody to the first shot. No names, of nobody, and of a person who has not said yes nothing at all, also not what the test players did against them. The line of a match that still runs is written again every 15 s, so that one is left when the program is ended."""
+    def __init__(s, crew, crates, world, person, root=R, may=lambda n: True): s.may = may; s.crew, s.crates, s.world, s.person, s.file = crew, crates, world, person, os.path.join(root, 'logs', 'play', 'matches.txt'); s.lock = threading.Lock(); s.why = ''; s.begin()
     def begin(s): s.match = s.crates.match; s.t0 = s.last = s.wrote = 0; s.P = {}; s.K = collections.Counter(); s.people = {}; s.base = None
     @staticmethod
     def on(): off = [x for x in SWITCHES if os.environ.get('D1_' + x) == '0']; w = os.environ.get('D1_WITS', 'skill'); return f'rules {w} | on: ' + (' '.join(x for x in SWITCHES if x not in off) or 'none') + (' | off: ' + ' '.join(off) if off else '')
@@ -1197,7 +1209,9 @@ class Sheet:
     def look(s, p, now, n, was):
         """Asked at every look of a fight; n: how often the trigger has gone, by the game's own count."""
         try:
-            foe = p.foe; all_ = (p.all_ or (0, {}))[1]; hp = all_[foe][4] if foe in all_ else None; a = s.of(p.n); w = int(bool(s.person(s.seat(foe))))
+            foe = p.foe
+            if not s.may(s.seat(foe)): return
+            all_ = (p.all_ or (0, {}))[1]; hp = all_[foe][4] if foe in all_ else None; a = s.of(p.n); w = int(bool(s.person(s.seat(foe))))
             with s.lock:
                 if a['shot'] and now - a['shot'][0] > .4: a['shot'] = None
                 if a['shot'] and a['shot'][1] == foe and hp is not None and hp < a['shot'][2] - .02: a['hits'][a['shot'][3]] += 1; a['shot'] = None
@@ -1216,7 +1230,7 @@ class Sheet:
         now = time.time(); ours = {p.n for p in s.crew}
         for m in re.finditer(r'GAME: seat (\d+) killed seat (\d+)', text):
             k, v = s.seat(int(m[1])), s.seat(int(m[2]))
-            if k is None or v is None or k == v: continue
+            if k is None or v is None or k == v or not s.may(k) or not s.may(v): continue
             with s.lock:
                 for n in (k, v): s.person(n) and s.people.setdefault(n, f'p{len(s.people) + 1}')
                 s.K[k, 'K'] += 1; s.K[v, 'D'] += 1; s.K[k, 'KP'] += bool(s.person(v)); s.K[v, 'DP'] += bool(s.person(k)); s.t0 = s.t0 or now; s.last = now
@@ -1263,7 +1277,7 @@ def recall(name, l, crates):
         if k and k is not v: k.own.been(now, 'K', k.feet); k.anger.killed(now)
         if v and a != b:
             v.own.been(now, 'D', v.feet)
-            if person and v.lost and now - v.lost[0] < 5: m.write([('P', v.lost[1])])
+            if person and v.may(a) and v.lost and now - v.lost[0] < 5: m.write([('P', v.lost[1])])
     crates.fell = fell; print('remembers', m.matches, 'matches of', name, flush=True); return m
 def news(name):
     """Changes with every 30 KB somebody has walked."""

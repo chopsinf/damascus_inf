@@ -476,7 +476,7 @@ def star_told(x):
     """What a star says about itself and who is on it, looked at before anybody gets it. None: this host is no star."""
     if not isinstance(x, dict): return None
     few = lambda v, a, b: v if type(v) is int and a <= v <= b else a; word = lambda v, n: ''.join(c for c in str(v) if c.isprintable())[:n]; l = [p for p in x.get('people', ())[:40] if len(p) == 5 and type(p[0]) is int and 0 < p[0] < 32]
-    return dict(name=clean_name(str(x.get('name')).encode()), own=x.get('own') is True, people=[[p[0], clean_name(str(p[1]).encode()), word(p[2], 40), few(p[3], 0, 31), few(p[4], 0, 9999)] for p in l], can=[c for c in ('bring', 'in') if c in (x.get('can') or ())], knows=x.get('knows') is True, coming=[n for n in (x.get('coming') or ())[:32] if type(n) is int and 0 < n < 32], invited=[n for n in x.get('invited', ())[:12] if type(n) is int and 0 < n < 32], at=word(x['at'], 600) if re.fullmatch(r'[\w.:=~,\[\]-]{3,600}', str(x.get('at') or '')) else '', say=[few(x['say'][0], 0, 1 << 30), word(x['say'][1], 12), few(x['say'][2], 0, 31)] if x.get('say') else None)
+    return dict(name=clean_name(str(x.get('name')).encode()), own=x.get('own') is True, people=[[p[0], clean_name(str(p[1]).encode()), word(p[2], 40), few(p[3], 0, 31), few(p[4], 0, 9999)] for p in l], can=[c for c in ('bring', 'in') if c in (x.get('can') or ())], knows=x.get('knows') is True, asks=isinstance(x.get('writes'), list), writes=[n for n in (x['writes'] if isinstance(x.get('writes'), list) else ())[:32] if type(n) is int and 0 < n < 32], coming=[n for n in (x.get('coming') or ())[:32] if type(n) is int and 0 < n < 32], invited=[n for n in x.get('invited', ())[:12] if type(n) is int and 0 < n < 32], at=word(x['at'], 600) if re.fullmatch(r'[\w.:=~,\[\]-]{3,600}', str(x.get('at') or '')) else '', say=[few(x['say'][0], 0, 1 << 30), word(x['say'][1], 12), few(x['say'][2], 0, 31)] if x.get('say') else None)
 class Callers:
     """Whoever has called and not shown a code yet. There is no end of strangers and of what they can open, so they may have only a few places; but a new one is never turned away, or 200 of them would keep the friends out (28 Dec 2026): somebody has to go for them, first of all who has said nothing at all, then the oldest.
     From one address only EACH at a time; not from this PC's own, because everybody who comes through the tunnel has that one."""
@@ -615,7 +615,7 @@ def host(port, mine, guests, codes, also=0):
     carrier = [None]; calm = [time.time()]
     def offered(k, x):
         """A guest says how many bots they would bring: who of them is here or on the way, and their names. Only words; what they may speak for is lend()'s business."""
-        few = lambda v, a, b: max(a, min(b, v)) if type(v) is int else a; l = x.get('expect'); w = x.get('names'); k.offer = dict(tells='expect' in x, fits=x.get('fits') is True, bots=few(x.get('bots'), 0, len(HELPERS)), expect=[n for n in HELPERS if n in (l if isinstance(l, list) else ())], names={n: clean_name(str(w[str(n)]).encode()) or f'Bot {n}' for n in HELPERS if str(n) in w} if isinstance(w, dict) else {}, friend=x.get('friend') if x.get('friend') in ('with', 'against') else 'with')
+        few = lambda v, a, b: max(a, min(b, v)) if type(v) is int else a; l = x.get('expect'); w = x.get('names'); k.offer = dict(tells='expect' in x, fits=x.get('fits') is True, bots=few(x.get('bots'), 0, len(HELPERS)), expect=[n for n in HELPERS if n in (l if isinstance(l, list) else ())], names={n: clean_name(str(w[str(n)]).encode()) or f'Bot {n}' for n in HELPERS if str(n) in w} if isinstance(w, dict) else {}, friend=x.get('friend') if x.get('friend') in ('with', 'against') else 'with', write=x.get('write') == 'yes')
     gave = {}      # number -> when it handed the bots on
     void = {}      # number -> when the bots were taken from it because none came
     def none_came(k, sec): return time.time() - void.get(k.theirs[0], -1e9) < sec
@@ -760,7 +760,7 @@ def host(port, mine, guests, codes, also=0):
             ring and (ring.look(), [(k.__dict__.update(ended=True), threading.Thread(target=out, args=(k,), daemon=True).start()) for k in list(links.values()) if k.up and k.key and k.key not in ring.keys and not k.__dict__.get('ended')])
             c = choose() if NOGAME else None; l = [[n, k.person, round(k.trip * 1000)] for n, k in sorted(list(links.items()), key=lambda y: y[0]) if k.up and n in k.open]
             if c: l += [[n, c.offer['names'].get(n) or f'Bot {n}', round(c.trip * 1000)] for n in sorted(list(c.open)) if n in HELPERS]
-            x = dict(carry=dict(by=c.theirs[0], bots=c.offer['bots'], expect=c.offer['expect']) if c else None, port=port, on=l, taken=sorted({n for k in list(links.values()) if k.up for n in k.taken}), public=stun.me(), nat=stun.kind(), ways={n: k.way for n, k in list(links.items()) if k.up}, star=dict(name=own_name() or 'Star', people=star(), coming=teams.told()[2]) if teams else None); y = dict(x, on=[z[:2] for z in l], star=teams and ([z[:4] for z in x['star']['people']], *teams.told(), place[0]))
+            x = dict(carry=dict(by=c.theirs[0], bots=c.offer['bots'], expect=c.offer['expect']) if c else None, port=port, on=l, taken=sorted({n for k in list(links.values()) if k.up for n in k.taken}), public=stun.me(), nat=stun.kind(), ways={n: k.way for n, k in list(links.items()) if k.up}, star=dict(name=own_name() or 'Star', people=star(), coming=teams.told()[2], **(dict(writes=sorted(n for n, k in list(links.items()) if k.up and k.offer and k.offer['write'])) if collects() else {})) if teams else None); y = dict(x, on=[z[:2] for z in l], star=teams and ([z[:4] for z in x['star']['people']], *teams.told(), place[0]))
             if y != was or time.time() - at > 2:
                 was, at = y, time.time(); tell(**x); b = dict(here=[[mine[0], own_name(), 0], *l, *([n, w, 0] for n, w in list(helpers.items())[:11])], friend=c.offer['friend'] if c else own_wish(), direct=DIRECT, **(dict(carry=c.theirs[0] if c else 0, plays=SKILL if c else 0) if NOGAME else {}))
                 for k in list(links.values()):
@@ -809,6 +809,19 @@ def own_wish():
     try:
         with open(os.path.join(os.path.dirname(os.environ.get('D1_PLAYERFILE') or 'user/x'), 'friend.txt'), encoding='utf-8') as h: return h.read(20).strip() or 'with'
     except (OSError, ValueError): return 'with'
+COLLECTS = [0, False]
+def collects():
+    """This star: does it write down how people play, for the bots (lessons.py)? Looked at every ten seconds."""
+    if time.time() - COLLECTS[0] > 10:
+        try: import lessons; COLLECTS[:] = time.time(), lessons.collects()
+        except Exception: COLLECTS[:] = time.time(), False
+    return COLLECTS[1]
+def own_yes():
+    """user/play.txt: may this person's matches be written down for the bots, on a star that does that (lessons.py)? Without the file yes; with it only if yes stands in it."""
+    try:
+        with open(os.path.join(os.path.dirname(os.environ.get('D1_PLAYERFILE') or 'user/x'), 'play.txt'), encoding='utf-8-sig') as h: return 'yes' if h.read(20).strip().lower() == 'yes' else 'no'
+    except FileNotFoundError: return 'yes'
+    except (OSError, ValueError): return 'no'
 def clean_name(b): return ''.join(c for c in b[:60].decode('utf-8', 'ignore') if c.isprintable() and c < '\ue000').strip()[:15]      # it comes from another PC: letters only
 def newest():
     """When the kit was packed: beside us in a guest's folder, in friend-kit on the PC that hosts."""
@@ -969,7 +982,9 @@ def join_party(l, code, me, hole):
     wish = [{}]
     def bring(k):
         """Our own bots for a party whose host has no game: told to such a host only, again when something about them changes, and now and then."""
-        x = dict(wish[0], friend=own_wish(), fits=True, skill=SKILL) if k.carrier is not None and wish[0].get('bots') else dict(bots=0); was, at = k.__dict__.get('said', (dict(bots=0), 0))
+        x = dict(wish[0], friend=own_wish(), fits=True, skill=SKILL) if k.carrier is not None and wish[0].get('bots') else dict(bots=0)
+        if k.star and k.star['asks']: x['write'] = own_yes()      # to a star that collects only
+        was, at = k.__dict__.get('said', (dict(bots=0), 0))
         if x != was or x['bots'] and time.time() - at > 5: k.said = x, time.time(); k.frame(CARRY, 0, json.dumps(x).encode())
     def lent(k, x): l = tuple(n for n in HELPERS if n in x['numbers']) if wish[0].get('bots') else (); l != k.lent and k.lend(l)
     def news():

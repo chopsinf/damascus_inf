@@ -8,7 +8,7 @@ Try it beside a running game, from a terminal: crew.py PERSON=1 BOTS=3 [SECS=900
 import ctypes, json, os, queue, re, subprocess, sys, threading, time, urllib.request; from ctypes import wintypes as w; from pathlib import Path
 FIRST = (2, 3, 4, 5, 6); MORE = (20, 21, 22, 23, 24, 25); MOST = len(FIRST) + len(MORE)      # with one person twelve, a full match of six against six. D1_MORE (tests): five wanted, and six more by themselves for such a list, as in bots.py
 EACH, FREE = 1.1, 3.0                                           # GB counted for a copy (measured 28 Dec 2026 with three in a Clash match: asks for 0.83 to 0.98, in memory 0.9 while loading, 0.13 to 0.25 while playing), and GB that must stay free for the person's game and the PC
-TOOLS = 'crew bots regroup roster people faces together player squad paths memory ground known netpack words team mood wits medic afoot lessons threat'.split()      # the programs this needs, and what of server/data beside the server's own: for the packing of a release, and tools/crewtest.py plays with these alone
+TOOLS = 'crew bots regroup roster people faces together player squad paths memory ground known netpack words team mood wits medic afoot lessons threat bar'.split()      # the programs this needs, and what of server/data beside the server's own: for the packing of a release, and tools/crewtest.py plays with these alone
 DATA = ('ground.bin', 'zones', 'places.json', 'names.json', 'roster.json', 'faces.json', 'rift.json')
 HIDDEN, LOW = 0x08000000, 0x4000                                # no console window; below normal priority: the person's own game comes first
 KEEP = ('D1_NET', 'D1_HOSTNET', 'D1_MAP', 'D1_MATCH', 'D1_MORE', 'D1_PARTY', 'D1_PARTY_FILE', 'D1_CORES', 'D1_PEOPLE', 'D1_LIVE_BASE', 'D1_WITS', 'D1_LEARNT', 'D1_READY_FINGER', 'D1_NOTICE', 'D1_KEEP_GUN', 'D1_LATE_NADE', 'D1_ARRIVE', 'D1_STAND', 'D1_FIT', 'D1_DODGE', 'D1_SCOPE', 'D1_REACT', 'D1_OUTRANGED', 'D1_FAR_HOLD', 'D1_TWO_SHOTS', 'D1_COVERED_WAY', 'D1_SHOOT', 'D1_HOLD_DOOR', 'D1_OTHER_EDGE', 'D1_LANE_SENSE', 'D1_SENSE', 'D1_SAFE_HELP', 'D1_SEEN_NAME', 'D1_BEST_AIM', 'D1_TEAMPLAY', 'D1_CHAT', 'D1_ROAM', 'D1_GROUP', 'D1_CHEAP', 'D1_SCENE', 'D1_AWAIT', 'D1_WAITS')      # the last four: the savings of copies without a picture, to be turned off on somebody's PC without a new version. Everything else D1_.. is the person's own: codes, presses, folders
@@ -50,7 +50,7 @@ class Crew:
         Until 29 Dec 2026 only what Beside had learned: the number came from a setting, and a PC could promise more than it has room for."""
         now = time.monotonic()
         if s.p and s.wish >= MOST and (l := s.expect()): s.can = len(l); s.weighed = now
-        elif now - s.weighed > 60: s.can = min(cores(), len(s.copies()) + room(memory())); s.weighed = now      # not at every look: other programs take and give memory all the time
+        elif now - s.weighed > 60: s.can = min(cores(), len(s.copies()) + room(memory(), 0.0, len(s.copies()))); s.weighed = now      # not at every look: other programs take and give memory all the time
         return max(0, min(MOST, s.beside.limit()[0], s.can))
     def there(s): return len(s.copies())
     def copies(s):
@@ -116,7 +116,10 @@ def used(p):
 def memory():
     """GB that can still be had, whichever ends first: the memory itself or what Windows lends with its swap file."""
     b = (ctypes.c_uint64 * 8)(); b[0] = 64; K.GlobalMemoryStatusEx(b); return min(b[2], b[4]) / 2**30
-def room(free, owed=0.0): return max(0, int((free - FREE - owed) / EACH))
+TEAM, LEAST = 3, 1.5      # the first three are a whole team of opponents in Trials: for them less has to stay free. With 3 GB for everybody two people met only two bots (the user, 31 Dec 2026: 4.4 GB free, 1.7 of it kept for the two that loaded)
+def room(free, owed=0.0, have=TEAM):
+    """How many more fit beside the ones that run (have)."""
+    n = max(0, int((free - FREE - owed) / EACH)); return max(n, min(TEAM - have, int((free - min(FREE, LEAST) - owed) / EACH))) if have < TEAM else n
 ONCE = 99      # how many may load at the same time; mac/crew_mac.py sets 2: more, and their sign-in takes too long and is given up
 def real():
     """The processor's real cores, not the two halves Windows shows of each."""
@@ -181,8 +184,8 @@ class Beside:
             if s.good >= 2 and time.time() - s.failed.get(s.most + 1, 0) > s.DAY: s.most, s.good = s.most + 1, 0; s.most = None if s.most >= min(MOST, s.fixed()) else s.most; s.log('the game keeps its pace: one bot more may come')
         l and s.save(); s.seen = 0; s.l, s.all, s.cut, s.hard = [], [], False, False
 def missing(free):
-    """GB more that have to be free before the first bot comes, up to the next half: room() is 1 from FREE + EACH on."""
-    return max(1, -int(-2 * (FREE + EACH - free) // 1)) / 2
+    """GB more that have to be free before the first bot comes, up to the next half: room() is 1 from LEAST + EACH on."""
+    return max(1, -int(-2 * (min(FREE, LEAST) + EACH - free) // 1)) / 2
 TOLD = [None]
 def steady(free):
     """The free memory as it is told: another figure only after a change of 0.6 GB. It goes up and down by 0.1 all the time, and the notice said 8 and 7.5 GB in turns, every few seconds (30 Dec 2026)."""
@@ -192,7 +195,7 @@ def tight(n, k, why, free=None):
     """The sentence for the person when only k of n can be there. free: GB that can be had now; with none there it says how much is missing (shim/src/wait.rs reads it out of this)."""
     if k >= n: return ''
     if why in ('shared', 'slow'): return (f"This PC can carry {'1 bot' if k == 1 else f'{k} bots'} beside the game: " if k else 'This PC cannot carry bots beside the game: ') + ('its graphics are a part of the processor, and ' + ('more' if k else 'they') + ' would slow your own game down.' if why == 'shared' else 'with ' + ('more of ' if k else '') + 'them your own game became slow.') + ' With a friend whose PC brings the bots there can be more.'
-    return ('There is no room for bots on this PC right now: ' if not k else f"There is room for only {'one bot' if k == 1 else f'{k} bots'} on this PC right now: ") + ('each one is a whole game and needs about 1.5 GB of memory, and 3 GB have to stay free. Closing other programs helps.' + (f' Missing for the first: {missing(free):g} GB.' if free is not None and not k else '') if why == 'memory' else 'the processor has to have enough left for your own game.')
+    return ('There is no room for bots on this PC right now: ' if not k else f"There is room for only {'one bot' if k == 1 else f'{k} bots'} on this PC right now: ") + ('each one is a whole game and needs about 1.5 GB of memory, and some has to stay free for your own game. Closing other programs helps.' + (f' Missing for the first: {missing(free):g} GB.' if free is not None and not k else '') if why == 'memory' else 'the processor has to have enough left for your own game.')
 
 # ---- the program behind it
 def presses():
@@ -251,7 +254,7 @@ class Serve:
     def __init__(s, root, person, game=None):
         s.root, s.person, s.standin = root, person, game; s.n = 0; s.copies = {}; s.head = None; s.playing = (); s.changed = 0; s.last = 0; s.said = None; s.words = ''; s.off = 0; s.big = s.small = 0; s.tried = -1e9; s.seated = set(); s.orders = queue.Queue(); s.live = []; s.lock = threading.Lock(); s.spare = 0; s.due = []; s.limit = 99, False, ''
         sys.argv = ['bots.py']; sys.path.insert(0, str(root / 'tools')); os.chdir(root); import bots, regroup, roster, together
-        s.b, s.g, s.r, s.t = bots, regroup, roster, together; bots.CREW = ''; s.cycle = bots.Cycle(); s.watch = bots.Watch(); s.heads = bots.Heads()
+        s.b, s.g, s.r, s.t = bots, regroup, roster, together; bots.CREW = ''; s.cycle = bots.Cycle(); import bar; s.bar = bar.Seats(roster, s.open, bots.PEOPLE, s.say); s.cycle.other = s.bar.another; s.watch = bots.Watch(); s.heads = bots.Heads()
         regroup.C = []; regroup.ASK = person; regroup.BOTS = (*FIRST, *MORE); regroup.LEAD = False; regroup.MENUS = False; regroup.WAITS = True; regroup.QUICK[0] = True; regroup.a.clear(); roster.TELL = lambda n, l: regroup.live(n, l); s.group = regroup.Group()
         (root / 'logs' / 'crew').mkdir(parents=True, exist_ok=True); (root / 'logs' / 'seq').mkdir(exist_ok=True)
     say = staticmethod(lambda t: print(time.strftime('%H:%M:%S'), t, flush=True))
@@ -304,6 +307,9 @@ class Serve:
         """Its game or its server is gone, or it hangs: again, and more and more slowly when it ends at once every time."""
         c.fails = 1 if time.time() - c.began > 180 else c.fails + 1; c.end(); c.next = time.time() + (0 if c.fails == 1 else min(120, 5 * 2 ** c.fails)); s.cycle.at.pop(c.n, None); s.say(f'copy {c.n} {why}, again' + (f' in {c.next - time.time():.0f} s' if c.fails > 1 else ''))
     # -- the whole
+    def open(s, n):
+        """May somebody else sit at copy n now? In orbit or in the search, as for bots.Cycle."""
+        c = s.copies.get(n); return bool(c and c.ready and c.on() and not s.busy(n) and 'in_world' not in (w := s.g.where(n)) and w.endswith(' since'))
     def busy(s, n): return bool(s.cycle.at.get(n, (0, 0, False))[2])      # in a match, or on the way out of one
     def target(s, now):
         """Which copies are wanted."""
@@ -335,7 +341,7 @@ class Serve:
         for n in s.watch.look(now) if run else (): s.lost(s.copies[n], 'hangs')
         why = ''; new = [n for n in want if n not in s.copies]; dead = [c for c in s.copies.values() if not c.game and c.n in want and now >= c.next]; owed = sum(max(0, EACH - used(c.game)) for c in run if c.game and now - c.began < 90)      # those that are still loading take theirs in a moment
         most = max(cores(), len(want) if s.standin and not os.environ.get('D1_BOTS_MOST') else 0) + (6 if os.environ.get('D1_MORE') and any(n in MORE for n in want) else 0)
-        full = sum(bool(c.game) for c in s.copies.values()); free = memory(); left = MOST if s.standin else room(free, owed); fit = min(left, max(0, most - full)); rest = [n for n in want if not (n in s.copies and s.copies[n].game)]; good = [n for n in rest if n not in s.copies or s.copies[n].fails < 3]
+        full = sum(bool(c.game) for c in s.copies.values()); free = memory(); left = MOST if s.standin else room(free, owed, full); fit = min(left, max(0, most - full)); rest = [n for n in want if not (n in s.copies and s.copies[n].game)]; good = [n for n in rest if n not in s.copies or s.copies[n].fails < 3]
         due = sorted({*(n for n in want if n not in rest), *good[:fit]})      # who is here or will come. Told before they have loaded: a search waits for these and no others, and who asks for eight and can have two knows it at once
         if fit < len(good): why = 'memory' if left <= most - full else 'processor'
         if why and good[fit:] != s.held[0] and now - s.held[1] > 20: s.held = good[fit:], now; s.say(f"no room yet for {', '.join(map(str, good[fit:]))}: {why}, {free:.1f} GB free, {FREE:.0f} stay free, {owed:.1f} kept for those that load")      # until 30 Dec 2026 the log only showed that nothing happened
@@ -355,6 +361,7 @@ class Serve:
     def play(s, now):
         """The program that plays them. It is made anew when somebody else sits there, and when others are there than it knows; for the last one not in the middle of a match, unless one plays without a head."""
         all_ = tuple(sorted(c.n for c in s.copies.values() if c.game)); anew = s.cycle.look() if all_ else False
+        if all_ and s.bar.turn(): s.cycle.due = now + 3
         if all_ != s.playing: s.changed = s.changed or now
         else: s.changed = 0
         if not any(c.ready for c in s.copies.values()): s.quiet(); return
@@ -388,6 +395,7 @@ class Serve:
             time.sleep(1.5)
             with s.lock: s.g.C = list(s.live)
             if s.g.C or s.n:
+                s.bar.ask(s.person)
                 try:
                     if s.g.C: s.group.turn()
                     else: s.g.sought()

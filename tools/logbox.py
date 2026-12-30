@@ -101,20 +101,31 @@ class Mail:
                 else: s.tries[z.name] = s.tries.get(z.name, 0) + 1; s.next[z.name] = time.time() + 120
         return n
 
+PLAY = re.compile(r'play-[0-9a-f]{16}\.play\.gz'); PLAYS = 12      # a match for the bots to learn from (lessons.py Post): from D1_PLAYBOX on a member's PC to D1_PLAYIN on a star. PLAYS: from one member in an hour
 # ---- in bridge.py. The folder is in D1_LOGBOX, which only main.py sets, and only when user/logs.txt does not say no
 def send(frame, name):
     """The guest's side. frame(bytes): one piece to the host, in order."""
+    if PLAY.fullmatch(name): return send_play(frame, name)
     d = os.environ.get('D1_LOGBOX'); mine = REPORT.fullmatch(name)
     if not d or not most(name): return
     b = ((Path(os.environ.get('D1_REPORTS') or Path(__file__).resolve().parents[1] / 'reports') if mine else Path(d)) / name).read_bytes()
     if not b.startswith(ZIP) or len(b) > most(name): return
     frame(b'\1' + struct.pack('>I', len(b)) + hashlib.sha256(b).digest() + name.encode())
     for i in range(0, len(b), PIECE): frame(b'\2' + b[i:i + PIECE]); mine and time.sleep(.05)      # a report with a picture may go in the middle of a match: slowly, so that the match has the line
+def send_play(frame, name, rest=.2):
+    """In pieces with a rest between them, about 120 KB a second: whoever begins the next match meanwhile must not notice."""
+    d = os.environ.get('D1_PLAYBOX')
+    if not d: return
+    b = (Path(d) / name).read_bytes()
+    if not b.startswith(b'\x1f\x8b') or len(b) > BIGGEST: return
+    frame(b'\4' + struct.pack('>I', len(b)) + hashlib.sha256(b).digest() + name.encode())
+    for i in range(0, len(b), PIECE): time.sleep(rest); frame(b'\5' + b[i:i + PIECE])
 class Inbox:
     """The host's side, one for all guests. What comes is checked for its size, its sum and its first bytes and laid down under a name made here; it is not unpacked and not opened."""
-    def __init__(s): d = os.environ.get('D1_LOGBOX'); s.to = Path(d) / 'from-friends' if d else None; s.lock = threading.Lock(); s.open = {}; s.when = {}; s.many = []
+    def __init__(s): d = os.environ.get('D1_LOGBOX'); s.to = Path(d) / 'from-friends' if d else None; s.lock = threading.Lock(); s.open = {}; s.when = {}; s.many = []; d = os.environ.get('D1_PLAYIN'); s.play = Path(d) if d else None; s.plays = {}; s.hours = {}; s.worked = 0
     def came(s, n, d, answer):
         """n: the guest's number, given out by us. answer(bytes): tells the guest that it is here."""
+        if d and d[0] in (4, 5): return s.played(n, d, answer)
         if s.to is None or not d: return
         with s.lock:
             if d[0] == 1:
@@ -131,6 +142,34 @@ class Inbox:
                 try: s.keep(n, o[2], bytes(o[3]))
                 except OSError: return
                 answer(b'\3' + o[2].encode())
+    def played(s, n, d, answer):
+        """A match for the bots to learn from. Only size, sum and first bytes are looked at here, for this thread carries a match; the rest is lessons.py settle()'s."""
+        if s.play is None: return
+        with s.lock:
+            if d[0] == 4:
+                s.plays.pop(n, None); now = time.time(); t = s.hours[n] = [x for x in s.hours.get(n, ()) if now - x < 3600]; name = d[37:].decode('ascii', 'ignore')
+                if 41 < len(d) <= 120 and 100 <= (size := struct.unpack('>I', d[1:5])[0]) <= BIGGEST and len(t) < PLAYS and PLAY.fullmatch(name) and s.wanted(): t.append(now); s.plays[n] = [size, d[5:37], name, bytearray()]
+                return
+            if not (o := s.plays.get(n)): return
+            o[3].extend(d[1:])
+            if len(o[3]) < o[0]: return
+            del s.plays[n]
+            if len(o[3]) != o[0] or hashlib.sha256(o[3]).digest() != o[1] or not o[3].startswith(b'\x1f\x8b'): return
+        try:
+            s.play.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if len(list(s.play.glob('play-*'))) >= 60 or shutil.disk_usage(s.play).free < SPARE: return
+            w = s.play / (o[2] + '.new'); w.write_bytes(o[3]); os.replace(w, s.play / o[2])      # no number and no name of whoever sent it
+        except OSError: return
+        answer(b'\3' + o[2].encode())
+        if time.time() - s.worked > 600: s.worked = time.time(); threading.Thread(target=s.work, daemon=True).start()
+    def wanted(s):
+        try: import lessons; return lessons.collects()      # the star's own switch: mac/user/record-play.txt
+        except (ImportError, OSError): return False
+    def work(s):
+        """Every word of what came is looked at apart from here, at the lowest priority."""
+        import subprocess, sys; time.sleep(60)
+        try: subprocess.Popen([*(() if os.name == 'nt' else ('/usr/bin/nice', '-n', '19')), sys.executable, str(Path(__file__).resolve().parent / 'lessons.py'), 'settle', str(s.play.parent)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000040 if os.name == 'nt' else 0)
+        except OSError: pass
     def keep(s, n, name, b):
         s.to.mkdir(mode=0o700, parents=True, exist_ok=True)
         if shutil.disk_usage(s.to).free < SPARE: raise OSError('the disk is nearly full')

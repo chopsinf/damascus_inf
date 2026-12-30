@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """How real people play, for the bots to learn from (the user, 30 Dec 2026: "make sure bots learn from every real player that plays on my star").
 Written down by the program that plays the bots (player.py), from what the bots' own copies of the game are told of everybody in their match anyway. Nobody's game is asked for anything, no PC sends anything more, no server waits for it. A match without a bot in it is not seen.
-Only the lines of those who have said yes (left_out()), also when somebody is alone with bots: everybody on a star is asked once by their own program (main.py, user/play.txt), their PC tells the star yes or no (bridge.py), and the star tells the PC with the bots whose number said yes. Nobody is written down who said no, has not answered or has a version that does not ask; somebody not known in the match: nothing at all.
-Whoever has said yes has the matches written down on their PC sent to the star afterwards (Post here, logbox.py), under a name of chance; one who has not keeps theirs in logs/play. The star looks at every word before it takes one in (settle()).
+On a star whose owner has switched it on (record-play.txt there) the lines of everybody who has not written `no` into app/user/play.txt (left_out()): their PC tells the star so (bridge.py), and the star tells the PC with the bots whose number may be written. A version that cannot say it counts as a no; somebody not known in the match: nothing at all.
+Afterwards the match goes to that star (Post here, logbox.py), under a name of chance. The star looks at every word before it takes one in (settle()). Without a star, or on one without the switch: only somebody alone with bots, on their own PC, and nothing is sent.
 user/record-play.txt (on a star mac/user/record-play.txt): `off` in it, and nothing is written; a number is the most megabytes kept (200), the oldest go first; a star writes and takes in only with this file.
 In a recording there is no name, account, address, clan or word of the chat: p1, p2 .. are the people of one match and b1, b2 .. its bots, by chance and anew each time. logs/play/MAP-DATE.play.gz, private: tools/checkzip.py lets none into a release.
 Lines:  T tenths since the beginning | WHO x y z (cm) health (100ths, 200 = full) low shots sees  |  K tenths killer victim weapon [precise]
@@ -29,7 +29,7 @@ def place(root=R):
     if f := os.environ.get('D1_PARTY_FILE'): return os.path.dirname(f)      # as tools/crew.py
     d = os.path.join(root, 'mac', 'user'); return d if os.path.isdir(d) else os.path.join(root, 'user')      # a star, a PC
 def yes(root=R):
-    """What has the person at this PC said to the question at the first start (main.py): may their matches with others on a star be written down and go to its owner? user/play.txt. None: not asked yet."""
+    """user/play.txt, for the person at this PC: False with `no` in it (or anything but yes), None without the file."""
     try:
         with open(os.path.join(place(root), 'play.txt'), encoding='utf-8-sig', errors='replace') as h: return h.read(20).strip().lower() == 'yes'
     except OSError: return None
@@ -41,14 +41,52 @@ def agreed(root=R):
         with open(f, encoding='utf-8', errors='replace') as h: l = [x.split('\t') for x in h.read(60000).split('\n')]
         return {int(n) for x in l if x[0] == 'writes' and len(x) > 1 for n in x[1].split(',') if n.isdigit()}
     except (OSError, ValueError): return None
-ASKS = False      # main.py puts the question whether one's play may be written down, and the star tells who said yes: not yet. Until then as before: only somebody alone with bots, on their own PC, and nothing is sent
+def collects(root=R):
+    """On a star: is what people play there written down for the bots, and taken in? Only with the file record-play.txt and no `off` in it. Its members' PCs are told so (bridge.py), and nobody else's."""
+    return any(os.path.exists(os.path.join(root, d, 'record-play.txt')) for d in ('user', os.path.join('mac', 'user'))) and bool(wanted(root))
+ASKS = None      # tests: True on such a star, False anywhere else. None: as user/party.txt has it
+SEEN = {}
+def asks(root=R):
+    """Is this PC on a star that collects? Then everybody there is written down who has not written `no` into app/user/play.txt; the owner has told those who play there, and READ ME says what it is (the user, 31 Dec 2026). Without a star, or on another one: only somebody alone with bots, on their own PC, without what they wear, and nothing is sent.
+    A line that is just down does not change it for ten minutes: nobody who said no is to be written down because the star is not heard for a moment."""
+    if ASKS is not None: return ASKS
+    now = time.time(); l = []
+    try:
+        f = os.path.join(place(root), 'party.txt')
+        if now - os.path.getmtime(f) <= 20:
+            with open(f, encoding='utf-8', errors='replace') as h: l = [x.split('\t') for x in h.read(60000).split('\n')]
+    except OSError: pass
+    if any(x[0] == 'writes' for x in l): SEEN[root] = now; return True
+    if l and not any(x[0] == 'state' and x[1:] and x[1] in ('again', 'joining') for x in l): SEEN.pop(root, None)
+    return now - SEEN.get(root, -1e9) < 600
+def fine(root=R):
+    """May the person at this PC be written down with everything? On a star that collects: unless they said no."""
+    y = yes(root); return y is not False if asks(root) else y is True
+def agrees(n, root=R):
+    """May anything about this person be kept: also the line of a match (player.py Sheet) and from where they fought the test players (memory.py)? A test player's number: yes. On a star that collects nobody who said no, or whose version cannot say it."""
+    if not asks(root) or n is not None and not PERSON(n): return True
+    if n is None: return False      # nobody knows who that is
+    return fine(root) if str(n) in ('1', os.environ.get('D1_PERSON', '1')) else n in (agreed(root) or ())
+def taken_back(people, root=R):
+    """Has one of these, who are written down, said no meanwhile? Their own file here, and for others what the star says: only of those it has on it now, for one who has just left says nothing any more; and while the star is not heard, nobody has."""
+    me = {'1', os.environ.get('D1_PERSON', '1')}
+    if yes(root) is False and any(str(n) in me for n in people): return True
+    a = agreed(root) if asks(root) else None
+    if a is None: return False
+    try:
+        with open(os.path.join(place(root), 'party.txt'), encoding='utf-8', errors='replace') as h: l = [x.split('\t') for x in h.read(60000).split('\n')]
+    except OSError: return False
+    on = {x[1]: x[3] != 'offline' for x in l if x[0] == 'person' and len(x) > 3}; return any(str(n) not in me and n not in a and (not on or on.get(str(n), False)) for n in people if n is not None)
+def silent(seat, root=R):
+    """The seats of everybody in the match who may not be written down, also of those who are dead just now or whom only one bot sees."""
+    return {i for i, n in seat.items() if PERSON(n) and not agrees(n, root)} if asks(root) else set()
 def left_out(seat, there, root=R):
     """Of those there: whose line is not written. None: nothing may be written at all."""
     if any(seat.get(i) is None for i in there): return None
-    if not ASKS: return set() if alone_here(seat, there) and yes(root) is not False else None
-    if alone_here(seat, there): return set() if yes(root) else None      # without a yes nothing is written, one's own matches with bots included
-    ok = {str(n) for n in agreed(root) or ()} - {'1', os.environ.get('D1_PERSON', '1')} | ({'1', os.environ.get('D1_PERSON', '1')} if yes(root) else set()); p = {i for i in there if PERSON(seat[i])}; no = {i for i in p if str(seat[i]) not in ok}
-    return None if no == p else no
+    if not asks(root): return set() if alone_here(seat, there) and yes(root) is not False else None
+    if alone_here(seat, there) and fine(root): return set()
+    me = {'1', os.environ.get('D1_PERSON', '1')}; ok = {str(n) for n in agreed(root) or ()} - me | (me if fine(root) else set()); p = {i for i in there if PERSON(seat[i])}; no = {i for i in p if str(seat[i]) not in ok}
+    return None if no == p and not any(str(n) in ok for n in seat.values() if PERSON(n)) else no      # one who may be written down can be dead just now, and is in nobody's sight then: the match goes on, without a word about the others (three people on a star, 31 Dec 2026: every death of the only one ended the recording, and no piece was long enough to be kept)
 def alone_here(seat, there):
     """Is the person at this PC the only real one among those there, and is every seat known?"""
     l = [seat.get(i) for i in there]; p = [str(n) for n in l if PERSON(n)]; return None not in l and len(p) == 1 and p[0] in ('1', os.environ.get('D1_PERSON', '1'))
@@ -127,7 +165,7 @@ class Recorder(threading.Thread):
     """Looks ten times a second at what the heads have just been told; writes packed pieces of 15 s from its own thread. A full disk or any other fault ends the recording, never the bots."""
     def __init__(s, crew, crates, world, root=R, r=None):
         super().__init__(daemon=True); s.crew, s.crates, s.world, s.root, s.r = crew, crates, world, root, r or random.Random(); s.file = None; s.lines = []; s.kills = collections.deque(maxlen=200); s.spent = 0.0; s.looks = 0; s.why = ''; crates.told = s.told; s.kits = Outfits(root) if os.environ.get('D1_KIT') != '0' else None; s.worn = {}; s.hand = Hand() if s.kits else None
-    may = full = False      # may: play.txt holds a yes; full: this match is written with what one wears and holds. Without a yes a match alone with bots is written as before 0.1.41, without any of it (the bots see it all the same while they play: threat.py)
+    may = full = False      # may, full: with what one wears and holds, as fine() has it. Otherwise a match alone with bots is written without any of it (the bots see it all the same while they play: threat.py)
     skip = frozenset(); skip_at = 0; people = None      # skip: whose lines are left out; people: which seats have lines already
     def told(s, g, text):
         """The new lines of the server's log that holds our match: only the kills are taken from it."""
@@ -150,24 +188,27 @@ class Recorder(threading.Thread):
                 time.sleep(5)
             time.sleep(max(.02, 1 / HZ - (time.time() - t)) if most else 5)
     def look(s, t, most):
+        s.doomed and s.wipe()
         c = s.crates; seat = c.seats.get(c.now, {}); P = [types.SimpleNamespace(n=p.n, num=p.num, skill=p.skill, mode=p.mode, k=p.k, pulls=getattr(p, 'pulls', None), gun=getattr(p, 'gun', 0), able=ready(p), all_=a) for p in s.crew if p.alive and (a := p.all_) and t - a[0] < .5 and seat.get(p.num) == p.n]      # taken once: the heads go on meanwhile, and whoever fell between two looks had nothing to read any more (a match in three pieces, 30 Dec 2026)
              # only where the seats' numbers are the ones the eyes tell
         if s.file and (s.match != (c.match, s.world()) or t - s.last > 45): s.shut()
         if not P or os.environ.get('D1_LESSONS') != 'bots' and not any(PERSON(seat.get(i)) for p in P[:1] for i in p.all_[1]): s.kills and not s.file and s.kills.clear(); return      # nobody to learn from
         if os.environ.get('D1_LESSONS') != 'bots':
-            there = P[0].all_[1]
-            if t - s.skip_at > 3 or s.skip_for != {i: seat.get(i) for i in there}: s.skip_at, s.skip_for = t, {i: seat.get(i) for i in there}; s.skip = left_out(seat, there, s.root); s.may = yes(s.root) is True
-            if s.skip is None: s.file and (s.away if s.full and yes(s.root) is False else s.shut)(); return      # somebody is in it who has not said yes, and nobody who has
-            if s.file and s.people & {seat[i] for i in s.skip}: s.away(); return      # said no in the middle of it: what there is of this match goes
+            there = all_there(P)      # whom any of the bots sees, not only the first one: the lines below come from whichever looked last, and somebody with a no stood in them for a moment at the start of a round (31 Dec 2026)
+            if asks(s.root): there = {i for i in there if seat.get(i) is not None}      # a seat not known yet is in no line, and the others go on
+            if t - s.skip_at > 3 or s.skip_for != (there, seat): s.skip_at, s.skip_for = t, (there, dict(seat)); s.skip = left_out(seat, there, s.root); s.skip = s.skip if s.skip is None else s.skip | silent(seat, s.root); s.may = fine(s.root)
+            if s.skip is None: s.file and (s.away if taken_back(s.people, s.root) else s.shut)(); return      # somebody is in it who has not said yes, and nobody who has
+            if s.file and s.skip_at == t and taken_back(s.people, s.root): s.away(); return      # said no in the middle of it: what there is of this match goes
         if not s.file: s.begin(t, most, seat)
         s.people |= {seat.get(i) for i in all_there(P) if PERSON(seat.get(i)) and i not in s.skip}
         s.last = t; q = max(P, key=lambda p: p.all_[0]); all_ = q.all_[1]; does = q.k.does; s.count(P); of = {p.num: p for p in P}; n = int((t - s.t0) * 10); l = [f'T{n}']
         while s.kills:
             g, at, k, v, w, x = s.kills.popleft()
-            if g == c.now and at >= s.t0 and not {k, v} <= s.skip: l.insert(0, f"K{int((at - s.t0) * 10)} {s.who(None if k in s.skip else k, seat)} {s.who(None if v in s.skip else v, seat)} {w.replace(' ', '_')}{' precise' if x else ''}")
+            hush = {i for i in (k, v) if i in s.skip or seat.get(i) is None}      # not known yet, or not to be written down: nobody
+            if g == c.now and at >= s.t0 and not {k, v} <= hush: l.insert(0, f"K{int((at - s.t0) * 10)} {s.who(None if k in hush else k, seat)} {s.who(None if v in hush else v, seat)} {w.replace(' ', '_')}{' precise' if x else ''}")
         own = os.environ.get('D1_PERSON', '1'); own = int(own) if own.isdigit() else 1; mine = next((i for i in all_ if seat.get(i) in (1, own) and i not in s.skip), None); held = s.hand.held(seat[mine], t) if s.hand and mine is not None and s.full and s.may else None
         for i, x in all_.items():
-            if i in s.skip: continue
+            if i in s.skip or seat.get(i) is None: continue      # s.skip: everybody in the match, whoever saw them (silent())
             q = x[3]; me = of.get(i); d = does.get(i, (False, -1, 0))
             sees = (','.join(s.who(p.num, seat)[1:] for p in P if p is not me and (y := p.all_[1].get(i)) and y[2]) or '-') + (f' {me.skill:g} {me.mode}' + (f' g{me.gun} {me.able}' if s.full else '') if me else f' g{held}' if i == mine and held is not None else '')
             l.append(f'{s.who(i, seat)} {q[0] * 100:.0f} {q[1] * 100:.0f} {q[2] * 100:.0f} {x[4] * 100:.0f} {int(d[0])} {s.shots[i]} {sees}')
@@ -192,16 +233,28 @@ class Recorder(threading.Thread):
         if i not in s.no: k = 'p' if PERSON(seat.get(i)) else 'b'; free = [x for x in range(1, 25) if f'{k}{x}' not in s.no.values()]; s.no[i] = f'{k}{s.r.choice(free[:12])}'; s.new.append(i)
         return s.no[i]
     def begin(s, t, most, seat):
-        s.may = s.full = yes(s.root) is True
+        s.may = s.full = fine(s.root)
         d = os.path.join(s.root, 'logs', 'play'); os.makedirs(d, exist_ok=True); keep(d, most)
-        for f in glob.glob(os.path.join(d, '*.part')): t - os.path.getmtime(f) > 120 and os.replace(f, f[:-5])      # left over from a PC that went off; a younger one is still being written by somebody
+        for f in glob.glob(os.path.join(d, '*.part')): f not in s.doomed and t - os.path.getmtime(f) > 120 and os.replace(f, f[:-5])      # left over from a PC that went off; a younger one is still being written by somebody
         s.t0 = s.last = t; s.people = set(); s.worn = {}; s.kit_at = 0; s.no = {}; s.new = []; s.heard, s.shots, s.sum = {}, collections.Counter(), collections.Counter(); s.match = s.crates.match, s.world(); s.kills = collections.deque((k for k in s.kills if t - k[1] < 2), maxlen=200); what = s.crates.what.get(s.crates.now, b'').decode('utf-8', 'replace'); s.lines = [f'# play {1 + s.full} | {s.world()} | {what} | alone {int(s.crates.alone)}']
         s.file = os.path.join(d, f"{s.world()}-{time.strftime('%m%d-%H%M%S', time.localtime(t))}-{os.getpid() % 1000}.play.gz.part"); s.pour()
     def pour(s):
         l, s.lines = s.lines, []; b = gzip.compress(('\n'.join(l) + '\n').encode(), 5, mtime=0) if l else b''
         with open(s.file, 'ab') as h: h.write(b)
     skip_for = None; kit_at = 0
-    def away(s): f, s.file, s.lines = s.file, None, []; os.remove(f)
+    doomed = ()
+    def away(s): f, s.file, s.lines = s.file, None, []; s.doomed = (*s.doomed, f); s.wipe()
+    def wipe(s):
+        """What has to go goes, also when another program (a virus scanner) holds the file just then: emptied if it lets us, and tried again at every look. Until 0.1.44 it stayed there, and counted as a match two minutes later."""
+        left = []
+        for f in s.doomed:
+            try: os.remove(f)
+            except FileNotFoundError: pass
+            except OSError:
+                left.append(f)
+                try: open(f, 'wb').close()
+                except OSError: pass
+        s.doomed = tuple(left)
     def shut(s):
         f, s.file = s.file, None; l, s.lines = s.lines, []
         if l:
@@ -211,7 +264,7 @@ class Recorder(threading.Thread):
         os.replace(f, f[:-5]); d = os.path.dirname(f)      # and what follows from it for the bots here, worked out beside, at the lowest priority
         if os.environ.get('D1_LESSONS') != 'bots': subprocess.Popen([*(() if os.name == 'nt' else ('/usr/bin/nice', '-n', '19')), sys.executable, os.path.abspath(__file__), 'table', d, 'OUT=' + os.path.join(d, 'lessons.json')], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000040 if os.name == 'nt' else 0)
 class Post:
-    """In main.py, asked once a second: hands the matches written down on this PC to the star, one at a time, never while one is being written. Only with a yes in user/play.txt, and only what was written after it."""
+    """In main.py, asked once a second: hands the matches written down on this PC to the star, one at a time, never while one is being written. Only to a star that collects, only what was played on one, and nothing with a no in user/play.txt."""
     def __init__(s, root=R): s.root = root; s.d = os.path.join(root, 'logs', 'play'); s.out = os.path.join(s.d, 'send'); s.now = None; s.at = 0; s.next = 0
     def sent(s):
         try:
@@ -228,14 +281,19 @@ class Post:
             s.now = None
             try: os.remove(os.path.join(s.out, name))
             except OSError: pass
-        if t < s.next or not party or party.state != 'joined' or not party.last.get('star') or not os.path.isdir(s.d) or not yes(s.root) or glob.glob(os.path.join(s.d, '*.part')): return
-        s.next = t + 5; since = os.path.getmtime(os.path.join(place(s.root), 'play.txt')); done = s.sent()
-        f = next((f for f in sorted(glob.glob(os.path.join(s.d, '*.play.gz')), key=os.path.getmtime) if os.path.basename(f) not in done and began(f) > since), None)
+        if t < s.next or not party or party.state != 'joined' or not (party.last.get('star') or {}).get('asks') or not os.path.isdir(s.d) or yes(s.root) is False or glob.glob(os.path.join(s.d, '*.part')): return
+        s.next = t + 5; p = os.path.join(place(s.root), 'play.txt'); since = os.path.getmtime(p) if os.path.exists(p) else 0; done = s.sent()
+        f = next((f for f in sorted(glob.glob(os.path.join(s.d, '*.play.gz')), key=os.path.getmtime) if os.path.basename(f) not in done and began(f) > since and on_star(f)), None)
         if not f: return
         with open(f, 'rb') as h: b = h.read()
         os.makedirs(s.out, exist_ok=True); name = f'play-{os.urandom(8).hex()}.play.gz'      # no time and no number in it
         with open(os.path.join(s.out, name), 'wb') as h: h.write(b)
         s.now = f, name; s.at = t; party.tell('logs ' + name)
+def on_star(f):
+    """Was it written on a star that collects (`# play 2`)? What somebody played alone before, or elsewhere, stays on their PC."""
+    try:
+        with gzip.open(f, 'rb') as h: return h.read(9) == b'# play 2 '
+    except (OSError, EOFError, zlib.error): return False
 def began(f):
     """When that match began, by its name."""
     m = re.search(r'-(\d{4}-\d{6})-\d+\.play\.gz$', f); e = os.path.getmtime(f)

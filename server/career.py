@@ -9,7 +9,7 @@ ID = 0xD100000000010000 + 4867
 PASSAGE, SLOT, TREE, WINS, LOSSES, FAME = 4867, 133, 904, 205, 206, 134; FULL, END = 9, 3; REP, REP_WIN = 90, 30; STEPS = (1500, 2000, 2500); CHANCE = dict(won=.5, lost=.3)      # a rank: 1500, 2000, then 2500 each
 PRIZES = {5: "trials", 7: "trials", 9: "adept"}      # wins on a card that give something for certain
 COIN, PRICE, PURSE, EARN = 3124, 3, 9, dict(won=3, lost=1)      # Passage Coins: 3 a boon is the game's own price (table 0x80a5e27c, sets 0x289, 0x288, 0x286: logs/seq/prices.py); nine to begin with, and how many a match gives, are ours
-NEW = dict(wins=0, losses=0, mercy=0, bold=0, boons="000", played=0, coins=PURSE, cards=0, flawless=0, fame=0, matches=0, won=0, xp=0, motes=10, strange=0)
+NEW = dict(run=0, wins=0, losses=0, mercy=0, bold=0, boons="000", played=0, coins=PURSE, cards=0, flawless=0, fame=0, matches=0, won=0, xp=0, motes=10, strange=0)
 XP, XP_KILL, MOTE = 2200, 70, 25000      # experience for a match and for a kill (measured in retail, Project Tiger, docs/state/progression.md; its armour's share is not needed, everything here is full); past level 40 every 25,000 are a Mote of Light (the game's own track 118). Ten Motes to begin with are ours
 STANDING = (129, 130, 131, 132, 133, 135, 136, 137, 191, 192, 193)      # the other people's reputation: Cryptarch, Eris, Iron Banner, Queen, Vanguard, Dead Orbit, Future War Cult, New Monarchy, Judgment, Queen's Wrath, Gunsmith. All are in the profile from the start: if their number changes in the same push, the game announces no gain
 BOX, EMBLEM = "0x52dd38d0", 5637      # the chest of the Lighthouse. Mercury's own map holds it (0x8155c062, at 134 172 11), always shut and without a flag, and opens it by itself; the console then tells incident 1247, whose name nobody knows, beside gather_material (1851). 5637 is Bastet's Dream, the emblem of the April Update (Destinypedia)
@@ -26,7 +26,7 @@ def weekly(player, now=None):
     return [] if not objects.ESTATE else [int(k) for k, until in of(player).get("weekly", {}).items() if until > (now or time.time()) and int(k) in objects.WEEKLY]
 def week_done(player, place):
     import jobs; of(player).setdefault("weekly", {})[str(place)] = jobs.reset(0); player.save()
-def fresh(): return dict(wins=0, losses=0, mercy=0, bold=0, boons="000", played=0, ended=0)      # an empty card; its boons are bought with coins before its first match (user, 27 Dec 2026)
+def fresh(): return dict(run=0, wins=0, losses=0, mercy=0, bold=0, boons="000", played=0, ended=0)      # an empty card; its boons are bought with coins before its first match (user, 27 Dec 2026)
 def of(player):
     """The active character's record; without a character an empty one."""
     if not player.slots: return dict(NEW, **fresh())
@@ -58,6 +58,9 @@ def throw(player):
 def flawless(k, now=None):
     """A full card without a loss, in its week: it stays, and one may go on playing it as long as one keeps winning."""
     return k["wins"] >= FULL and not k["losses"] and k.get("lit") == week(now)
+def streak(player):
+    """0: no card that is flawless now; otherwise one more than the matches won in a row on it since it became so. For who one meets in Trials (tools/bar.py); nothing of it is shown."""
+    k = of(player); return 1 + max(0, int(k.get("run", 0))) if player.slots and held(player) and flawless(k) else 0
 def renew(player, now=None, home=False):
     """An ended card makes room for an empty one by itself, so that boons can be bought before the next match: 90 s after a third loss, ten minutes after the ninth win. home: they are back in orbit, so the end screen has shown it, and a third loss makes room at once. Whoever launched Trials within the 90 s stayed in orbit without a word while the bots searched alone (30 Dec 2026). -> True if it did."""
     if not player.slots: return False
@@ -256,6 +259,7 @@ def finish(player, m, log=print, r=random):
                     if n == FULL and not k["losses"] and week() not in (k.get("box"), k.get("opened")): k["box"] = week()      # lies in the chest on Mercury, opened(); a second such card in one week has its prize at once, as the chest pays once a week (ours)
                     else: prize(kind, "trials")
             if was < FULL <= k["wins"]: k["cards"] += 1; k["flawless"] += k["losses"] == 0; k["lit"] = week() if k["losses"] == 0 else k.get("lit")
+            if gold: k["run"] = k.get("run", 0) + 1 if m["won"] else 0      # Mercy can save the card at a loss, not the row
             if gold and m["won"]:
                 have = player.has() | {*player.vault, *player.post()}
                 for c in EMBLEMS:

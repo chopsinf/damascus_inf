@@ -92,7 +92,8 @@ def risk(s, p):
 def write(s, now, how):
     """The end of a try: 1 he stands, 0 nothing happened, -1 I was killed at it, -2 driven off."""
     t = s.try_; s.try_ = None
-    if t and s.own and getattr(s.own, 'm', None): s.own.m.write([('R', (how, *t['p'], t['d'], t['z'], now - t['t'], t['foes']))])
+    c = getattr(s, 'crates', None); known = not (t and c and getattr(c, 'seats', None)) or s.may(c.seats.get(c.now, {}).get(t['i']))      # where a person fell is about that person
+    if t and s.own and getattr(s.own, 'm', None) and known: s.own.m.write([('R', (how, *t['p'], t['d'], t['z'], now - t['t'], t['foes']))])
 def turn(s, now, feet, T, pals, floor, press):
     """-> what search() gives back, or None: nothing to do here."""
     if s.alone or not s.fight or not (s.crates and s.crates.revives) or now < s.sup: return None

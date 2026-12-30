@@ -40,7 +40,7 @@ def modifier():
     """(the person, enemy | mine | both | off, the bots picked), from the same file the leader's game made the sides by (lineup.now); (0, "", []) without one."""
     try:
         with open(lineup.file("lineup.now")) as f: w = f.read().split()
-        return int(w[0]), w[1], [int(x) for x in w[2].split(",") if x.isdigit()]
+        l = [int(x) for x in w[2].split(",") if x.isdigit()]; b = next((x[5:] for x in w[3:] if x.startswith("both=")), None); return int(w[0]), w[1] if b is None else "both", l if b is None else l + [int(x) for x in b.split(",") if x.isdigit()]      # both=: lineup.py dealt()
     except (OSError, ValueError, IndexError): return 0, "", []
 class Match:
     """What the game asked for: activity (the mode) and, in a private match, the map, which is an activity of its own."""

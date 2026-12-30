@@ -13,7 +13,7 @@ if not NT and SITE not in os.environ.get('PYTHONPATH', '').split(os.pathsep):   
 USER = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(M, 'user')); ME = int(sys.argv[2]) if len(sys.argv) > 2 else 31; os.makedirs(USER, mode=0o700, exist_ok=True)
 if os.name != 'nt': import resource; h = resource.getrlimit(resource.RLIMIT_NOFILE)[1]; resource.setrlimit(resource.RLIMIT_NOFILE, (4096 if h == resource.RLIM_INFINITY else min(4096, h), h))      # macOS starts it with 256 open files; a full star needs more
 # D1_CRUCIBLE_ONLY: every activity runs on the PC of whoever starts it (server/activity.py start_host, find_host), never here, so a star needs none of what lies outside the Crucible (server/switches.py) and none of its tables
-os.environ.update(D1_PARTY='1', D1_ME=str(ME), D1_USER=USER, D1_NO_GAME='1'); [os.environ.setdefault(k, '1') for k in ('D1_FIRETEAM', 'D1_NATIVE_FRIENDS', 'D1_CRUCIBLE_ONLY')]; os.environ.setdefault('D1_LOGBOX', os.path.join(USER, 'logs')); sys.path[:0] = [os.path.join(ROOT, 'tools')]
+os.environ.update(D1_PARTY='1', D1_ME=str(ME), D1_USER=USER, D1_NO_GAME='1'); [os.environ.setdefault(k, '1') for k in ('D1_FIRETEAM', 'D1_NATIVE_FRIENDS', 'D1_CRUCIBLE_ONLY')]; os.environ.setdefault('D1_LOGBOX', os.path.join(USER, 'logs')); os.environ.setdefault('D1_PLAYIN', os.path.join(ROOT, 'logs', 'play', 'in')); sys.path[:0] = [os.path.join(ROOT, 'tools')]
 import party, aes, crew_mac      # party first: it knows the way to server/
 lock = threading.Lock(); PEOPLE_TAGS = ('you', 'bot'); MOST = 20 << 20
 def short(f, most=MOST):

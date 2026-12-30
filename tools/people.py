@@ -100,12 +100,12 @@ def one_of(r, l, used, w=None):
     """One of them that nobody in this match has yet, as long as there is one."""
     free = [x for x in l if x not in used] or l; x = r.choices(free, [w(y) for y in free])[0] if w else r.choice(free); used.add(x); return x
 def twins(c): n = re.sub(r'^Harrowed | \(Adept\)$', '', title(c)); return n
-def person(n, cls, sub, style, r, used, sets, shades, seen, clans, tag, how=None):
-    """One of them. used: what others of this match have already."""
+def person(n, cls, sub, style, r, used, sets, shades, seen, clans, tag, how=None, special=None, fit=None):
+    """One of them. used: what others of this match have already. special: the kind of gun in that place, fit(name): may they be called that (crowd(need))."""
     B, D = book(), pool(); P, S = D['items'], STYLES[style]; gear, nodes, seeds = {0: sub}, {}, {}; far = lambda c: dict(B[c]['stats']).get(14) or 50
     where = r.choices((0, 6, 7, 8), (45, 30, 10, 15))[0]                        # at most one exotic gun: in which place
     for pl, liked in ((6, S[2]), (7, S[3]), (8, (3, 2))):
-        kind = r.choices(USABLE[pl], liked)[0]; l = [c for c in P[pl][cls] if KIND[B[c]['type']] == kind and twins(c) not in used]; e = [c for c in l if B[c]['rarity'] == 'exotic']; l = e if pl == where and e else [c for c in l if c not in e]
+        kind = special if special and pl == 7 else r.choices(USABLE[pl], liked)[0]; l = [c for c in P[pl][cls] if KIND[B[c]['type']] == kind and twins(c) not in used]; e = [c for c in l if B[c]['rarity'] == 'exotic']; l = e if pl == where and e else [c for c in l if c not in e]
         c = gear[pl] = r.choices(l, [.3 + max(0, 1 - abs(far(x) / 100 - S[4])) for x in l])[0]; used.add(twins(c))
         on, q = roll(c, r, lambda x: (x.get('name') in GOOD) + r.random() * .8); nodes[c], seeds[c] = on, bytes(q).hex()
     kinds = {next(k for k, v in KIND.items() if v == KIND[B[gear[pl]]['type']]) for pl in GUNS}
@@ -131,23 +131,33 @@ def person(n, cls, sub, style, r, used, sets, shades, seen, clans, tag, how=None
         k = r.choice([j for j in l if j in must] or l)
         for j in l: on[j] = '1' if j == k else '0'
     nodes[sub] = ''.join(on)
-    name = called(random.Random(f'{tag}:{n} name'), seen, D['words'], how)      # dice of its own: a name that is taken somewhere changes nothing else
+    name = called(random.Random(f'{tag}:{n} name'), seen, D['words'], how, fit)      # dice of its own: a name that is taken somewhere changes nothing else
     seen.add(name.lower()); looks = D['looks']; gear.update({13: one_of(r, shades, used), 9: one_of(r, looks[9], used), 14: one_of(r, looks[14], used), 12: one_of(r, looks[12], used)})
     clan = r.choice(clans) if clans and r.random() < .2 else ('', '') if r.random() < .1 else clan_name(r); clans.append(clan) if clan[0] else None; nerve, wait = temper(style, r); s = o.SUBCLASSES[sub]
     guns = [gear[pl] for pl in GUNS]; return dict(name=name, clan=clan[0], tag=clan[1], cls=cls, sub=B[sub]['name'].lower(), style=style, guns=guns[:2], heavy=guns[2], nerve=nerve, wait=wait, stats=[round(v) for v in have],
         gear={str(k): v for k, v in sorted(gear.items())}, nodes={str(k): v for k, v in nodes.items()}, seeds={str(k): v for k, v in seeds.items()}, arms={str(c): gun(c, nodes[c], bytes.fromhex(seeds[c])) for c in guns}, face=faces.some(f'{tag}:{n}', cls), who=f'{style} with ' + ', '.join(title(c) for c in guns), match=tag)
-def crowd(base, match, seats, taken=()):
-    """Everybody for one match. seats: {copy: 0 Titan, 1 Hunter, 2 Warlock, or None to be drawn}; the class of a running copy cannot change. taken: names that sit somewhere still."""
+def apart(seats, r):
+    """copy -> (style, kind of special): nobody of these has what another has."""
+    for _ in range(200):
+        o, used, styles = {}, set(), r.sample(ORDER, len(ORDER))
+        for n in sorted(seats):
+            for x in styles:
+                w = [0 if k in used else v for k, v in zip(USABLE[7], STYLES[x][3])]
+                if any(w): o[n] = x, r.choices(USABLE[7], w)[0]; used.add(o[n][1]); styles.remove(x); break
+        if len(o) == len(seats): return o
+    return {}      # more than there are kinds
+def crowd(base, match, seats, taken=(), need=None):
+    """Everybody for one match. seats: {copy: 0 Titan, 1 Hunter, 2 Warlock, or None to be drawn}; the class of a running copy cannot change. taken: names that sit somewhere still. need: {copy: (from, to)}, how good these have to be (squad.skill(), tools/bar.py): among them nobody has another's style or special."""
     with open(os.path.join(o.HERE, 'data', 'roster.json'), encoding='utf-8') as h: b = json.load(h)
     D, tag = pool(), f'{base}:{match}'; used, seen, clans, out, rank = set(), {t.lower() for t in taken}, [], {}, {}; sets = [[s for s in b['sets'][str(c)].values() if all(v in D['items'][int(pl)][c] for pl, v in s.items())] for c in range(3)]; shades = [c for c in b['shaders'] if c <= LAST]
     r = random.Random(f'classes {tag}'); seats = dict(sorted(seats.items())); n = [sum(v == c for v in seats.values()) for c in range(3)]
     for k, v in seats.items():
         if v is None: c = seats[k] = min(range(3), key=lambda c: (n[c], r.random())); n[c] += 1
     turn = lambda what, l, m: random.Random(f'{what} {base} {m // len(l)}').sample(l, len(l))      # a shuffled round of all: nobody is the same twice running within it
-    kinds = deck(random.Random(f'names {tag}'), len(seats))
+    kinds = deck(random.Random(f'names {tag}'), len(seats)); two = apart(need, random.Random(f'apart {tag}')) if need else {}
     for i, (k, cls) in enumerate(seats.items()):
         r = random.Random(f'{tag}:{k}'); subs = sorted(c for c, v in o.SUBCLASSES.items() if v[1] == CLASS[cls]); j = rank[cls] = rank.get(cls, -1) + 1; m = match + j; sub = turn(f'sub {cls}', subs, match)[m % 3]
-        style = turn('style', list(ORDER), match)[(match + i) % 5] if r.random() < .75 else r.choice(ORDER); out[k] = person(k, cls, sub, style, r, used, sets, shades, seen, clans, tag, kinds[i])
+        style = turn('style', list(ORDER), match)[(match + i) % 5] if r.random() < .75 else r.choice(ORDER); style, special = two.get(k, (style, None)); out[k] = person(k, cls, sub, style, r, used, sets, shades, seen, clans, tag, kinds[i], special, good(*need[k]) if need and k in need else None)
     return out
 # Names as players of 2015 and 2016 had them (the user, 30 Dec 2026: no jokes, no "Team" or "Esports", "a lot of stuff was one word", deep lore, "not all the bots should wear the same theme"). Of 173 Call of Duty professionals of 2013 to 2016 three quarters wrote one plain word and 77 of 100 had six letters or fewer;
 # people who wrote in Bungie's forum had longer ones, digits and spaces. The shares are our own judgement. Made up here; KNOWN keeps those of famous ones out. That nobody real happens to be called the same cannot be promised.
@@ -196,14 +206,15 @@ def one(r, kind):
     if kind == 'odd': w = r.choice(PLAIN); return r.choice((w[0].upper() + w[1:-1] + w[-1].upper(), w[0] + w[1:].upper(), ''.join(c.upper() if i % 2 == 0 else c for i, c in enumerate(w))))
     if kind == 'spaced': return ' '.join(r.choice([w for w in (*PLAIN, *NAMES, *MADE) if 4 <= len(w) <= 6]).upper())
     return case(r, r.choice(dict(calm=CALM, foreign=FOREIGN, brand=BRAND, friend=FRIEND)[kind])) if kind != 'calm' else r.choice(CALM)
-def called(r, seen, words, kind=None):
+def good(a, b): import squad; return lambda t: a <= squad.skill(dict(name=t)) <= b
+def called(r, seen, words, kind=None, fit=None):
     """A gamertag as the console allowed it: a letter first, then letters, digits and single spaces, 4 to 15 of them. Never one of the game's own words: the shim changes a name wherever it stands alone in the memory (shim/src/rename.rs)."""
     k = kind or r.choices(list(DECK), list(DECK.values()))[0]; tries = 0
     while True:
         t = one(r, k); tries += 1
-        if tries > 60: k = 'made'
+        if tries > (400 if fit else 60): k = 'made'
         low = t.lower(); tight = low.replace(' ', ''); flat = tight.replace('0', 'o').replace('3', 'e'); core = re.sub(r'^[ixzv](?=[A-Z])|[\dxz]+$', '', t).lower()
-        if 4 <= len(t) <= 15 and re.fullmatch(r'[A-Za-z][A-Za-z0-9]*( [A-Za-z0-9]+)*', t) and not re.search(r'(.)\1\1|[^aeiouy\d]{5}', flat) and not {low, tight, flat, core} & (KNOWN | words) and low not in seen and not BAD.search(flat): return t
+        if 4 <= len(t) <= 15 and re.fullmatch(r'[A-Za-z][A-Za-z0-9]*( [A-Za-z0-9]+)*', t) and not re.search(r'(.)\1\1|[^aeiouy\d]{5}', flat) and not {low, tight, flat, core} & (KNOWN | words) and low not in seen and not BAD.search(flat) and (not fit or fit(t)): return t
 CLANS = "Vow|VOW,Resolve|RSLV,Tenor|TNR,Austere|AUST,Relent|RLNT,Covet|CVT,Hollow|HLW,Sever|SVR,Lyric|LYRC,Rook|ROOK,Abide|ABDE,Candor|CNDR,Vantage|VNTG,Solstice|SOL,Atone|ATNE,Tenet|TNT,Mirage|MRG,Poise|POIS,HaZe|HaZe,LyriK|LyK,ReVeL|RVL,Klarity|KLR,AuRa|AuRa,eXhale|eXh,Nxva|NXVA,KaDence|KDC,Evoke|EvK,SoLace|SLC,Verano|VRN,Kairo|KAI,Novus|NOV,Altera|ALT,Orison|ORSN,Vesper|VSPR,Lumenis|LMN,Aether|ATHR,Corvane|CRV,Solari|SLRI,Meridia|MRDA,Black Harbor|BH,North Shore|NSHR,Red Letter|RL,West End|WE,Grey Area|GREY,Ninth Hour|9HR,Blue Monday|BLUM,White Noise|WN,Second Wind|2ND,Zero Hour|0HR,No Comment|NC,Nothing Personal|NP,Same Time Sunday|SAME,Last Two|L2,Mercy Rule|MRCY,On Tilt|TILT,Osmium Court|OSMC,Helium Drinkers|HD,Gift Mast|GIFT,Syzygy|SYZ,Palamon|PLMN,Holborn's Host|HOST,Praxic Fire|PRXC,Six Fronts|VI,Burning Lake|LAKE,False Tidings|FT,Silent Fang|FANG,Carrhae White|CW,Yuga Sundown|YUGA,House of Rain|RAIN,Blade Transform|BT,Titanomachy|TTNM,Deep Stone|DSC,Ammonite|AMMO,Dwindler's Ridge|DR,Sol Divisive|SD,RVN|RVN,KTO|KTO,NTH|NTH,OBV|OBV,VRS|VRS,The Night Shift|NITE,The Regulars|REGS,Second Shift|2S,The Back Nine|NINE,Old Habits|OLD,The Usual|USL,After Hours|AFTR,Sunday League|SUN,Halcyon|HLCY,Vanta|VNTA,Obsidian|OBS,Afterimage|AFT,Nocturne|NCTN,Meridian|MRDN,Parallel|PRLL,Overtime|OT,Northgate|NRTH,Monolith|MNLT,Mosaic|MSC,Polaris|PLRS,Redshift|RSFT,Reverence|RVR,Undertow|UTOW,Zenith|ZEN,Kestrel|KSTL,Lynx|LYNX,Everest|EVST,Daybreak|DAY,Contour|CNTR,Cascade|CSCD,Caldera|CLDR,Borealis|BRLS,Blackline|BLK,Arclight|ARC,Apogee|APG,Altair|ALTR,Ardent|ARD,Bravura|BRV,Monsoon|MNSN,Outrun|OUT,Sable|SBL,Spectra|SPCT,Vertex|VTX,Vigil|VGL,Kinetic|KNTC,Epoch|EPCH,Encore|ENCR,Tempest|TMPS,Lumen|LUMN,Books of Sorrow|BOS,Sword Logic|SWRD,Tablets of Ruin|RUIN,Taishibethi|TSHB,High War|HWAR,Harmonious Flotilla|HFLT,Great Hunt|HUNT".split(',')
 def orgs():
     """Every clan there is, [(name, tag)]: each has one name and one tag, always the same."""

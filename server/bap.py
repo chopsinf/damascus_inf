@@ -140,7 +140,7 @@ class Talk:
     def closet(s):
         """closet.txt beside the account: orders for loadouts and vault, one a line (Player.order), from tools/closet.py. The last answer goes to closet.out."""
         d = os.path.dirname(s.player.path or "") or "."; f = os.path.join(d, "closet.txt")
-        told = made = has = worn = seen = ship = first = had = None; again = peek = 0; n = int(time.time() * 10); fresh_at = 0
+        lone = told = made = has = worn = seen = ship = first = had = None; again = peek = 0; n = int(time.time() * 10); fresh_at = 0
         def put(n, t):
             with open(os.path.join(d, n + ".new"), "w", encoding="utf-8") as h: h.write(t)
             for _ in range(20):
@@ -160,6 +160,7 @@ class Talk:
                 import record
                 if record.on() and time.time() >= s.due_at and record.left(s.player, near.state()): record.leave(s.player); s.log("   MISSION: left, its record is empty"); s.dress("with the activity behind")
                 if objects.ESTATE and time.time() >= s.due_at and (t := __import__("uses").walk(s.player)): s.due_at = time.time() + 1.2; s.log(f"   PLACE: {t}"); s.give(f"the profile {t}")
+                if (q := objects.feeds_itself(objects.kind(s.player.gear.get(7)))) != lone: lone = q; put("alone.txt", f"{int(q)}\n")      # for the special ammo at a respawn (shim/src/april.rs)
                 t = s.player.shelf()
                 if t != told:
                     told = t

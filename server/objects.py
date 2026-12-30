@@ -625,6 +625,9 @@ def dress_card(b, cls, worn={}, chosen={}):
             if p.get(d, 1) != 1 or p.get(d + 9, 1) != 1: raise ValueError("dyes not where expected")
             p.set(d + 1, 8, ch ^ 0x80); p.set(d + 10, 16, dye ^ U16)
     return p.out()
+def feeds_itself(c):
+    """A gun that makes its own ammo and carries none: Ice Breaker, of year one and of year three."""
+    return bool(c) and (book().get(c) or {}).get("name") == "Ice Breaker"
 def banner(c):
     """user/banner.bin: the wide picture of the emblem worn, 474 x 96 rgba, for the menu's name card (pages.rs). Out of server/data/banners.bin (tools/ui/banners.py); where that is missing the card stays dark."""
     import zlib

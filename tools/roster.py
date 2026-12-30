@@ -49,15 +49,15 @@ def classes(copies=()):
         try: r[n] = None if n in copies else class_of(load(f'user{n}', 'account.json'))
         except (OSError, ValueError, KeyError): pass
     return r
-def people(base, match, seats, only, taken):
-    """copy -> person for the copies `only`."""
+def people(base, match, seats, only, taken, need=None):
+    """copy -> person for the copies `only`. need: how good some of the copies have to be (tools/bar.py)."""
     try:
         import people as p
-        if all(p.pool()['items'][pl][c] for pl in (1, 2, 3, 4, 5, 6, 7, 8) for c in range(3)): w = p.crowd(base, match, seats, taken); return {n: w[n] for n in only}
+        if all(p.pool()['items'][pl][c] for pl in (1, 2, 3, 4, 5, 6, 7, 8) for c in range(3)): w = p.crowd(base, match, seats, taken, need); return {n: w[n] for n in only}
     except OSError: pass
-    b = load('server', 'data', 'roster.json'); r = random.Random(f'{base}:{match}:{only}'); l = [p for p in b['players'] if p['name'] not in taken]; r.shuffle(l); out = {}
+    b = load('server', 'data', 'roster.json'); r = random.Random(f'{base}:{match}:{only}'); l = [p for p in b['players'] if p['name'] not in taken]; r.shuffle(l); out = {}; good = lambda p, n: not need or n not in need or need[n][0] <= __import__('squad').skill(p) <= need[n][1]      # too few of them here: then player.py makes up for it
     for n in only:
-        w = next((p for p in l if seats[n] in (None, b['subclasses'][p['sub']]['cls'])), None)
+        w = next((p for p in l if seats[n] in (None, b['subclasses'][p['sub']]['cls']) and good(p, n)), None) or next((p for p in l if seats[n] in (None, b['subclasses'][p['sub']]['cls'])), None)
         if w: l.remove(w); out[n] = whole(w, b)
     return out
 def order(n, line, wait=4.0):
@@ -76,13 +76,15 @@ def order(n, line, wait=4.0):
     except OSError: pass
     raise ValueError('its server does not answer')
 TELL = None      # who runs in the same program as the watcher tells the game a name by itself: TELL(copy, line) -> what the game answers (tools/crew.py)
-def another(n, taken=(), base=None, match=0):
+def another(n, taken=(), base=None, match=0, need=None, mark=None):
     """Between two matches copy n becomes somebody else of the same class (user, 27 Dec 2026: always the same ones gets stale). Its game keeps running: the server takes gear, rolls, clan and emblem (order "person"), the game the name.
-    base and match: everybody who changes for the same match gives the same two (tools/bots.py). -> the new person, or None."""
+    base and match: everybody who changes for the same match gives the same two (tools/bots.py). need, mark: how good the copies have to be, and what who.json says of this one besides (tools/bar.py). -> the new person, or None."""
     import subprocess
     seats = classes(); seats.setdefault(n, class_of(load(f'user{n}', 'account.json'))); old = (sits(n) or {}).get('name'); base = base or time.time_ns()
-    who = people(base, match, seats, [n], {*taken, old} - {None}).get(n)
+    who = people(base, match, seats, [n], {*taken, old} - {None}, need).get(n)
     if not who: return None
+    who = {**who, **(mark or {})}
+    if old: import bar; bar.met(old)
     raw = bytes.fromhex(load(f'user{n}', 'account.json')['character']); put(dict(cls=who['cls'], character=identity(raw, who['cls'], who.get('face')).hex(), gear=who['gear'], nodes=who['nodes'], seeds=who['seeds'], own=list(dict.fromkeys(who['gear'].values())), player=card(who)), f'user{n}', 'next.json'); order(n, 'person'); remember(n, who)
     if TELL:
         if not TELL(n, 'name ' + who['name']).startswith('ok'): print(f'copy {n}: the game did not take the name {who["name"]}', flush=True)

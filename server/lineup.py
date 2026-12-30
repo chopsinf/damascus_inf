@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The bots modifier of the launch screen (shim/src/pages.rs writes it into lineup.txt beside the person's account): both | enemy | mine | off. Teams of three, or of six (side()).
 The person: copy 1, or copy 7 while the first PC only stands in with bots (STAND_IN); D1_PERSON for tests. Every server asks the person's; the one whose game leads the group tells its game with lineup.now (shim/src/teams.rs)."""
-import os, threading, time
+import json, os, threading, time
 import near
 WAYS = ("both", "enemy", "mine", "off"); KEPT = [0.0, ""]; BIG = {0x40cb1b93, 0x8431e527, 0xc60ca719, 0xfef612a9}      # with D1_MORE: Clash and Control, Iron Banner's too, six against six, everything else three against three
 ROOMY = BIG | {0x8e631e45, 0x24a4f762, 0xe732d0e4, 0xd7bece61, 0x1bea1631, 0xf8a55282, 0xaf90f1eb, 0x560b24d7, 0x20a98900, 0xe912436f, 0x647253aa, 0xd72b1f06}; SMALL = ("Skirmish", "Elimination", "Salvage", "Doubles", "Trials")      # with a party: the lists with room for six a side (Rift, Supremacy, Zone Control, Mayhem Clash, Combined Arms and both mixes, Iron Banner's Mayhem Clash, Supremacy and Rift, Mayhem and Inferno Supremacy: every list of 343 to 369 whose record in the game says "most players 12", tools/partysize.py; server/data/modes.json); of the private matches all but these
@@ -129,9 +129,52 @@ def tell():
 def named(w, bots):
     """The bots as lineup.now names them. With "enemy" and "mine" the leader's game (shim/src/teams.rs split) takes everybody who is not named for a person and puts them beside the person; so there every bot is named, the picked ones first (30 Dec 2026: four against one). How many come is cast()'s to say, and match.py gate() sees to it."""
     return ",".join(map(str, [*bots, *(n for n in BOTS if n not in bots and bots and w in ("enemy", "mine") and n != person())])) or "-"
+TRIALS = 0xc0c6e343; BARS = [0.0, {}]; ROLES = [0.0, (), []]
+def bar():
+    """For the others (near.py "bar"). A person: 0, or while Trials is their list and their card is flawless, one more than the matches won in a row on it. A test player: is it one of those seated against such a card (tools/bar.py)?"""
+    if near.ME in BOTS:
+        try:
+            with open(file("who.json"), encoding="utf-8") as f: return "against" if json.load(f).get("against") is not None else "-"
+        except (OSError, ValueError, AttributeError): return "-"
+    import career; t = near.game() if near.SOUGHT[0] == TRIALS else None; return str(min(99, career.streak(t.player))) if t else "0"
+def bars():
+    """What tools/bar.py wants to know: such cards among the people the bots of this PC play with, and who takes part. A version from before refuses the question: no card."""
+    import concurrent.futures
+    v = look(bots=True) if near.PARTY and near.ME != boss() else None; w = v[0] if v else way() or "both"; c = v[1:3] if v else cast(); trials = near.SOUGHT[0] == TRIALS
+    if near.no_game(): import star; t = star.answer(0, "bots").decode().split(); v = (t[0], int(t[1]), *([int(x) for x in y.split(",") if x.isdigit()] for y in t[2:5])) if len(t) == 7 else None; w, c = (v[0], v[1:3]) if v else ("both", None)
+    if time.time() - BARS[0] > 2:
+        near.watch(); who = set(v[4]) if v and len(v) > 4 else {*GUESTS, person(), boss()} & {*near.copies()}; who = [n for n in who if n != near.ME and n not in BOTS and n in near.UP["copies"]]; o = {near.ME: bar()} if near.ME not in BOTS and not near.no_game() and (not v or len(v) < 5 or near.ME in v[4]) else {}
+        if who:
+            with concurrent.futures.ThreadPoolExecutor(len(who)) as x: o.update(zip(who, x.map(lambda n: (near.ask(n, "bar", .7) or b"0").decode(errors="replace"), who)))
+        BARS[:] = time.time(), {n: int(a) for n, a in o.items() if a.isascii() and a.isdigit() and 0 < int(a) < 100}
+    if not trials:
+        try: trials = int(near.ask(boss(), "sought?own") or b"0", 16) == TRIALS if boss() != near.ME else trials
+        except ValueError: pass
+    return dict(bars=BARS[1], trials=trials or bool(BARS[1]), way=w, need=c[0] if c else 0, bots=list(c[1]) if c else [])
+def apart():
+    """Were the other people wished against us (friend.txt, shim/src/teams.rs wish())? Then "enemy" would put the bots beside us over there."""
+    try:
+        with open(near.party_file(), encoding="utf-8") as f: l = f.read().split("\n")
+        if near.PARTY and "state\tjoined" in l and (w := next((x[7:] for x in l if x.startswith("friend\t")), "")): return w == "against"
+    except OSError: pass
+    try:
+        with open(file("friend.txt")) as f: return f.read().strip() == "against"
+    except OSError: return False
+def against(bots):
+    """Those of these bots who were seated against a flawless card."""
+    import concurrent.futures; bots = tuple(b for b in bots if b == near.ME or b in near.UP["copies"])
+    if bots and (bots != ROLES[1] or time.time() - ROLES[0] > 1):
+        with concurrent.futures.ThreadPoolExecutor(len(bots)) as x: ROLES[:] = time.time(), bots, [b for b, a in zip(bots, x.map(lambda b: bar().encode() if b == near.ME else near.ask(b, "bar", .7), bots)) if a == b"against"]
+    return ROLES[2] if bots else []
+def dealt(w, bots, players):
+    """(way, bots as named, a word more) for lineup.now. "both" with a flawless card: the game is told "enemy" and only those who play against it are named, so that they are not dealt out by chance; the word more keeps for our own server who stands beside the person (host.py modifier())."""
+    if w == "both" and near.SOUGHT[0] == TRIALS and bots and not apart():
+        l = against(bots); mates = [b for b in bots if b not in l]
+        if l and 2 * len(l) == players: return "enemy", ",".join(map(str, [*l, *(b for b in BOTS if b not in bots and b != person())])), " both=" + (",".join(map(str, mates)) or "-")
+    return w, named(w, bots), ""
 def note(v, c=None):
     """Write lineup.now, if it says something else by now."""
-    c = c or v[1:3]; f = file("lineup.now"); t = (f"{v[4][0] if v and len(v) > 4 and v[4] and near.ME not in v[4] else near.ME if near.PARTY and boss() != person() and near.ME not in BOTS or v and len(v) > 4 and near.ME not in BOTS else person()} {(v[0] if v else way()) or 'both'} {named((v[0] if v else way()) or 'both', c[1])}{' ' + v[6] if v and len(v) > 4 else ''}\n")      # the last word, on a star: the fireteams, 8+26,7
+    c = c or v[1:3]; d = dealt((v[0] if v else way()) or "both", list(c[1]), c[0]); f = file("lineup.now"); t = (f"{v[4][0] if v and len(v) > 4 and v[4] and near.ME not in v[4] else near.ME if near.PARTY and boss() != person() and near.ME not in BOTS or v and len(v) > 4 and near.ME not in BOTS else person()} {d[0]} {d[1]}{' ' + v[6] if v and len(v) > 4 else ''}{d[2]}\n")      # the last word, on a star: the fireteams, 8+26,7
     with LOCK:
         if t == NOTED[0]: return
         try:

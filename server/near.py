@@ -36,7 +36,7 @@ def __getattr__(n):
 ACCOUNT = 0xD100000000000001; MINE = ACCOUNT + (OFF << 32)
 MPS = {}                                # console sessions this copy wrote: name -> (properties, itself as a member or "")
 SOUGHT = [0, 0.0]                       # the activity this copy last searched a match for, and when it began to
-OPEN = {"since", "over", "live", "chat", "teams", "few", "sought", "way", "lineup", "mps1", "ads", "who", "look", "standing", "seek", "tale", "now", "seats", "xuid", "ft", "chest", "beyond"}      # what a server of another PC may ask; the rest is for the game and the tools beside this one
+OPEN = {"since", "over", "live", "chat", "teams", "few", "sought", "way", "lineup", "mps1", "ads", "who", "look", "standing", "seek", "tale", "now", "seats", "xuid", "ft", "chest", "beyond", "bar"}      # what a server of another PC may ask; the rest is for the game and the tools beside this one
 if os.environ.get("D1_STORY") == "1": OPEN.add("mission")      # mission.py tells everybody's own server
 MOST = 1 << 18                          # more bytes than any honest answer has
 def far(ip):
@@ -351,6 +351,8 @@ def answer(path, query, log, body=b"", ip=""):
     if path == "seek": return seek().encode()
     if path == "tale": return tale(query)
     if path == "waiting": return waiting().encode()
+    if path == "bar": import lineup; return lineup.bar().encode()
+    if path == "bars": import lineup; return json.dumps(lineup.bars()).encode()      # tools/bar.py on this PC
     if path == "now": return json.dumps(now_()).encode()
     if path == "people": import star; return json.dumps(star.people() if no_game() else {}).encode()
     if path == "mps":                    # our own game

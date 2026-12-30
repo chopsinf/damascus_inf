@@ -29,10 +29,11 @@ class Cycle:
     """After every match somebody new sits at each test player's copy (roster.py another): as soon as its game is back in orbit, and only there or in the search."""
     FREE = (b'setup:orbit', b'setup:activity_session_creation', b'setup:matchmaking')
     def __init__(s): s.at = {}; s.due = 0; s.done = set(); s.owed = {}; say(f'people from seed {PEOPLE[0]}')
+    other = staticmethod(lambda *a: roster.another(*a))      # crew.py: with the bar of a flawless card (bar.py)
     def change(s, n):
         if n in s.done or not s.done: PEOPLE[1] += 1; s.done = set()      # the first one back opens the next number, the others follow into it
         s.done.add(n)
-        who = roster.another(n, [p['name'] for m in roster.SEATS if m != n and (p := roster.sits(m))], *PEOPLE); say(f'copy {n} is {who["name"]} now, match {PEOPLE[1]}' if who else f'copy {n}: nobody else of that class'); s.due = time.time() + 6
+        who = s.other(n, [p['name'] for m in roster.SEATS if m != n and (p := roster.sits(m))], *PEOPLE); say(f'copy {n} is {who["name"]} now, match {PEOPLE[1]}' if who else f'copy {n}: nobody else of that class'); s.due = time.time() + 6
     def look(s):
         """True: everybody has changed, the players' heads have to be made anew."""
         for n in map(int, CREW.split()):

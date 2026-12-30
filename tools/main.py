@@ -208,6 +208,9 @@ def play(who, me, party, join=''):
     def keep(kind=None, said='', code=0):
         """Once a run: as soon as the game is gone, also while its message box is still open."""
         if b and not kept[1]: kept[1] = PACKED[0] = True; z = b.write(written(me, since), kind, said, code); b.hand_over(p, z)
+    os.environ['D1_PLAYBOX'] = str(R / 'logs' / 'play' / 'send'); post = None      # before p starts its bridge
+    try: import lessons; post = lessons.Post(str(R))      # the matches written down here, for a star that collects them: not with a no in user/play.txt
+    except Exception as x: log('PLAY:', repr(x))
     if party:
         try: import crew as c; crew = c.Crew(str(R), me, lambda *a: log('CREW', *a))
         except Exception as x: log('without test players:', repr(x))
@@ -225,6 +228,9 @@ def play(who, me, party, join=''):
             if shown:
                 look += 1
                 if look % 4 == 0:      # once a second
+                    if post:
+                        try: post.turn(p)
+                        except Exception as x: log('PLAY:', repr(x)); post = None      # never a reason to disturb a game
                     if together.taken(NET + str(me)): came = True; kept[0] = 0
                     elif came: kept[0] += 1      # only after it has answered once: the window is there before the server (27 Dec 2026: packed after 4 s). Our server ends with the game; run.py stays while a box is open
                     if kept[0] == 6: keep()      # six seconds: a server that ended by itself is back before that (tools/run.py until()), and the only package of this run would be spent
