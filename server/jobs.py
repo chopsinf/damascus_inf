@@ -190,16 +190,24 @@ def answer(player, vendor, question, pick=-1):
     c = book()["quests"].get(q); o = book().get("offers", {}).get(q) if QUESTS != "old" else None
     if c is None and o and QUESTS == "all": c = o[0]
     if c is None: return None
-    i = item(c); k = career.of(player).get("lines", {})
+    i = item(c); k = finished(player)
     if o and o[2] not in (-1, player.look.cls): raise ValueError(f"{i['name']} is for another class")
-    if o and any(k.get(str(v)) != 0xFFFFFFFF for v in o[1]): raise ValueError(f"{i['name']} comes after another quest")
-    if i and i.get("line") and career.of(player).get("lines", {}).get(str(i["line"][0])) == 0xFFFFFFFF: raise ValueError(f"{i['name']} was finished before")
+    if o and any(k.get(v) != 0xFFFFFFFF for v in o[1]): raise ValueError(f"{i['name']} comes after another quest")
+    if i and i.get("line") and k.get(i["line"][0]) == 0xFFFFFFFF: raise ValueError(f"{i['name']} was finished before")
     return take(player, c)
 VISITS = {8234: {38: 0, 37: 1, 35: 2}}      # "Welcome to the Reef": Variks, Master Ives, Brother Vance
+WALKED = 1448, 1473      # "Bad Blood" and "King of the Mountain" to "A New Flame", the story of Rise of Iron
+def finished(player):
+    """{value number: -1} of the quest lines this character has behind it. Those with the ready-made outfit have the ten missions of WALKED marked as done (objects.DONE), but the value of the line stayed at 0, "never begun", and by that the game's own director (nodes 26, 30, 32, 33, 44 of the page
+    0x80A6004D) hides Bad Blood, the patrol of the Plaguelands, Wrath of the Machine, the Iron Temple and The Wretched Eye: "its not there" (30 Dec 2026). Who carries a step of such a line is still on it, and a character from the beginning (novice) has to walk it. What the lines open at the vendors opens with them."""
+    k = {int(v): n for v, n in career.of(player).get("lines", {}).items()}
+    if os.environ.get("D1_PVE") == "1" and player.slots and not player.novice():
+        on = {i["line"][0] for j in held(player) if (i := item(j["c"])) and i.get("line")}; [k.setdefault(v, 0xFFFFFFFF) for v in WALKED if v not in on]
+    return k
 def values(player):
     """[(value number, how far)] of the quests, for messages 503 and 205: 100 for the first step, 200 for the second ..; the vendors stop offering a quest that is not at 0. A finished one is -1 (Project Tiger, docs/state/vendors.md)."""
     if not player.slots: return []
-    v = {int(k): n for k, n in career.of(player).get("lines", {}).items()}
+    v = finished(player)
     for j in held(player):
         i = item(j["c"])
         if i and i.get("line"): v[i["line"][0]] = i.get("key") if QUESTS != "old" and "key" in i else 100 * (i["line"][1] + 1)      # mostly 100, 200 .., but the last step of Xander's and Shaxx's lines is asked for with 400, 600 or 1300

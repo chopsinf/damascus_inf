@@ -53,7 +53,7 @@ class Match:
         mix = MIX.get(ACTIVITIES.get(s.mode, {}).get("name"))
         if mix: log(f"   MATCH: {ACTIVITIES[s.mode]['name']} ({s.mode}) is a mix"); s.mode = int(os.environ.get("D1_MIX") or random.choice(mix)); s.chosen = s.chosen[:2] + struct.pack("<h", s.mode) + s.chosen[4:]      # D1_MIX=412: always that one, for a test
         s.mode, s.chosen = beyond.strike(s.mode, s.chosen, log)      # a strike playlist: one of its strikes
-        if s.map <= 0 and ACTIVITIES.get(s.mode, {}).get("world") not in WORLDS:                                         # a playlist: the server picks the map from the mode's pool (D1_MAP=131 always that one)
+        if s.map <= 0 and ACTIVITIES.get(s.mode, {}).get("world") not in WORLDS and not beyond.mapless(s.mode, ACTIVITIES.get(s.mode, {}), WORLDS):                                         # a playlist: the server picks the map from the mode's pool (D1_MAP=131 always that one)
             s.map = listed() or int(os.environ.get("D1_MAP") or random.choice(pool(ACTIVITIES.get(s.mode, {}).get("name")))); s.chosen = s.chosen[:6] + struct.pack("<h", s.map) + s.chosen[8:]
         a = ACTIVITIES.get(s.map if s.map > 0 else s.mode, {}); s.index = s.map if s.map > 0 else s.mode; w = WORLDS.get(a.get("world"), None); s.world = w
         log(f"   MATCH: {ACTIVITIES.get(s.mode, {}).get('name')} ({s.mode}) on {a.get('name')} ({s.index}), world {a.get('world')}" + ("" if w else ": WORLD NOT KNOWN") + f", options {s.options}")

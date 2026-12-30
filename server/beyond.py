@@ -7,15 +7,21 @@ NAMES = ("partysize", "pve", "mission", "strike", "raid", "openworld", "hall"); 
 if ON:
     try: M = {n: importlib.reload(sys.modules[n]) if AGAIN and n in sys.modules else importlib.import_module(n) for n in NAMES}
     except (ImportError, OSError) as e: M, WHY = {}, f"{type(e).__name__}: {e}"
+DOORS = {397: 398, 551: 162}      # nodes of the Director that are lists without a map, and the place behind each: the one activity of the same name and sort that has a map all year round (this build's table of activities; 399 is the Iron Temple during the Iron Banner, 554 the Lighthouse at Halloween)
+def mapless(mode, a, worlds):
+    """A list outside the Crucible that nothing here can play (Prison of Elders 332, the weekly stories 573 to 577): refused by closed() below. Without this it got a map of the Crucible (30 Dec 2026)."""
+    return os.environ.get("D1_REFUSE") == "1" and a.get("world") not in worlds and any(w in (a.get("type") or "").upper() for w in ENEMIES)
 def strike(mode, chosen, log):
     """A strike playlist or the Nightfall: the strike it plays now, in place of the list. -> (activity, what the console chose, with that number in it); everything else as it came."""
+    import struct
+    if M and mode in DOORS: a = DOORS[mode]; log(f"   PLACE: {mode} is a list, it leads to {a}"); return a, chosen[:2] + struct.pack("<h", a) + chosen[4:]
     if not M or not M["strike"].on(): return mode, chosen
-    import host, strikelist, struct; w = {i: r.get("world") for i, r in host.ACTIVITIES.items()}; a = strikelist.pick(mode, w, lambda i: M["mission"].ours(i, w[i]))
+    import host, strikelist; w = {i: r.get("world") for i, r in host.ACTIVITIES.items()}; a = strikelist.pick(mode, w, lambda i: M["mission"].ours(i, w[i]))
     if a is None: return mode, chosen
     log(f"   STRIKE: {host.ACTIVITIES[mode]['name']} ({mode}) plays {host.ACTIVITIES[a]['name']} ({a})"); return a, chosen[:2] + struct.pack("<h", a) + chosen[4:]
 def begin(m, a, world, log):
     """An activity was asked for (host.Match): where it starts. a: its row of activities.tsv."""
-    if not ON: return
+    if not ON or world is None and a.get("world") in (None, "-"): return
     if not M: return log(f"   BEYOND: switched on, but not all of it is here ({WHY}): the Crucible only")
     if M["strike"].on(): m.region = M["strike"].START.get(a.get("world"), m.region)
     if M["raid"].ours(m.index, a): log(M["raid"].begin(m, a))
@@ -33,7 +39,7 @@ def closed(index, a, world):
     """D1_REFUSE=1: an activity with the game's enemies that nothing here can run is refused, and the game goes back to orbit. Without it, it is loaded as a match in the Crucible: the whole map, and nobody in it (29 Dec 2026, somebody's Crota's End: about 60 s of an empty Hellmouth, then he closed the game)."""
     k = (a.get("type") or "").upper()
     if os.environ.get("D1_REFUSE") != "1" or str(a.get("world")).startswith("pvp_") or not any(w in k for w in ENEMIES): return False
-    return not (M and M["raid"].ours(index, a)) if "RAID" in k else place(index, a, world) is None      # a raid without raid.py is only its map with the squads of an open area (pve.py): not ready either
+    return world is None or (not (M and M["raid"].ours(index, a)) if "RAID" in k else place(index, a, world) is None)      # a raid without raid.py is only its map with the squads of an open area (pve.py): not ready either
 def kind(g):
     """A running one goes on with the new code after a reload: its class by its name, or None."""
     return next((getattr(M[m], c) for m, c in (("raid", "Raid"), ("strike", "Strike"), ("mission", "Mission"), ("openworld", "Patrol"), ("pve", "Pve"), ("hall", "Hall")) if type(g).__name__ == c), None) if M else None
