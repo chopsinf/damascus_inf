@@ -171,7 +171,7 @@ class Side:
         u = s.down.get(i); s.down[i] = (u[0] if u and t - u[0] < 6 else t, p); l = s.falls.setdefault(i, []); l and t - l[-1] < 6 or l.append(t)      # his own copy may say so 3.4 s after the others saw it: the first one has the time, he has the place
 class Crates:
     """The ammo crates that are there now, as the marks on everybody's screen show them: (heavy?, number) -> place. From the log of the server that holds our match."""
-    def __init__(s, copies): s.big_ = {}; s.pact = mood.Pact(); s.how = {}; s.what = {}; s.crests = []; s.own = {f'd1{n - 1:06x}00000001' for n in copies}; s.copies = list(copies); s.at, s.sets, s.now, s.map, s.mode, s.seats, s.fell = {}, {}, None, {}, {}, {}, None; s.big, s.flat = {}, {}; s.zones, s.team, s.spot, s.dig = {}, {}, {}, {}; s.sparks, s.rift = {}, {}; s.lasts = {}; s.tie = {}; s.nth = collections.Counter()      # nth: how many matches each log has had; lasts: seconds of a round; tie: map -> (number, place) of the overtime's zone; sparks: server log -> ('there', None, None) or ('held', seat, which rift), rift: map -> places of the Spark and the two Rifts; spot: at which of its places a flag stands (Salvage's one ring has seven); zones: Control's flags, number -> team or None; team: seat -> team; seats: which copy sits where; fell(who, whom): copies, a kill the server counted
+    def __init__(s, copies): s.big_ = {}; s.pact = mood.Pact(); s.how = {}; s.what = {}; s.crests = []; s.own = {f'd1{n - 1:06x}00000001' for n in copies}; s.copies = list(copies); s.at, s.sets, s.now, s.map, s.mode, s.seats, s.fell = {}, {}, None, {}, {}, {}, None; s.big, s.flat = {}, {}; s.names = {}; s.zones, s.team, s.spot, s.dig = {}, {}, {}, {}; s.sparks, s.rift = {}, {}; s.lasts = {}; s.tie = {}; s.nth = collections.Counter()      # nth: how many matches each log has had; lasts: seconds of a round; tie: map -> (number, place) of the overtime's zone; sparks: server log -> ('there', None, None) or ('held', seat, which rift), rift: map -> places of the Spark and the two Rifts; spot: at which of its places a flag stands (Salvage's one ring has seven); zones: Control's flags, number -> team or None; team: seat -> team; seats: which copy sits where; fell(who, whom): copies, a kill the server counted
     def places(s, w):
         if w not in s.map:
             try:
@@ -202,6 +202,8 @@ class Crates:
                 first = g not in s.at      # what happened before we came is not ours
                 with open(g, 'rb') as h: h.seek(s.at.get(g, 0)); t = h.read(); t = t[:t.rfind(b'\n') + 1]; s.at[g] = s.at.get(g, 0) + len(t)
             except OSError: continue
+            if t: s.shown(g, t)
+            if s.told and not first: s.told(g, t.decode('utf-8', 'replace'))
             for m in re.finditer(rb'GAME: ([A-Z][^,\n]+), teams:(?:[^\n]*, rounds of (\d+) s)?|GAME: a new round|GAME: phase 3 (\(PLAY\))', t):
                 s.how[g] = (any(x in m[1] for x in (b'Elimination', b'Trials', b'Crimson Doubles')), 0) if m[1] else (s.how.get(g, (False, 0))[0], time.time()) if m[3] else (True, time.time())
                 if m[1]: s.what[g] = m[1]; s.crests[:] = []; s.lasts[g] = int(m[2] or 120)
@@ -224,6 +226,16 @@ class Crates:
                     q = s.places(s.sets[g][0]).get(int(m[4]))
                     if q: s.sets[g][1 + (m[5] == 'is coming')][m[3] == 'heavy', int(m[4])] = tuple(q)
                     if m[5] == 'is there': s.sets[g][2].pop((m[3] == 'heavy', int(m[4])), None)
+    told = None      # who else wants the log's new lines (lessons.py)
+    def shown(s, g, t):
+        """Under which name each copy came into the match. It is often not the one in who.json: the next match's search begins a second after the last one, before the game has taken the new name. Whether it is the one on people's screens has not been looked at yet."""
+        for m in re.finditer(rb'introduces itself: [0-9a-f]*?01000000([0-9a-f]{2})0000d1[0-9a-f]*?4064757240((?:[0-9a-f]{2}){1,40}?)40(?:3[0-9]|6[1-6]){8}', t):
+            s.names[s.whose(g, int(m[1], 16) + 1)] = bytes.fromhex(m[2].decode()).decode('latin-1')
+    def good(s, n, who):
+        """How good copy n plays: as the name in who.json says. With D1_SEEN_NAME=1 as the name says under which it came into the match; off until a picture has shown that this is the one people see."""
+        x = s.names.get(n); flat = lambda y: y.replace(' ', '_').lower()
+        if os.environ.get('D1_SEEN_NAME') != '1' or not x or not x.isascii() or who and flat(who.get('name') or '') == flat(x): return squad.skill(who)      # the game writes a space as _
+        return squad.skill(dict(name=x.replace('_', ' ')))
     def whose(s, g, n):
         """Which copy has this account. The one that holds the match signs in with the first account, whatever its number (d1000000..), so in its own log that is itself. Until 29 Dec 2026 a test player that held the match was in no team for itself, took its team's flags for the enemy's and stood on them for up to two minutes."""
         k = os.path.basename(g).split('-')[0]; return int(k) if n == 1 and k.isdigit() and int(k) in s.copies else n
@@ -255,6 +267,7 @@ class Crates:
         return (t[1], max(.1, s.lasts.get(s.now, 120) - (now - s.round_at))) if s.round_at else None
     def probe(s, i): return s.spot.get((s.now, i)) is not None and s.zones.get(s.now, {}).get(i) is not None      # Salvage: the ring is taken, what stands there is their probe
     def soon(s): return s.sets[s.now][2] if s.now in s.sets else {}
+BEST = 4, .28, .36, .010, .9      # D1_BEST_AIM=1, off: a hand that hits as often as a very good person does (logs/you, 26 and 27 Dec 2026: 51 to 63 of 100 moments with a shot under 30 m), for skill 5, less of it from 4.5 on
 class Player(threading.Thread):
     alone = property(lambda s: s.crates.alone if s.crates else os.environ.get('LIST') == 'rumble')      # everybody against everybody
     body_at = body_seen = body_way = 0; sup = 0; thrown = 0; supers = None
@@ -267,6 +280,7 @@ class Player(threading.Thread):
         """Who plays here, and all that comes from it: how good, how bold, with which guns."""
         s.who, s.skill, s.top = who, skill, skill >= 5; s.steady = None      # None: the game has not been told this hand
         aim = skill if s.top else max(1, skill - .7); s.near = .45 if s.top else .7; s.react, s.turn, s.err, s.slow = squad.level(squad.SKILLS, skill); s.hand = tuple(round(x, 4) for x in squad.level(squad.HANDS, aim)[:5]); s.headshots = squad.level(squad.HANDS, aim)[5]
+        if skill >= 4.5 and os.environ.get('D1_BEST_AIM') == '1': f = (skill - 4.5) * 2; s.hand = tuple(round(a + (b - a) * f, 4) for a, b in zip(s.hand, BEST)); s.near = .7 - .25 * f
         s.guns = squad.armed(s.who); s.nerve = min(.9, max(.1, .45 + (s.who['nerve'] if s.who else 0))); s.usual = s.nerve; s.klass = squad.classes().get(s.who['sub'], 0) if s.who else 0
     words = None; will = None; near_at = 0      # words: what the team writes and reads (words.py); will: (order of a person, until)
     fresh = other = None; zoom = 100; scoped = held = 0; peer = 0; spy = 0
@@ -308,22 +322,23 @@ class Player(threading.Thread):
     def radar(s, now, feet, foes):
         """What the radar shows: which of its slices is red, inner or outer ring, only for those who move (or shoot), looked at about once a second. Never the spot itself, nor the floor."""
         if now < s.glance: return
-        s.glance = now + s.r.uniform(.6, 1.2); s.blip = None; c = [(dist(feet, p), p) for i, p in foes.items() if dist(feet, p) < 34 and math.dist(s.speed(i), (0, 0, 0)) > 3.3]
+        s.glance = now + (s.r.uniform(.4, .75) if 'ready' in s.w else s.r.uniform(.6, 1.2)); s.blip = None; c = [(dist(feet, p), p) for i, p in foes.items() if dist(feet, p) < 34 and math.dist(s.speed(i), (0, 0, 0)) > 3.3]
         if not c: return
         d, p = min(c); a = math.floor((math.atan2(p[1] - feet[1], p[0] - feet[0])) / (math.pi / 6)) * math.pi / 6 + math.pi / 12 + s.r.gauss(0, .1); far = s.r.uniform(4, 11) if d < 13 else s.r.uniform(14, 28); s.blip = (now, step(feet, a, far), d < 13)
     def awaits(s, now):
         """Down where one comes back by oneself but can be helped up too (Skirmish, Doubles, Salvage): while a friend is on the way and near, no press for a new life, for three seconds more than it takes. The game brings one back after ten more in any case."""
         if s.alone or not s.crates or not s.crates.revives or s.crates.rounds or now - s.fell_at > wits.REVIVE + 3: return False
         h = s.sides[s.team].help.get(s.num); return bool(h) and h[0] != s.num and now - h[1] < 1.5 and h[2] < 20
+    all_ = None      # (when, everybody alive as this copy was told of them): the recording reads it (lessons.py)
     def tick(s, now):
-        age, all_ = s.k.eyes(); mine = next(((i, x) for i, x in all_.items() if x[1]), None)
+        age, all_ = s.k.eyes(); s.all_ = (now, all_) if age <= 700 else None; mine = next(((i, x) for i, x in all_.items() if x[1]), None)
         if age > 700 or not mine:
             if s.alive: s.try_ and medic.write(s, now, -1); s.alive = False; s.fell_at = now; s.anger.fell(now, s.feet); s.mode = 'down'; s.count['down'] += 1; s.alone or s.sides[s.team].fell(s.num, now, s.feet); s.alone or s.pals or medic.wiped(s, now, s.sides[s.team]); s.alone or s.words is None or s.words[s.team].say(s.n, 'down', now, where=s.spot(s.lost[1]) if s.lost and now - s.lost[0] < 4 else '')
             if age < 40000 and now - s.pressed > 1 and not s.awaits(now): s.pressed = now; s.k.say('tap X 6')
             time.sleep(.07 if s.fight and now - s.fell_at < 15 and s.resent(now) else .15); return
         helped = s.body is not None and s.body in all_ and now - s.body_seen < 2; s.count['helped up'] += helped; helped and s.try_ and medic.write(s, now, 1); s.body = None if helped else s.body
         s.num, (s.team, _, _, feet, hp) = mine; T = s.sides[s.num if s.alone else s.team]; medic.up(s, now, T)
-        if not s.alive: s.alive = True; s.w = wits.on(s.team, None, s.skill, s.r) & ({'cover', 'spend', 'fist', 'lull'} if s.alone else set(wits.NAMES)); s.post_ = None; s.anger.back(now); s.reset(now); s.count['lives'] += 1; T.begin(now, feet, s.crates); s.lane_for = 0; s.together(T) and T.mind.spawned(s.g, feet); s.own and s.own.life(now, s.team)
+        if not s.alive: s.alive = True; s.w = wits.on(s.team, None, s.skill, s.r) & ({'cover', 'spend', 'fist', 'lull', *wits.NEW} if s.alone else {*wits.NAMES, *wits.NEW}); s.post_ = None; s.anger.back(now); s.reset(now); s.count['lives'] += 1; T.begin(now, feet, s.crates); s.lane_for = 0; s.together(T) and T.mind.spawned(s.g, feet); s.own and s.own.life(now, s.team)
         s.feet = feet; s.own and s.own.step(now, feet, s.count['lives']); hit = hp < s.hp - .05; s.hurt = now if hit else s.hurt; s.hp = hp
         for i, x in all_.items(): s.trail.setdefault(i, collections.deque(maxlen=4)).append((now, x[3]))
         foes = {i: x[3] for i, x in all_.items() if i != s.num and (s.alone or x[0] != s.team)}; pals = {i: x[3] for i, x in all_.items() if i != s.num and i not in foes}; s.bars = {i: all_[i][4] for i in foes}; s.pals = pals; s.alone or s.missed(now, pals, T)
@@ -522,7 +537,7 @@ class Player(threading.Thread):
     def duel(s, now, feet, seen, floor, press):
         """Somebody in sight: shoot in rhythm, step from side to side on good ground, and get out when it goes badly."""
         k = min(seen, key=lambda k: dist(feet, seen[k]) - (5 if k == s.foe else 0) - (12 if k == s.mad else 0)); p = seen[k]; d = dist(feet, p)
-        if k != s.foe or s.lost is None or now - s.lost[0] > 2: s.next = now + s.r.uniform(.1, .35); s.high = s.r.random() < (s.headshots if not s.top or d < 14 or s.guns[s.gun].kind == 'sniper' else .1); s.stay = s.r.random() < s.nerve; s.legs.stop()
+        if k != s.foe or s.lost is None or now - s.lost[0] > 2: s.next = now + (s.r.uniform(.03, .15) if 'quick' in s.w else s.r.uniform(.1, .35)); s.high = s.r.random() < (s.headshots if not s.top or d < 14 or s.guns[s.gun].kind == 'sniper' else .1); s.stay = s.r.random() < s.nerve; s.legs.stop()
         s.stay = s.stay or k == s.mad; s.foe, s.lost = k, (now, p); a = s.k.ammo; other = s.guns[1]; mag = a[s.gun][0] if a else 5
         s.in_hand(now); heavy = s.guns[2] if s.big() else None
         if heavy and (9 if heavy.kind == 'rocket' else 6) < d < heavy.far - (0 if s.gun == 2 else 8) and (s.hp > .9 or s.gun == 2): s.swap(now, 2, press)
@@ -538,11 +553,13 @@ class Player(threading.Thread):
         if 'odds' in s.w:
             if (k != s.mad and wits.leave(s.hp, s.bars.get(k, 2), wits.odds(now, feet, p, s.pals.values(), s.known()), len(seen) > 1, s.nerve) or now < s.busy and mag == 0 and not s.stay) and now - s.hide_at > 3:
                 j = s.cover(feet, p); s.hide_at = now; s.hide = j if j is not None and wits.reach(dist(s.g.cells[j].p, feet), d, s.hp) else None; s.count['left a fight' if s.hide is not None else 'no cover near enough'] += 1
+        elif 'leave' in s.w and k != s.mad and wits.behind(s.hp, s.bars.get(k, 2), d, wits.lesson('health on breaking off', 1, 1.05, .8, 1.3)) and now - s.hide_at > 2:
+            j = s.nook(feet, p); s.hide_at = now; s.hide = j if j is not None and wits.reach(dist(s.g.cells[j].p, feet), d, s.hp) else None; s.count['broke off' if s.hide is not None else 'no cover near enough'] += 1
         elif (s.hp < 1.0 or now < s.busy and mag == 0) and not s.stay and now - s.hide_at > 6 or s.hp < .6 and now - s.hide_at > 6: s.hide = s.cover(feet, p); s.hide_at = now
         fire = now > s.busy and now > s.next and mag > 0 and d < g.far
         if fire and s.sight(d) and not s.up_yet(now): fire = False                           # first the sight, then the shot
         if fire and g.kind == 'rocket' and d < 7.5: fire = False                             # not at one's own feet
-        if fire: s.next = now + max(g.beat, s.slow * .8) * s.r.uniform(.9, 1.5); s.count['heavy'] += s.gun == 2
+        if fire: s.next = now + max(g.beat, s.slow * .8) * (s.r.uniform(.95, 1.25) if 'quick' in s.w else s.r.uniform(.9, 1.5)); s.count['heavy'] += s.gun == 2
         b = s.k.able; reach, lasts, how = SUPERS.get(s.who['sub'] if s.who else '', (0, 0, ''))
         if now < s.sup:                                                                    # the super is running: use it
             fire = now > s.next and now > s.busy and how in ('throw', 'blade')
@@ -550,7 +567,7 @@ class Player(threading.Thread):
             if how == 'grenades' and now > s.thrown + .9 and d < 22: press.append('LB'); s.thrown = now
             if how == 'blade': w = math.atan2(p[1] - feet[1], p[0] - feet[0]); return up(p, CHEST), next((x for x in (w, w + .5, w - .5) if s.free(now, feet, x)), None), fire and d < 6
             fire = fire and d < reach + 8
-        elif b and len(b) > 5 and int(b[3]) & 1 and now > s.busy and d < reach and (sup := wits.super_now(s.who['sub'], d, 1 + len(s.pals), len(s.bars)) if 'spend' in s.w else (True, False))[0] and (sup[1] and s.crates and s.crates.rounds or len(seen) > 1 or s.hp < 1.2 or how in ('throw', 'blade') and s.r.random() < .05) and (how != 'shield' or s.hp < 1.0):
+        elif b and len(b) > 5 and int(b[3]) & 1 and now > s.busy and d < reach and (sup := wits.super_now(s.who['sub'], d, 1 + len(s.pals), len(s.bars)) if 'spend' in s.w else (True, False))[0] and (sup[1] and s.crates and s.crates.rounds or len(seen) > 1 or s.hp < 1.2 or how in ('throw', 'blade') and s.r.random() < .05 or 'super' in s.w and s.bars.get(k, 2) > .7) and (how != 'shield' or s.hp < 1.0):
             press.append('SUPER'); s.sup = now + lasts; s.busy = now + 1.1; s.next = now + 1.1; fire = False; s.count['supers'] += 1
         elif b and len(b) > 5 and int(b[1]) & 1 and now > s.nade and now > s.busy and 7 < d < 26 and s.r.random() < .12:
             press.append('LB'); s.nade = now + s.r.uniform(8, 30); s.busy = now + .9; s.thrown = now; fire = False; s.count['grenades'] += 1
@@ -670,6 +687,10 @@ class Player(threading.Thread):
                 s.tried = now + s.r.uniform(1.5, 3.2); s.count['waited for far red'] += 1
                 if scope: s.swap(now, 1, press)
             if s.blip[2] and s.nerve < .4 and now - s.tried > 6: s.tried = now + 2.2            # the careful ones let them come
+            if s.blip[2] and 'ready' in s.w:                                                # close: the gun for the room up before he is there, and rather let him come than run into him
+                a = s.k.ammo
+                if len(s.guns) > 1 and s.guns[1].kind == 'shotgun' and a and a[1][0]: s.swap(now, 1, press)
+                if now - s.tried > 4.5: s.tried = now + s.r.uniform(wits.lesson('seconds behind something', 0, 1.0, .8, 1.5), wits.lesson('seconds behind something', 2, 2.8, 2, 3.5)); s.count['let him come'] += 1
             if now < s.tried: s.mode = 'listen'; return up(s.blip[1], 1.4), None, 0, False
             if s.mode == 'red' and s.legs.way and s.legs.goal is not None and dist(s.g.cells[s.legs.goal].p, s.blip[1]) < 12: goal = s.legs.goal
             else: c = [j for j in s.r.sample(sorted(s.g.goals), min(500, len(s.g.goals))) if math.dist(s.g.cells[j].p[:2], s.blip[1][:2]) < 7 and dist(s.g.cells[j].p, feet) > 3]; goal = s.r.choice(c) if c else None       # any floor there: the radar does not tell
@@ -979,13 +1000,14 @@ def main():
     voice = collections.defaultdict(words.Words) if os.environ.get('D1_CHAT') != '0' else None
     had, first = (world.name, news(world.name)), world.name; sides = collections.defaultdict(Side); l = [Player(n, g, sides, float(a['SKILL']) if 'SKILL' in a else squad.skill(squad.person(n)), end, a.get('FIGHT', '1') != '0', track) for n in copies]; [(setattr(p, 'crates', crates), setattr(p, 'no', {}), setattr(p, 'crew', l), setattr(p, 'words', voice), p.start()) for p in l]
     for p in l: print('player', p.n, 'is', (p.who or {}).get('name', 'nobody'), 'skill', p.skill, flush=True)
-    mem = recall(world.name, l, crates)
+    mem = recall(world.name, l, crates); import lessons; lessons.Recorder(l, crates, lambda: world.name).start()
     while time.time() < end and any(p.is_alive() for p in l):
         time.sleep(3 if time.time() % 9 < 6 else 1); world.look(); k = (world.name, news(world.name))
         if k != had: had = k; g = ground.load(world.name, seeds if world.name == first else ()); [setattr(p, 'fresh', g) for p in l]
         for p in l:      # whoever starts these makes them anew for new people; if one sat down without that, they are not to play on as good as the one before
             w = squad.person(p.n)
-            if w and w.get('name') != ((p.other or (p.who,))[0] or {}).get('name'): BOTS.add(w.get('name')); p.other = w, float(a['SKILL']) if 'SKILL' in a else squad.skill(w); print('player', p.n, 'is', w.get('name'), 'skill', p.other[1], 'from the next life on', flush=True)
+            k = float(a['SKILL']) if 'SKILL' in a else crates.good(p.n, w)
+            if w and (w.get('name') != ((p.other or (p.who,))[0] or {}).get('name') or k != (p.other or (None, p.skill))[1]): BOTS.add(w.get('name')); p.other = w, k; print('player', p.n, 'is', w.get('name'), 'skill', p.other[1], 'from the next life on', flush=True)
         if mem and mem.name != world.name: mem = recall(world.name, l, crates)
         if mem: mem.read()
         print(time.strftime('%H:%M:%S'), ' '.join(f'{p.n}:{p.mode}@%d,%d,%d' % p.feet for p in l), len(g.good), 'cells', flush=True)

@@ -74,7 +74,6 @@ fn run(l: &str) -> String {
         "folk" => return eyes::folk(num(1, 0) as usize), "signs" => return eyes::signs(a.get(1) == Some(&"raw")),
         "report" => report::mark(),      // as F8, for a test window that takes no keys; needs D1_REPORT=1
         "bounds" => scribe::BOUNDS.store(num(1, 1) != 0, Relaxed),
-        "mask" => { if a.len() > 1 { scribe::MASK.store(num(1, 1) != 0, Relaxed); scribe::CLEARS.iter().for_each(|x| x.store(0, Relaxed)); } return format!("on {}, clears of the stencil: {} whole, {} of some bits", scribe::MASK.load(Relaxed), scribe::CLEARS[0].load(Relaxed), scribe::CLEARS[1].load(Relaxed)) }      // mask 0/1: a clear of the stencil keeps to its write mask
         "bias" => scribe::BIAS.store(num(1, 1) != 0, Relaxed),      // bias 0/1: the depth offset of the shadow maps
         // size 1080|900: the console's own switch for how large the world is painted (exe+0x7edc60 writes it, exe+0x7edc70 takes it with the next picture)
         "size" => unsafe { let b = GetModuleHandleW(std::ptr::null()) as usize; if a.len() > 1 { vk::LARGE.store(num(1, 900) == 1080, Relaxed); let e = now + 20; while pace::beat() < e { nap(); } } return format!("{}x{}", *((b + 0x15f6bcc) as *const u32), *((b + 0x15f6bd0) as *const u32)) }

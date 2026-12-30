@@ -16,14 +16,18 @@ MEASURED
 Tried and taken out again, each over 230 to 1900 rounds against the same without it: shooting at whom a friend shoots at (42 %, worse), out of cover another way (46), looking where they must be by now (50), breaking off early (50), a jump only at 6 to 15 m (50), waiting for the others before a corner
 (50), hearing where shots come from (46 and 48), leaving a fight in which his gun reaches further (51). fist, lull, the condition of hold, tie and several of those are rules of Project Tiger's bots (docs/research/bot-guardian-research/hill-climbing.md, GPL-2.0-or-later; the rules and numbers, no code).
 Project Tiger's numbers were used for cover, supers' nearest distance and the last one's revive (server/tools/bots/{coverscore,supers,team}.py, GPL-2.0-or-later)."""
-import math, os, random
-NAMES = ('pair', 'odds', 'cover', 'rescue', 'spend', 'fist', 'lull', 'hold', 'medic', 'brave'); GOOD = tuple(x for x in NAMES if x not in ('odds', 'brave')); SURE = {1: .1, 2: .35, 3: .65, 4: .9, 5: 1}; NEAR = 18; REVIVE = 7.0; ROUND = 120; NEAREST = dict(sunbreaker=5, nightstalker=7)
+import json, math, os, random, time
+NEW = ('ready', 'quick', 'leave', 'super'); LEARNT = tuple(os.environ.get('D1_LEARNT', '').replace(' ', '').split(',')) if len(os.environ.get('D1_LEARNT', '')) > 1 else (*NEW, 'fist'); NAMES = ('pair', 'odds', 'cover', 'rescue', 'spend', 'fist', 'lull', 'hold', 'medic', 'brave'); GOOD = tuple(x for x in NAMES if x not in ('odds', 'brave')); SURE = {1: .1, 2: .35, 3: .65, 4: .9, 5: 1}; NEAR = 18; REVIVE = 7.0; ROUND = 120; NEAREST = dict(sunbreaker=5, nightstalker=7)
 def known(skill, rng):
     """What somebody of that skill thinks of in this life: a beginner seldom, a good one nearly always. So the levels differ by more than their hands."""
     i = min(4, max(1, int(skill))); a, b = SURE[i], SURE[i + 1]; p = a + (b - a) * min(1, max(0, skill - i)); return {x for x in GOOD if rng.random() < p} | {'medic', 'brave'}      # how to help a friend up is known to everybody
+def learnt(skill, rng):
+    """What the best people do and most do not (lessons.py): of somebody below 3 never, from 4.5 on always. Off: only with D1_LEARNT=1, or with the words in it. In the one test in the real game so far (30 Dec 2026, two Rumbles, skill 5) those with ready,space,quick,fist had 100 kills to 100 deaths and those without 105 to 105: no gain shown."""
+    if skill <= 3 or os.environ.get('D1_LEARNT', '0') in ('', '0'): return set()      # and no dice thrown: they play to the last step as before
+    p = min(1, max(0, (skill - 3) / 1.5)); return {x for x in LEARNT if rng.random() < p}
 def on(team, text=None, skill=3, rng=None):
     """Which of them this side uses."""
-    o = set()
+    o = learnt(skill, rng or random) if text is None and 'D1_WITS' not in os.environ else set()
     for x in (os.environ.get('D1_WITS', 'medic,brave') if text is None else text).replace(' ', '').split(','):
         side, _, x = x.rpartition(':')
         if x in ('t0', 't1'): side, x = x, '1'
@@ -31,7 +35,7 @@ def on(team, text=None, skill=3, rng=None):
         if x == '1': o |= set(NAMES)
         elif x == 'skill': o |= known(skill, rng or random)
         elif x[:1] == '-': o.discard(x[1:])
-        elif x in NAMES: o.add(x)
+        elif x in NAMES or x in NEW: o.add(x)
     return o
 def odds(now, feet, foe, pals, seen, since=5):
     """We less they, near me or him. seen: [(when, where)], what the team knows."""
@@ -63,6 +67,21 @@ def rescue(now, down, far, falls, rounds, threat, friends, hp=2):
 def super_now(kind, d, ours, theirs):
     """Not from too near; and in a team that has become the smaller one a super is for now, not for the next round."""
     return d >= NEAREST.get(kind, 0), theirs > ours
+TOLD = {}
+def lesson(name, quarter, usual, least, most):
+    """One value out of what people do (lessons.py table), never outside of least and most; without a table what the first recordings said. This place's own table first, then the one that came with the program. Looked for once a minute."""
+    now = time.time()
+    if now - TOLD.get('at', 0) > 60:
+        TOLD.clear(); TOLD['at'] = now; R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+        for f in (('logs', 'play', 'lessons.json'), ('server', 'data', 'lessons.json')):
+            try:
+                with open(os.path.join(R, *f), encoding='utf-8') as h: TOLD['t'] = json.load(h); break
+            except (OSError, ValueError): pass
+    try: return min(most, max(least, float(TOLD['t'][name]['v'][quarter])))
+    except (KeyError, IndexError, TypeError, ValueError): return usual
+def behind(hp, his, d, limit=1.05):
+    """Hurt, he is not, and he is not on top of me: people break off then (53 of 100 at 6 to 20 m, 35 when it stands even), and nearly never under 6 m, where turning one's back is worse."""
+    return d > 6 and hp < limit and his - hp > .3 and his > .5
 def after_him(his, thrown): return his < 1.1 and thrown > 6                           # he is weak and behind something: a grenade
 def fewer(ours, theirs, rounds, near=9, hurt=True):
     """Is it time to let them come? near: how many of them are known within 30 m of one of us; hurt: am I?"""

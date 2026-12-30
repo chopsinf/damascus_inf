@@ -11,13 +11,6 @@ pub static BOUNDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 /// The offset a surface's depth gets, which the game asks for in its shadow maps (slope 2 and 5 steps of 16 bits for most): without it a sunlit surface shadows itself in fine stripes. Left out until 30 Dec 2026. The registers and the slope's 16ths as in Project
 /// Tiger (native/src/draw.c, GPL-2.0-or-later). The constant part counts steps of the console's format, 2^-16 for its 16-bit shadow maps; ours hold floats, where Vulkan counts steps of 2^(exponent - 23): right for depths from 0.5 to 1, less for nearer ones.
 /// D1_BIAS=0 or `bias 0` on the live link: as before.
-/// A clear of the stencil writes only the bits its write mask allows, on the console: the game keeps several marks in one stencil and clears one of them. Until 30 Dec 2026 ours wiped all eight (vkCmdClearAttachments knows no mask). Such a clear is a drawing step now
-/// that replaces the masked bits, whatever culling was left behind (as Project Tiger does it, native/src/draw.c, `sclear`, GPL-2.0-or-later). D1_CLEARMASK=0 or `mask 0` on the live link: as before.
-pub static MASK: std::sync::LazyLock<std::sync::atomic::AtomicBool> = std::sync::LazyLock::new(|| std::sync::atomic::AtomicBool::new(env("D1_CLEARMASK").is_none_or(|x| x != "0")));
-/// Clears of the stencil: with the full mask, with a part of it.
-pub static CLEARS: [std::sync::atomic::AtomicU32; 2] = [const { std::sync::atomic::AtomicU32::new(0) }; 2];
-/// Is this a clear of only some bits, into nothing but depth and stencil?
-pub fn soft(c: &[u32], depth: bool, colour: bool) -> bool { if !depth || c[0] & 2 == 0 { return false } let part = c[0x10c] >> 16 & 255 != 255; CLEARS[part as usize].fetch_add(1, Relaxed); part && !colour && MASK.load(Relaxed) }
 pub static BIAS: std::sync::LazyLock<std::sync::atomic::AtomicBool> = std::sync::LazyLock::new(|| std::sync::atomic::AtomicBool::new(env("D1_BIAS").is_none_or(|x| x != "0")));
 pub fn bias(on: bool, c: &[u32]) -> [f32; 3] {
     let su = c[0x205]; if !on || su >> 11 & 3 == 0 || !BIAS.load(Relaxed) { return [0.0; 3] } let f = |i: usize| { let v = f32::from_bits(c[i]); if v.is_finite() { v } else { 0.0 } }; let i = if su >> 11 & 1 != 0 { 0x2e0 } else { 0x2e2 };
