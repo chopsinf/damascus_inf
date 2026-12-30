@@ -991,7 +991,8 @@ impl Vk {
         drop(sp); let sp = prof::spot(4);
         // Pipeline
         use vk::PrimitiveTopology as T; let topo = match prim { 1 => T::POINT_LIST, 2 => T::LINE_LIST, 3 => T::LINE_STRIP, 4 | 17 | 19 => T::TRIANGLE_LIST, 5 => T::TRIANGLE_FAN, 6 => T::TRIANGLE_STRIP, _ => return Err(format!("primitive type {prim}")) };
-        let mut key = PipeKey { vs: vs.module.as_raw(), ps: ps.as_ref().map_or(0, |p| p.module.as_raw()), rect: if prim == 17 { vs.outputs | 0x8000_0000 } else { 0 }, fmt: [0; 8], depth: dep.map_or(0, |k| k.1), blend: [0; 8], mask: if over { 0 } else { c[0x8e] }, topo: topo.as_raw(), cull: c[0x205] & 7 };
+        let soft = scribe::soft(c, dep.is_some(), col.iter().any(|k| k.is_some()));
+        let mut key = PipeKey { vs: vs.module.as_raw(), ps: ps.as_ref().map_or(0, |p| p.module.as_raw()), rect: if prim == 17 { vs.outputs | 0x8000_0000 } else { 0 }, fmt: [0; 8], depth: dep.map_or(0, |k| k.1), blend: [0; 8], mask: if over { 0 } else { c[0x8e] }, topo: topo.as_raw(), cull: if soft { 0 } else { c[0x205] & 7 } };
         for i in 0..8 { if let Some(k) = pcol[i] { key.fmt[i] = k.1; key.blend[i] = if over { 0 } else { c[0x1e0 + i] }; } }
         // The pipeline for this is not there yet: it is ordered, and until then they get a pass of their own as before. Nobody waits.
         if over && leaf && !matches!(self.pipes.get(&key), Some(Some(Ok(_)))) {
@@ -1069,11 +1070,13 @@ impl Vk {
             if dc & 1 != 0 && ops.iter().any(|&o| o > 9 || o == 4 && !free && opval != test || (5..=9).contains(&o) && o != 7 && opval != 1) { self.skip(&format!("stencil op {ops:?} value {opval} against {test} (approximated)")); }
             st.faces[face] = scribe::Face { ops: [op(ops[0]), op(ops[1]), op(ops[2])], func: func as i32, mask, wmask, re };
         } }
+        if soft { st.dc = 0x771; st.stencil = self.tap.is_none(); st.faces = [scribe::Face { ops: [vk::StencilOp::REPLACE; 3], func: 7, mask: 255, wmask: c[0x10c] >> 16 & 255, re: c[0xa] & 255 }; 2]; }
         // A clear of depth or stencil is a rectangle with special switches; the values are in registers.
-        if c[0] & 3 != 0 && dep.is_some() && x1 > x0 && y1 > y0 { let mut asp = vk::ImageAspectFlags::empty(); if c[0] & 1 != 0 { asp |= vk::ImageAspectFlags::DEPTH; } if c[0] & 2 != 0 { asp |= vk::ImageAspectFlags::STENCIL; }
+        let wipe = if soft { c[0] & 1 } else { c[0] & 3 };
+        if wipe != 0 && dep.is_some() && x1 > x0 && y1 > y0 { let mut asp = vk::ImageAspectFlags::empty(); if wipe & 1 != 0 { asp |= vk::ImageAspectFlags::DEPTH; } if wipe & 2 != 0 { asp |= vk::ImageAspectFlags::STENCIL; }
             let r = |v: f32, o: f32, m: u32| ((o - v.abs()).max(0.0) as u32, ((o + v.abs()).ceil() as u32).min(m)); let ((vx0, vx1), (vy0, vy1)) = (r(xs, xo, size.0), r(ys, yo, size.1)); let (cx0, cy0, cx1, cy1) = (x0.max(vx0), y0.max(vy0), x1.min(vx1), y1.min(vy1));
             if cx1 > cx0 && cy1 > cy0 { self.rec.put(scribe::Do::Draw(st, scribe::What::Nothing, late)); self.rec.cmd_clear_attachments(&[vk::ClearAttachment { aspect_mask: asp, color_attachment: 0, clear_value: vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: f(0xb).clamp(0.0, 1.0), stencil: c[0xa] & 255 } } }], &[vk::ClearRect { rect: vk::Rect2D { offset: vk::Offset2D { x: cx0 as i32, y: cy0 as i32 }, extent: vk::Extent2D { width: cx1 - cx0, height: cy1 - cy0 } }, base_array_layer: 0, layer_count: 1 }]); } }
-        else { self.rec.put(scribe::Do::Draw(st, match ix { Some(o) => scribe::What::Indexed(from, o, short, count, d.instances), None => scribe::What::Plain(count, d.instances) }, late)); }
+        if wipe == 0 || soft || !(dep.is_some() && x1 > x0 && y1 > y0) { self.rec.put(scribe::Do::Draw(st, match ix { Some(o) => scribe::What::Indexed(from, o, short, count, d.instances), None => scribe::What::Plain(count, d.instances) }, late)); }
         if self.peek { self.peeked.set(true); } let _s = prof::spot(9); if count_it { self.end_pass(); self.counters_end(&format!("n{} vs {:x} ps {:x}", d.count, pg(0x48), pg(0x08))); } self.gen += 1; let g = self.gen; let z = c[0] & 3 != 0 || dc & 6 == 6 || dc & 1 != 0 && (c[0x10c] >> 16 | c[0x10d] >> 16) & 255 != 0; // depth only tested, not written: it has not changed
         for k in col.iter().flatten().chain(dep.iter().filter(|_| z)) { self.targets.get_mut(k).unwrap().gen = g; }
         // Lights mark their place in the stencil, one after another; the depth stays as it is, and so does the copy of it that they read (13 full-size copies a frame in orbit, half of a laptop's time).
