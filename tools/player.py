@@ -283,6 +283,7 @@ class Player(threading.Thread):
         aim = skill if s.top else max(1, skill - .7); s.near = .45 if s.top else .7; s.react, s.turn, s.err, s.slow = squad.level(squad.SKILLS, skill); s.react = s.react if os.environ.get('D1_NOTICE') == '0' else min(s.react, squad.level(QUICK, skill)[0]); s.hand = tuple(round(x, 4) for x in squad.level(squad.HANDS, aim)[:5]); s.headshots = squad.level(squad.HANDS, aim)[5]
         if skill >= 4.5 and os.environ.get('D1_BEST_AIM') != '0': f = (skill - 4.5) * 2; s.hand = tuple(round(a + (b - a) * f, 4) for a, b in zip(s.hand, BEST)); s.near = .7 - .25 * f
         s.guns = squad.armed(s.who); s.nerve = min(.9, max(.1, .45 + (s.who['nerve'] if s.who else 0))); s.usual = s.nerve; s.klass = squad.classes().get(s.who['sub'], 0) if s.who else 0
+    slip = None      # where he gets out of a line of fire to, and until when. Not s.out: that is the way out of a dead end
     pulls = None; weak = -99; keep = 0; duel_at = 0      # keep: until when another gun than the main one stays up on purpose; duel_at: since when this one is being fought
     def does(s, what):
         """D1_KEEP_GUN: shoots with what is in the hands and has the right gun up before; D1_LATE_NADE: no grenade as the first thing, no loading while he may be back any moment. From skill 3.5 on, each off with 0."""
@@ -659,7 +660,7 @@ class Player(threading.Thread):
         if g.kind == 'sniper' and s.does('D1_TWO_SHOTS') and (s.shot_at >= s.duel_at or not s.does('D1_SHOOT') or d > SHOOT) and s.twice(feet) and his > .5 and now > s.busy:      # two from one edge are enough: the other gun if it is good from here, else somewhere else
             s.edge = None
             if s.fits(0, d) and d < s.guns[0].best[1] + 6: s.swap(now, 0, press); s.keep = now + 2; g = s.guns[s.gun]; mag = a[0][0]; s.count['two shots, the other gun'] += 1
-            elif (q := s.shelter(now, feet, p)) is not None: s.out = q, now + 2; s.count['two shots, another edge'] += 1
+            elif (q := s.shelter(now, feet, p)) is not None: s.slip = q, now + 2; s.count['two shots, another edge'] += 1
         if d < 2.6 and now > s.busy and not (s.does('D1_KEEP_GUN') and g.kind == 'shotgun' and mag) and ('fist' not in s.w and not s.does('D1_KEEP_GUN') or s.bars.get(k, 2) < 1.35 or mag == 0 or g.kind in ('sniper', 'rocket')): press.append('RB'); s.busy = now + 1.0; s.count['punches'] += 1
         if 'odds' in s.w:
             if (k != s.mad and wits.leave(s.hp, s.bars.get(k, 2), wits.odds(now, feet, p, s.pals.values(), s.known()), len(seen) > 1, s.nerve) or now < s.busy and mag == 0 and not s.stay) and now - s.hide_at > 3:
@@ -690,9 +691,9 @@ class Player(threading.Thread):
         b = math.atan2(p[1] - feet[1], p[0] - feet[0]); want = [b + s.side * math.pi / 2, b - s.side * math.pi / 2] if s.side else []
         arms = s.arms(k, now); j = s.shelter(now, feet, p) if arms.near and d < arms.near + 1.5 else None
         beyond = s.does('D1_OUTRANGED') and wits.outranged(d, g.best[1], arms.kinds)      # his gun is good for this distance, mine is not
-        if (arms.lane and d > threat.LANE and g.kind != 'sniper' or beyond) and now - s.duel_at > .9 and his > .6 and now - s.nook_at > 4 and not (s.out and now < s.out[1]):      # in his lane: out of it, the rest of the way under cover
-            q = s.shelter(now, feet, p); s.out = (q, now + 3) if q is not None else None; s.count['out of the lane' if q is not None else 'in the lane, no cover'] += 1
-        if s.out and now < s.out[1] and dist(s.g.cells[s.out[0]].p, feet) > 1: h, _, _ = s.travel(now, feet, s.out[0], floor); return up(p, HEAD if s.high else CHEST), h, fire
+        if (arms.lane and d > threat.LANE and g.kind != 'sniper' or beyond) and now - s.duel_at > .9 and his > .6 and now - s.nook_at > 4 and not (s.slip and now < s.slip[1]):      # in his lane: out of it, the rest of the way under cover
+            q = s.shelter(now, feet, p); s.slip = (q, now + 3) if q is not None else None; s.count['out of the lane' if q is not None else 'in the lane, no cover'] += 1
+        if s.slip and now < s.slip[1] and dist(s.g.cells[s.slip[0]].p, feet) > 1: h, _, _ = s.travel(now, feet, s.slip[0], floor); return up(p, HEAD if s.high else CHEST), h, fire
         c = s.g.cells[j].p if j is not None else None; ways = threat.steps(arms, b, s.side or 1, d, g, k == s.mad, math.atan2(c[1] - feet[1], c[0] - feet[0]) if c else None)
         far = s.does('D1_FAR_HOLD') and d > wits.FAR and not ways and now - s.duel_at < wits.HOLD
         if ways: want = ways; s.count['kept off his gun'] += now - s.duel_at < .1

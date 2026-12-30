@@ -1,6 +1,7 @@
 **Bots shoot when they see you up close.**
 
 **Bots, from skill 3.5 up, not yet played against people**
+- Repaired: in 0.1.42 a bot that wanted out of a sniper's line could stand still for 2 to 3 seconds.
 - Whoever sees somebody within 25 meters with a loaded gun in the hands shoots before anything else. In seven situations they never did or came much too late: a shotgun in the hands at 7 meters, an empty rocket launcher, a super that did not start, loading although the other gun was ready.
 - When no shot goes, they take aim less exactly instead of waiting. Nobody aims better than before.
 - The line per match in logs/play/matches.txt says what the time before a first shot went into.
