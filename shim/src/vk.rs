@@ -61,6 +61,8 @@ type Desk = std::sync::Arc<(std::sync::Mutex<Line>, std::sync::Condvar)>;
 /// D1_PROF: the longest time from handing a portion to the GPU until it was done, microseconds.
 /// D1_PROF: how long after their last portions the finished pictures were ready, sum in microseconds and number; from how many ms on a step is left out, and how often it was so.
 /* the newest finished picture << 24 | that time, or the one before's if that was shorter */ static NEWEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); pub static WAITS: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64) = (std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0)); pub static QUEUE: AtomicU32 = AtomicU32::new(42); pub static PILED: AtomicU32 = AtomicU32::new(0);
+/// Is room made at once when graphics memory is short (`home`)? Bytes free in our own pieces, and bytes of kept textures, for the line EVEN.
+pub static RELIEF: AtomicU32 = AtomicU32::new(1); pub static IDLE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); pub static KEPT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub static LAG: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static BUSY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); /* [shown, skipped] steps apart */ pub static BUSY2: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 /// How much of something can be seen: the game has the pixels counted that a draw got past the depth of the scene (events 0x115 at an address and at the address + 8, eight pairs of 64 bits, the top bit: written) and shows
@@ -150,7 +152,7 @@ pub struct Vk { asks: Asks, /* big buffers the second thread met, and the bytes 
     shaders: HashMap<ShKey, std::rc::Rc<Shader>>, by_code: HashMap<ShKey, Vec<std::rc::Rc<Shader>>>, pipes: HashMap<PipeKey, Option<R<vk::Pipeline>>>, near: HashMap<u64, ()>, loans: Vec<Loan>, trust: HashMap<((u64, i32), (u64, i32)), (u32, u32)>, whole: bool, zw: bool, peek: bool, peeked: std::cell::Cell<bool>, synced: std::cell::Cell<u64>, fa_dev: u64, pub shared: bool, keep: keep::Keep, into: ([Option<(u64, i32)>; 8], Option<(u64, i32)>), inplace: bool, pool_: pool::Pool, forge: forge::Forge, waited: (u64, f64), rects: HashMap<u32, vk::ShaderModule>, dsl: vk::DescriptorSetLayout, layout: vk::PipelineLayout, pool: vk::DescriptorPool,
     /// Images to use again: (width, height, format, levels) -> the textures that have them, the longest unseen last. And how many were used again, how many made.
     stale: HashMap<(u32, u32, i32, u32), Vec<[u32; 7]>>, again: (u32, u32, u64),
-    blank: HashMap<u32, vk::ImageView>, small: Option<Image>, sheet: Option<(Image, vk::DescriptorSet)>, piece: Option<([f32; 4], [f32; 2])>, scene: Option<[f32; 4]>, slip: Option<(Image, vk::DescriptorSet)>, layer: Option<layer::Layer>, pass: std::cell::Cell<Option<([Option<(u64, i32)>; 8], Option<(u64, i32)>, (u32, u32))>>, quick: HashMap<[u32; 7], (u64, u64)>, seen: (u64, usize, HashMap<[u32; 8], vk::ImageView>), spans: HashMap<[u32; 7], (usize, usize)>, skips: BTreeMap<String, u64>, gen: u64, pub draws: u64, frame: u64, selftests: u32, pub lost: bool, room: u64, short: bool, old: Vec<[u32; 7]>, pub notes: std::collections::HashSet<u64, std::hash::BuildHasherDefault<Mix>>, reads: [HashMap<(u64, u64), ()>; SLOTS], early: std::collections::BTreeSet<u64>,
+    blank: HashMap<u32, vk::ImageView>, small: Option<Image>, sheet: Option<(Image, vk::DescriptorSet)>, piece: Option<([f32; 4], [f32; 2])>, scene: Option<[f32; 4]>, slip: Option<(Image, vk::DescriptorSet)>, layer: Option<layer::Layer>, pass: std::cell::Cell<Option<([Option<(u64, i32)>; 8], Option<(u64, i32)>, (u32, u32))>>, quick: HashMap<[u32; 7], (u64, u64)>, seen: (u64, usize, HashMap<[u32; 8], vk::ImageView>), spans: HashMap<[u32; 7], (usize, usize)>, skips: BTreeMap<String, u64>, gen: u64, pub draws: u64, frame: u64, selftests: u32, pub lost: bool, room: u64, short: bool, /* until this picture surfaces look into our own pieces first; from this one on refused imports are tried again (0: none) */ tight: u64, redo: u64, old: Vec<[u32; 7]>, pub notes: std::collections::HashSet<u64, std::hash::BuildHasherDefault<Mix>>, reads: [HashMap<(u64, u64), ()>; SLOTS], early: std::collections::BTreeSet<u64>,
 }
 unsafe impl Send for Vk {}
 /// The live link asks for photographs of every step of the next frame.
@@ -188,6 +190,17 @@ fn window() -> P {
 }
 pub(crate) type R<T> = Result<T, vk::Result>;
 
+/// How much the kept textures may take. `room` is a part of the card's size; Windows may allow this program less than that leaves: with 6 GB, 55 % for textures and everything beside them came to 5.5 GB of the 5.3 allowed with one copy alone (30 Dec 2026).
+/// So no more than what is kept now and what is still free up to 92 % of the allowed; what lies empty in our own pieces counts as free. Never under 512 MB. D1_BUDGET=0: `room` only.
+fn allowed(room: u64, kept: u64, idle: u64, used: u64, share: u64) -> u64 { if share == 0 { return room } (kept + idle + share / 100 * 92).saturating_sub(used).max(512 << 20).min(room) }
+#[cfg(test)] mod allow { use super::allowed;
+    #[test] fn the_store_follows_what_windows_allows() { const M: u64 = 1 << 20;
+        assert_eq!(allowed(3000 * M, 2500 * M, 0, 5000 * M, 0), 3000 * M);      // not known
+        assert_eq!(allowed(3000 * M, 1000 * M, 0, 3000 * M, 10000 * M), 3000 * M);      // plenty
+        assert_eq!(allowed(3000 * M, 2500 * M, 0, 5600 * M, 5000 * M), 1500 * M);      // over: a thousand must go
+        assert_eq!(allowed(3000 * M, 1500 * M, 1000 * M, 5600 * M, 5000 * M), 1500 * M);      // gone, though the driver has it not back yet: no further
+        assert_eq!(allowed(3000 * M, 600 * M, 0, 9000 * M, 5000 * M), 512 * M);
+    } }
 impl Vk {
     pub unsafe fn new() -> Option<Vk> { static L: std::sync::Once = std::sync::Once::new(); L.call_once(live::start); match Self::init() { Ok(v) => Some(v), Err(e) => { l!("RENDERER could not start: {e:?}"); None } } }
     unsafe fn init() -> R<Vk> {
@@ -227,7 +240,7 @@ impl Vk {
             copied: HashMap::default(),
             asks: Default::default(), sc: vk::SwapchainKHR::null(), sc_images: vec![], sc_ext: Default::default(), acq: vk::Semaphore::null(), mem, last_col: None, staged: (u64::MAX, false), tap: None, taps: 0, late: (0, 0), lastonly: env("D1_STAGE_LAST").and_then(|x| x.parse().ok()).unwrap_or(0), counters: None, stats: env("D1_STAGE_STATS").is_some(), meshes: env("D1_STAGE_MESHES").is_some(), table: std::ptr::null_mut(), table_dev: 0, imports: BTreeMap::new(), epoch: usize::MAX, zero_dev: 0, up: std::ptr::null_mut(), up_off: 0, up_buf: vk::Buffer::null(), fa: std::ptr::null_mut(), fa_off: 0, fa_buf: vk::Buffer::null(), twin: None, consts: HashMap::default(), ts: None,
             showing: Default::default(),
-            passes: 0, made: Default::default(), words: Default::default(), loans: vec![], trust: HashMap::default(), whole: false, zw: true, peek: false, peeked: Default::default(), synced: Default::default(), ready: 0, left: 0, since: 0, blocks: HashMap::default(), block: vec![], asked: [None, None], got: Default::default(), big: vec![], used: Default::default(), odd: 0, pours: Default::default(), pour_all: env("D1_POUR").is_some(), fits: HashMap::default(), refits: HashMap::default(), fitting: env("D1_PADDED").is_none(), shelf: HashMap::default(), lies: (1, 0, vk::Buffer::null()), lending: vec![], backs: HashMap::default(), bars: vec![], fresh: std::cell::Cell::new(false), loose: std::cell::Cell::new(true), ahead: vec![], sound: Default::default(), went: None, fetches: HashMap::default(), last_set: ((usize::MAX, 0), vec![], vk::DescriptorSet::null()), grave: vec![], idle: false, idles: 0, cmasks: HashMap::default(), testing: env("D1_SELFTEST").is_some(), targets: HashMap::default(), texs: HashMap::default(), samplers: HashMap::default(), shaders: HashMap::default(), by_code: HashMap::default(), pipes: HashMap::default(), near: HashMap::default(), fa_dev: 0, shared: name.device_type == vk::PhysicalDeviceType::INTEGRATED_GPU, keep: Default::default(), into: Default::default(), inplace: env("D1_COPIES").is_none(), pool_: Default::default(), forge: forge_, waited: (0, 0.0), rects: HashMap::default(), dsl, layout, pool, blank: HashMap::default(), stale: Default::default(), again: (0, 0, 900), small: None, sheet: None, piece: None, scene: None, slip: None, layer: None, pass: Default::default(), quick: HashMap::default(), seen: Default::default(), spans: HashMap::default(), skips: BTreeMap::new(), gen: 0, draws: 0, frame: 0, selftests: 0, lost: false, room: 0, short: false, old: vec![], notes: Default::default(), reads: Default::default(), early: Default::default() };
+            passes: 0, made: Default::default(), words: Default::default(), loans: vec![], trust: HashMap::default(), whole: false, zw: true, peek: false, peeked: Default::default(), synced: Default::default(), ready: 0, left: 0, since: 0, blocks: HashMap::default(), block: vec![], asked: [None, None], got: Default::default(), big: vec![], used: Default::default(), odd: 0, pours: Default::default(), pour_all: env("D1_POUR").is_some(), fits: HashMap::default(), refits: HashMap::default(), fitting: env("D1_PADDED").is_none(), shelf: HashMap::default(), lies: (1, 0, vk::Buffer::null()), lending: vec![], backs: HashMap::default(), bars: vec![], fresh: std::cell::Cell::new(false), loose: std::cell::Cell::new(true), ahead: vec![], sound: Default::default(), went: None, fetches: HashMap::default(), last_set: ((usize::MAX, 0), vec![], vk::DescriptorSet::null()), grave: vec![], idle: false, idles: 0, cmasks: HashMap::default(), testing: env("D1_SELFTEST").is_some(), targets: HashMap::default(), texs: HashMap::default(), samplers: HashMap::default(), shaders: HashMap::default(), by_code: HashMap::default(), pipes: HashMap::default(), near: HashMap::default(), fa_dev: 0, shared: name.device_type == vk::PhysicalDeviceType::INTEGRATED_GPU, keep: Default::default(), into: Default::default(), inplace: env("D1_COPIES").is_none(), pool_: Default::default(), forge: forge_, waited: (0, 0.0), rects: HashMap::default(), dsl, layout, pool, blank: HashMap::default(), stale: Default::default(), again: (0, 0, 900), small: None, sheet: None, piece: None, scene: None, slip: None, layer: None, pass: Default::default(), quick: HashMap::default(), seen: Default::default(), spans: HashMap::default(), skips: BTreeMap::new(), gen: 0, draws: 0, frame: 0, selftests: 0, lost: false, room: 0, short: false, tight: 0, redo: 0, old: vec![], notes: Default::default(), reads: Default::default(), early: Default::default() };
         let (_, p, d) = v.card_buffer(PAGES * 8)?; v.table = p as *mut u64; v.table_dev = d;
         let (_, z, d) = v.host_buffer(0x8000)?; std::ptr::write_bytes(z, 0, 0x8000); v.zero_dev = d; gcn::HIGH.store(d >> 47 & 1 != 0, Relaxed);
         for i in 0..PAGES { v.set_page(i, v.zero_dev.wrapping_sub((i << 14) as u64)); }
@@ -237,6 +250,8 @@ impl Vk {
         if gcn::ubo() & 1 != 0 { let ps = [vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: 2 }]; let pool = v.dev.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&ps), None)?; let set = v.dev.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&[dsl_blocks]))?[0];
             let bi = [vk::DescriptorBufferInfo { buffer: v.fa_buf, offset: 0, range: 16384 }]; let w: [_; 2] = std::array::from_fn(|i| vk::WriteDescriptorSet::default().dst_set(set).dst_binding(i as u32).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&bi)); v.dev.update_descriptor_sets(&w, &[]); v.rec.blocks(set, v.fa_dev); }
         l!("RENDERER constants: way {} (D1_UBO)", gcn::ubo());
+        if env("D1_RELIEF").is_some_and(|x| x == "0") { RELIEF.store(0, Relaxed); } if let Some(n) = env("D1_TEST_MEMORY").and_then(|x| x.parse::<u64>().ok()) { pool::LIMIT.store(n << 20, Relaxed); l!("TEST AID D1_TEST_MEMORY: images get {n} MB at most"); }
+        if env("D1_BUDGET").is_none_or(|x| x != "0") { even::watch(); }
         v.room = env("D1_TEXTURES_MB").and_then(|x| x.parse::<u64>().ok()).map(|x| x << 20).unwrap_or_else(|| (0..v.mem.memory_heap_count as usize).map(|i| v.mem.memory_heaps[i]).filter(|h| h.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL)).map(|h| h.size).max().unwrap_or(8 << 30) / 100 * 55);
         // Each one by turns on and off in a match on the first PC (26 Dec 2026, logs/seq/cuts.py): these twelve gave 3 % together and no difference in the picture. What does not earn its place is off (the user); chips that share the memory keep them until measured there. D1_SHORT=1/0.
         if LIFE.load(Relaxed) == 0 && !env("D1_SHORT").map_or(v.shared, |x| x != "0") { for s in [&HAND, &PEEK, &PLAIN, &PLANT, &SHELF, &LAZY, &ALIKE, &SOLO, &AHEAD, &SPARE, &NARROW, &DIRECT] { s.store(0, Relaxed); } l!("RENDERER without the twelve small shortcuts"); }
@@ -275,7 +290,7 @@ impl Vk {
     }
     /// Give the GPU direct access to every committed page of the game's GPU-visible memory.
     unsafe fn import(&mut self) {
-        let e = mem::EPOCH.load(Relaxed); if e == self.epoch { return } self.epoch = e; let had = self.imports.len(); let _p = prof::scope(12); let mut again = vec![];
+        let e = mem::EPOCH.load(Relaxed); let again = self.redo != 0 && self.frame >= self.redo; if e == self.epoch && !again { return } self.redo = 0; self.epoch = e; let had = self.imports.len(); let _p = prof::scope(12); let mut again = vec![];
         let new = mem::arrivals(); let all = if self.imports.is_empty() { vec![(mem::LO, mem::top())] } else { new }; // asking Windows about all of it takes 12 ms
         for (mut p, end) in all { while p < end {
             let mut m = [0usize; 6]; if VirtualQuery(p as P, m.as_mut_ptr() as P, 48) == 0 { break } let (b, n) = (m[0], m[3].min(end - m[0])); let st = m[4] as u32; let pr = (m[4] >> 32) as u32; p = b + n;
@@ -283,7 +298,10 @@ impl Vk {
             let mut a = b; while a < b + n { // only the parts not imported yet
                 if let Some((&s, &(l, ..))) = self.imports.range(..=a).next_back() { if a < s + l { a = s + l; continue } }
                 let stop = self.imports.range(a..).next().map_or(b + n, |(&s, _)| s.min(b + n)).min(a + (1 << 30));
-                if let Err(e) = self.import_one(a, stop - a) { *self.skips.entry(format!("memory import {e:?}")).or_insert(0) += 1; l!("RENDERER could not import {a:#x}+{:#x}: {e:?}", stop - a); again.push((a, stop)); } a = stop;
+                let mut r = self.import_one(a, stop - a);
+                // Refused when memory is short: make room and try once more, then twice a second. It was tried again only at the game's next change of memory: 58 seconds later in one case, and as long everything in it was read as nothing (30 Dec 2026).
+                if r.is_err() && RELIEF.load(Relaxed) == 1 { self.tight = self.frame + 10 * pace::rate() as u64; self.pool_.short = true; if !self.pool_.give_empty(&self.dev) { self.let_go(64); self.pool_.give_empty(&self.dev); } pool::HELPED[5].fetch_add(1, Relaxed); self.redo = self.frame + (pace::rate() as u64 / 2).max(1); r = self.import_one(a, stop - a); }
+                if let Err(e) = r { let n = self.skips.entry(format!("memory import {e:?}")).or_insert(0); *n += 1; if *n <= 40 { l!("RENDERER could not import {a:#x}+{:#x}: {e:?}", stop - a); } again.push((a, stop)); } a = stop;
             }
         } } for (a, e) in again { mem::retry(a, e); } if self.imports.len() != had { self.tell(); }
     }
@@ -405,10 +423,38 @@ impl Vk {
     #[track_caller] unsafe fn image(&mut self, w: u32, h: u32, fmt: vk::Format, usage: vk::ImageUsageFlags) -> R<Image> {
         if flow() { l!("FLOW made {w}x{h} {fmt:?} {usage:?} by line {}", std::panic::Location::caller().line()); }
         let _pc = prof::scope(14); let img = self.dev.create_image(&vk::ImageCreateInfo::default().image_type(vk::ImageType::TYPE_2D).format(fmt).extent(vk::Extent3D { width: w, height: h, depth: 1 }).mip_levels(1).array_layers(1).samples(vk::SampleCountFlags::TYPE_1).usage(usage), None)?;      // never seen in another format than its own; MUTABLE_FORMAT would cost the compression of colours on AMD
-        let r = self.dev.get_image_memory_requirements(img); let t = self.mem_type(r.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL).unwrap_or(0);
-        let mem = self.dev.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(r.size).memory_type_index(t), None); if mem.is_err() { self.short = true; self.dev.destroy_image(img, None); } let mem = mem?; self.dev.bind_image_memory(img, mem, 0)?;
+        let (mem, size) = self.home(img, true)?;
         let depth = fmt == vk::Format::D32_SFLOAT_S8_UINT; let view = self.view(img, fmt, 0x3ac, if depth { vk::ImageAspectFlags::DEPTH } else { vk::ImageAspectFlags::COLOR })?;
-        self.begin(); let asp = if depth { vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL } else { vk::ImageAspectFlags::COLOR }; self.layout(img, asp, vk::ImageLayout::UNDEFINED, GEN); Ok(Image { img, mem, view, w, h, fmt, size: r.size })
+        self.begin(); let asp = if depth { vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL } else { vk::ImageAspectFlags::COLOR }; self.layout(img, asp, vk::ImageLayout::UNDEFINED, GEN); Ok(Image { img, mem, view, w, h, fmt, size })
+    }
+    /// Memory for this image, bound to it: (its own, or null if it lies in one of our pieces; how much). own: a piece of the driver's for it alone, as surfaces have. When the driver has none left, what can be made again goes, and at once, in this order until there is
+    /// room: a hole among our textures; surfaces and copies the GPU is done with; textures nobody drew with for two seconds; another kind of memory (slower on a card, but there); all such textures. Before 30 Dec 2026 the surface was left out and the textures went a
+    /// tenth a second, into our own pieces, where no surface looked. D1_RELIEF=0, `relief 0` on the live link: as then. On failure the image is gone.
+    unsafe fn home(&mut self, img: vk::Image, own: bool) -> R<(vk::DeviceMemory, u64)> {
+        let q = self.dev.get_image_memory_requirements(img); let kind = self.mem_type(q.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL).unwrap_or(0); let null = vk::DeviceMemory::null(); let relief = RELIEF.load(Relaxed) == 1;
+        if relief && own && self.tight > self.frame && self.pool_.hole(&self.dev, img, &q) { pool::HELPED[0].fetch_add(1, Relaxed); return Ok((null, q.size)) }
+        let mut last = match self.lodge(img, &q, kind, own) { Ok(m) => return Ok((m, q.size)), Err(e) => e };
+        if relief && matches!(last, vk::Result::ERROR_OUT_OF_DEVICE_MEMORY | vk::Result::ERROR_OUT_OF_HOST_MEMORY) {
+            self.tight = self.frame + 10 * pace::rate() as u64; self.pool_.short = true;
+            for step in 0..5 {
+                match step { 1 => self.bury(false), 2 => { self.short = true; self.let_go(256); } 4 => { self.let_go(usize::MAX); } _ => {} }
+                if step != 3 { if self.pool_.hole(&self.dev, img, &q) { pool::HELPED[if step == 4 { 2 } else { step }].fetch_add(1, Relaxed); return Ok((null, q.size)) } if step > 0 { self.pool_.give_empty(&self.dev); } }
+                for k in 0..self.mem.memory_type_count { if q.memory_type_bits >> k & 1 == 0 || (k == kind) == (step == 3) || step == 0 { continue } match self.lodge(img, &q, k, own) { Ok(m) => { pool::HELPED[if step == 4 { 2 } else { step }].fetch_add(1, Relaxed); return Ok((m, q.size)) } Err(e) => last = e } }
+            }
+        }
+        self.short = true; pool::HELPED[4].fetch_add(1, Relaxed); self.dev.destroy_image(img, None); Err(last)
+    }
+    unsafe fn lodge(&mut self, img: vk::Image, q: &vk::MemoryRequirements, kind: u32, own: bool) -> R<vk::DeviceMemory> {
+        if !own { return self.pool_.bind(&self.dev, img, q, kind).map(|_| vk::DeviceMemory::null()).inspect_err(|_| self.pool_.free(&self.dev, img)) }
+        let m = pool::ask(&self.dev, q.size, kind)?; if let Err(e) = self.dev.bind_image_memory(img, m, 0) { pool::give(&self.dev, m); return Err(e) } Ok(m)
+    }
+    /// So many of the textures nobody has drawn with for two seconds go at once, the oldest first (`tidy` does the same a few at a time).
+    unsafe fn let_go(&mut self, most: usize) -> usize {
+        let old = 2 * pace::rate() as u64; let mut v: Vec<_> = self.texs.iter().filter(|(_, t)| t.seen != u64::MAX && t.seen + old <= self.frame).map(|(k, t)| (t.seen, *k)).collect(); v.sort_unstable_by_key(|x| x.0); v.truncate(most); let n = v.len(); for (_, k) in v { self.drop_tex(k); } n
+    }
+    unsafe fn drop_tex(&mut self, k: [u32; 7]) {
+        let Some(t) = self.texs.remove(&k) else { return }; self.quick.remove(&k); self.spans.remove(&k);
+        for (_, x) in t.views { self.dev.destroy_image_view(x, None); } if t.im.view != vk::ImageView::null() { self.dev.destroy_image_view(t.im.view, None); } self.dev.destroy_image(t.im.img, None); pool::give(&self.dev, t.im.mem); self.pool_.free(&self.dev, t.im.img);
     }
     /// sel: four 3-bit GCN channel selects (0 zero, 1 one, 4..7 x..w)
     unsafe fn view(&self, img: vk::Image, fmt: vk::Format, sel: u32, asp: vk::ImageAspectFlags) -> R<vk::ImageView> {
@@ -420,7 +466,7 @@ impl Vk {
     unsafe fn destroy(&mut self, i: Image) { self.grave.push((self.seq + 1, Some(i), vk::ImageView::null())); }
     unsafe fn bury(&mut self, all: bool) {
         if self.grave.is_empty() { return } let done = if all { u64::MAX } else { self.desk.0.lock().unwrap().done }; let (go, stay): (Vec<_>, Vec<_>) = std::mem::take(&mut self.grave).into_iter().partition(|x| x.0 <= done); self.grave = stay;
-        for (_, i, v) in go { if v != vk::ImageView::null() { self.dev.destroy_image_view(v, None); } if let Some(i) = i { self.dev.destroy_image_view(i.view, None); self.dev.destroy_image(i.img, None); self.dev.free_memory(i.mem, None); } }
+        for (_, i, v) in go { if v != vk::ImageView::null() { self.dev.destroy_image_view(v, None); } if let Some(i) = i { self.dev.destroy_image_view(i.view, None); self.dev.destroy_image(i.img, None); pool::give(&self.dev, i.mem); self.pool_.free(&self.dev, i.img); } }
     }
     /// Is this one of the surfaces the present draw goes into?
     fn attached(&self, k: (u64, i32)) -> bool { !self.inplace || self.into.1 == Some(k) || self.into.0.contains(&Some(k)) }
@@ -535,8 +581,8 @@ impl Vk {
         while let Some(k) = self.stale.get_mut(&(w, h, fmt.as_raw(), n)).and_then(|v| v.pop()) {
             if !self.texs.get(&k).is_some_and(|t| t.seen != u64::MAX && t.seen + self.again.2 < self.frame) { continue } let mut t = self.texs.remove(&k).unwrap(); self.quick.remove(&k); self.spans.remove(&k); t.hash = 0; t.seen = u64::MAX; self.texs.insert(key, t); self.again.0 += 1; return Some(false) }
         self.again.1 += 1; let _pc = prof::scope(14); let img = self.dev.create_image(&vk::ImageCreateInfo::default().image_type(vk::ImageType::TYPE_2D).format(fmt).extent(vk::Extent3D { width: w, height: h, depth: 1 }).mip_levels(n).array_layers(1).samples(vk::SampleCountFlags::TYPE_1).usage(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST), None).ok()?;
-        let q = self.dev.get_image_memory_requirements(img); let kind = self.mem_type(q.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL).unwrap_or(0); if self.pool_.bind(&self.dev, img, &q, kind).is_err() { self.short = true; self.dev.destroy_image(img, None); self.pool_.free(&self.dev, img); return None }
-        self.texs.insert(key, Tex { im: Image { img, mem: vk::DeviceMemory::null(), view: vk::ImageView::null(), w, h, fmt, size: q.size }, hash: 0, seen: u64::MAX, views: HashMap::default() }); Some(true)
+        let (mem, size) = self.home(img, false).ok()?;
+        self.texs.insert(key, Tex { im: Image { img, mem, view: vk::ImageView::null(), w, h, fmt, size }, hash: 0, seen: u64::MAX, views: HashMap::default() }); Some(true)
     }
     /// A texture with mip levels. Only levels first..=last may be read: the game streams textures and leaves the sharper ones unloaded.
     unsafe fn mipped(&mut self, addr: u64, (w, h): (u32, u32), (df, nf): (u32, u32), (fmt, bpe, blk): (vk::Format, u32, u32), tile: u32, first: u32, last: u32, sel: u32) -> Option<vk::ImageView> {
@@ -559,9 +605,9 @@ impl Vk {
                 if !self.texs.get(&k).is_some_and(|t| t.seen != u64::MAX && t.seen + self.again.2 < self.frame) { continue } let mut t = self.texs.remove(&k).unwrap(); self.quick.remove(&k); self.spans.remove(&k); t.hash = 0; t.seen = u64::MAX; self.texs.insert(key, t); self.again.0 += 1; break } }
             if !self.texs.contains_key(&key) {
                 self.again.1 += 1; let _pc = prof::scope(14); let img = self.dev.create_image(&vk::ImageCreateInfo::default().image_type(vk::ImageType::TYPE_2D).format(fmt).extent(vk::Extent3D { width: tw, height: th, depth: 1 }).mip_levels(n.min(32 - tw.max(th).leading_zeros())).array_layers(1).samples(vk::SampleCountFlags::TYPE_1).usage(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST), None).ok()?;
-                let q = self.dev.get_image_memory_requirements(img); let kind = self.mem_type(q.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL).unwrap_or(0); if self.pool_.bind(&self.dev, img, &q, kind).is_err() { self.short = true; self.dev.destroy_image(img, None); self.pool_.free(&self.dev, img); return None } let mem = vk::DeviceMemory::null();
+                let (mem, size) = self.home(img, false).ok()?;
                 if ahead { new = true; } else { self.begin(); let all = vk::ImageSubresourceRange { level_count: vk::REMAINING_MIP_LEVELS, ..COLOR }; self.rec.cmd_pipeline_barrier(vk::PipelineStageFlags::ALL_COMMANDS, vk::PipelineStageFlags::ALL_COMMANDS, Default::default(), &[], &[], &[vk::ImageMemoryBarrier::default().image(img).old_layout(vk::ImageLayout::UNDEFINED).new_layout(GEN).src_queue_family_index(vk::QUEUE_FAMILY_IGNORED).dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED).subresource_range(all).src_access_mask(vk::AccessFlags::MEMORY_WRITE).dst_access_mask(vk::AccessFlags::MEMORY_READ | vk::AccessFlags::MEMORY_WRITE)]); }
-                if self.testing { l!("RENDERER texture {addr:#x} {w}x{h} format {df}/{nf} tile {tile} levels {first}..{last}"); } self.texs.insert(key, Tex { im: Image { img, mem, view: vk::ImageView::null(), w: tw, h: th, fmt, size: q.size }, hash: 0, seen: u64::MAX, views: HashMap::default() });
+                if self.testing { l!("RENDERER texture {addr:#x} {w}x{h} format {df}/{nf} tile {tile} levels {first}..{last}"); } self.texs.insert(key, Tex { im: Image { img, mem, view: vk::ImageView::null(), w: tw, h: th, fmt, size }, hash: 0, seen: u64::MAX, views: HashMap::default() });
             }
             let mut cp = Vec::new(); for (i, l) in lv.iter().take((32 - tw.max(th).leading_zeros()) as usize).enumerate() { let o = (self.up_off + 255) & !255; self.up_off = o + l.0.len() * b; tile::later(b, l.clone(), lo, bytes, self.up.add(o));
                 cp.push(vk::BufferImageCopy { buffer_offset: o as u64, buffer_row_length: l.1 * blk, buffer_image_height: l.2 * blk, image_subresource: vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: i as u32, layer_count: 1, ..Default::default() }, image_extent: vk::Extent3D { width: (tw >> i).max(1), height: (th >> i).max(1), depth: 1 }, ..Default::default() }); }
@@ -591,8 +637,8 @@ impl Vk {
         let (d, layers) = if ty == 10 { (n, 1) } else { (1, n) };
         if !self.texs.contains_key(&key) {
             let _pc = prof::scope(14); let img = self.dev.create_image(&vk::ImageCreateInfo::default().image_type(if ty == 10 { vk::ImageType::TYPE_3D } else { vk::ImageType::TYPE_2D }).format(fmt).extent(vk::Extent3D { width: w, height: h, depth: d }).mip_levels(1).array_layers(layers).samples(vk::SampleCountFlags::TYPE_1).usage(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST).flags(if ty == 11 { vk::ImageCreateFlags::CUBE_COMPATIBLE } else { Default::default() }), None).ok()?;
-            let q = self.dev.get_image_memory_requirements(img); let mem = self.dev.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(q.size).memory_type_index(self.mem_type(q.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL).unwrap_or(0)), None); if mem.is_err() { self.short = true; self.dev.destroy_image(img, None); } let mem = mem.ok()?; self.dev.bind_image_memory(img, mem, 0).ok()?;
-            self.begin(); self.layout(img, vk::ImageAspectFlags::COLOR, vk::ImageLayout::UNDEFINED, GEN); self.texs.insert(key, Tex { im: Image { img, mem, view: vk::ImageView::null(), w, h, fmt, size: q.size }, hash: 0, seen: u64::MAX, views: HashMap::default() }); l!("RENDERER painted volume {addr:#x} {w}x{h}x{n} {fmt:?}");
+            let (mem, size) = self.home(img, true).ok()?;
+            self.begin(); self.layout(img, vk::ImageAspectFlags::COLOR, vk::ImageLayout::UNDEFINED, GEN); self.texs.insert(key, Tex { im: Image { img, mem, view: vk::ImageView::null(), w, h, fmt, size }, hash: 0, seen: u64::MAX, views: HashMap::default() }); l!("RENDERER painted volume {addr:#x} {w}x{h}x{n} {fmt:?}");
         }
         if self.texs[&key].hash != gen {
             let dst = self.texs[&key].im.img; if flow() { l!("FLOW volume {addr:x} {w}x{h}x{n}"); } self.begin(); self.barrier_if();
@@ -621,10 +667,9 @@ impl Vk {
             let (d, layers) = if ty == 10 { (n, 1) } else { (1, 6) };
             if !self.texs.contains_key(&key) {
                 let _pc = prof::scope(14); let img = self.dev.create_image(&vk::ImageCreateInfo::default().image_type(if ty == 10 { vk::ImageType::TYPE_3D } else { vk::ImageType::TYPE_2D }).format(fmt).extent(vk::Extent3D { width: w, height: h, depth: d }).mip_levels(many).array_layers(layers).samples(vk::SampleCountFlags::TYPE_1).usage(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST).flags(if ty == 11 { vk::ImageCreateFlags::CUBE_COMPATIBLE } else { Default::default() }), None).ok()?;
-                let q = self.dev.get_image_memory_requirements(img); let kind = self.mem_type(q.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL).unwrap_or(0);
                 // From our own pieces, as all streamed textures: a match brings a new cube about eight times a second, and each asked the driver for memory (30 Dec 2026). D1_CUBES=1 turns it on (no gain shown on 30 Dec).
-                let mem = if !env("D1_CUBES").is_some_and(|x| x == "1") { let mem = self.dev.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(q.size).memory_type_index(kind), None); if mem.is_err() { self.short = true; self.dev.destroy_image(img, None); } let mem = mem.ok()?; self.dev.bind_image_memory(img, mem, 0).ok()?; mem } else { if self.pool_.bind(&self.dev, img, &q, kind).is_err() { self.short = true; self.dev.destroy_image(img, None); self.pool_.free(&self.dev, img); return None } vk::DeviceMemory::null() };
-                self.begin(); self.layout(img, vk::ImageAspectFlags::COLOR, vk::ImageLayout::UNDEFINED, GEN); self.texs.insert(key, Tex { im: Image { img, mem, view: vk::ImageView::null(), w, h, fmt, size: q.size }, hash: 0, seen: u64::MAX, views: HashMap::default() });
+                let (mem, size) = self.home(img, !env("D1_CUBES").is_some_and(|x| x == "1")).ok()?;
+                self.begin(); self.layout(img, vk::ImageAspectFlags::COLOR, vk::ImageLayout::UNDEFINED, GEN); self.texs.insert(key, Tex { im: Image { img, mem, view: vk::ImageView::null(), w, h, fmt, size }, hash: 0, seen: u64::MAX, views: HashMap::default() });
             }
             let mut cp = Vec::new(); for (i, map) in maps.iter().enumerate() { let m = first + i as u32; let (lw, lh) = ((w >> m).max(1), (h >> m).max(1)); let o = (self.up_off + 255) & !255; let out = std::slice::from_raw_parts_mut(self.up.add(o), map.len() * b); for (i, a) in map.iter().enumerate() { out[i * b..i * b + b].copy_from_slice(&bytes[*a as usize..*a as usize + b]); } self.up_off = o + map.len() * b;
                 cp.push(vk::BufferImageCopy { buffer_offset: o as u64, buffer_row_length: lw.div_ceil(blk) * blk, buffer_image_height: lh.div_ceil(blk) * blk, image_subresource: vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: m, layer_count: layers, ..Default::default() }, image_extent: vk::Extent3D { width: lw, height: lh, depth: d }, ..Default::default() }); }
@@ -821,7 +866,7 @@ impl Vk {
     pub unsafe fn discard(mut self) {
         tile::settle(); self.open = false; self.rec.stop(); { let mut l = self.desk.0.lock().unwrap(); l.quit = true; self.desk.1.notify_all(); } if let Some(c) = self.clerk.take() { let _ = c.join(); } self.forge.stop(); let _ = self.dev.device_wait_idle(); self.bury(true); let d = &self.dev;
         for (_, (_, b, m, _)) in std::mem::take(&mut self.imports) { d.destroy_buffer(b, None); d.free_memory(m, None); }
-        let gone = |i: Image| { d.destroy_image_view(i.view, None); d.destroy_image(i.img, None); d.free_memory(i.mem, None); };
+        let gone = |i: Image| { d.destroy_image_view(i.view, None); d.destroy_image(i.img, None); pool::give(d, i.mem); };
         let shelf = std::mem::take(&mut self.shelf).into_iter().map(|(k, t)| (k.0, t)); for (_, t) in std::mem::take(&mut self.targets).into_iter().chain(shelf) { if t.att != t.im.view { d.destroy_image_view(t.att, None); } for (_, v) in t.sels { d.destroy_image_view(v, None); } for (_, (c, _)) in t.copies { gone(c); } gone(t.im); } for (_, t) in std::mem::take(&mut self.texs) { gone(t.im); } self.pool_.clear(d);
         if !self.sc.is_null() { self.sc_fn.destroy_swapchain(self.sc, None); } self.surf_fn.destroy_surface(self.surf, None);
     }
@@ -1065,11 +1110,11 @@ impl Vk {
             let mut v: Vec<_> = self.texs.iter().filter(|(k, t)| (k[6] == 3 || k[6] == 0 && k[5] == 0 /* a cube is no picture for anybody else */ && t.im.mem == vk::DeviceMemory::null()) && t.seen != u64::MAX && t.seen + self.again.2 < self.frame).map(|(k, t)| (t.seen, *k, (t.im.w, t.im.h, t.im.fmt.as_raw(), if k[6] == 3 { (k[4] >> 8 & 0xff) - (k[4] & 0xff) + 1 } else { 1 }))).collect();
             v.sort_unstable_by(|a, b| b.0.cmp(&a.0)); for (_, k, (w, h, f, n)) in v { self.stale.entry((w, h, f, n.min(32 - w.max(h).leading_zeros()))).or_default().push(k); }
             if self.frame % 600 == 15 { l!("RENDERER streamed textures: {} took the image of an old one, {} were made", self.again.0, self.again.1); } }
-        if self.frame % 30 == 0 || short && self.old.is_empty() { let all: u64 = self.texs.values().map(|t| t.im.size).sum(); if short { self.room = self.room.min(all / 10 * 9); } /* there is less than we were told: a new share, and no more of half the store in one go (0.42 s) */ if all > self.room || short { let goal = self.room / 10 * 9;
+        if self.frame % 30 == 0 || short && self.old.is_empty() { let all: u64 = self.texs.values().map(|t| t.im.size).sum(); if short { self.room = self.room.min(all / 10 * 9); } let room = { let (u, s) = (even::CARD[0].load(Relaxed) << 20, even::CARD[1].load(Relaxed) << 20); let r = allowed(self.room, all, self.pool_.idle(), u, s); if r < self.room { self.pool_.short = true; } r }; /* there is less than we were told: a new share, and no more of half the store in one go (0.42 s) */ if all > room || short { let goal = room / 10 * 9;
             let mut v: Vec<_> = self.texs.iter().filter(|(_, t)| t.seen != u64::MAX && t.seen + 2 * pace::rate() as u64 <= self.frame).map(|(k, t)| (t.seen, *k, t.im.size)).collect(); v.sort_by_key(|x| x.0); let mut left = all; self.old.clear(); for (_, k, size) in v { if left <= goal { break } left -= size; self.old.push(k); } self.old.reverse();
             l!("RENDERER textures: {} MB, letting go of {}{}", all >> 20, self.old.len(), if short { " (memory was short)" } else { "" }); } }
-        for _ in 0..if self.old.len() > 400 { 30 } else { 12 } { let Some(k) = self.old.pop() else { break }; if !self.texs.get(&k).is_some_and(|t| t.seen + 2 * pace::rate() as u64 <= self.frame) { continue } let t = self.texs.remove(&k).unwrap(); self.quick.remove(&k); self.spans.remove(&k); // a few per frame, so that nobody notices
-            for (_, x) in t.views { self.dev.destroy_image_view(x, None); } if t.im.view != vk::ImageView::null() { self.dev.destroy_image_view(t.im.view, None); } self.dev.destroy_image(t.im.img, None); self.dev.free_memory(t.im.mem, None); self.pool_.free(&self.dev, t.im.img); }
+        for _ in 0..if self.old.len() > 400 { 30 } else { 12 } { let Some(k) = self.old.pop() else { break }; if !self.texs.get(&k).is_some_and(|t| t.seen + 2 * pace::rate() as u64 <= self.frame) { continue } self.drop_tex(k); } // a few per frame, so that nobody notices
+        if self.frame % 60 == 0 { IDLE.store(self.pool_.idle(), Relaxed); KEPT.store(self.texs.values().map(|t| t.im.size).sum(), Relaxed); }
     }
     /// Show the surface the game asked for, scaled to the window.
     /// Our page over the finished picture. Its own picture goes to the card only when something on it has changed.

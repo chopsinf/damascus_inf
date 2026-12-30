@@ -33,12 +33,16 @@ unsafe fn card() -> (u64, u64) {
         for i in 0..8 { let mut a = 0usize; if next(o, i, &mut a) < 0 || a == 0 { break } let ask: unsafe extern "system" fn(usize, *const [u8; 16], *mut usize) -> i32 = std::mem::transmute(vt(a, 0)); let mut b = 0usize; if ask(a, &ADAPTER3, &mut b) >= 0 && b != 0 { v.push(b); } } v });      // kept until the end of the program
     all.iter().filter_map(|&a| { let info: unsafe extern "system" fn(usize, u32, u32, *mut [u64; 4]) -> i32 = std::mem::transmute(vt(a, 14)); let mut x = [0u64; 4]; (info(a, 0, 0, &mut x) >= 0).then_some((x[1] >> 20, x[0] >> 20)) }).max().unwrap_or((0, 0))
 }
+/// Used and allowed, looked at every two seconds, for the store of textures (vk.rs `tidy`). In MB; allowed 0: not known.
+pub static CARD: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+pub fn watch() { static ONCE: std::sync::Once = std::sync::Once::new(); ONCE.call_once(|| { std::thread::spawn(|| loop { let (u, s) = unsafe { card() }; CARD[0].store(u, Relaxed); CARD[1].store(s, Relaxed); if s == 0 { return } std::thread::sleep(std::time::Duration::from_secs(2)); }); }); }
 /// Every 15 seconds (report.rs): the line, and everything begins anew; 40 lines LONG at most until then.
 pub fn told() {
     if !on() { return } let n: [u32; 6] = std::array::from_fn(|i| OVER[i].swap(0, Relaxed)); let worst = WORST.swap(0, Relaxed); TOLD.store(0, Relaxed); static WAS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3]; let m: [u64; 3] = std::array::from_fn(|i| { let x = MADE[i].load(Relaxed); x - WAS[i].swap(x, Relaxed).min(x) });
     static HAD: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3]; let chip = vk::BUSY2[0].load(Relaxed) + vk::BUSY2[1].load(Relaxed); let w: [f64; 3] = std::array::from_fn(|i| { let x = [pm4::GAME_WAITS.load(Relaxed), pm4::WE_WAIT.load(Relaxed), chip][i]; x.saturating_sub(HAD[i].swap(x, Relaxed)) as f64 / 1e3 / kmd::frames().saturating_sub(BEGUN[i].swap(kmd::frames(), Relaxed)).max(1) as f64 });
     // Who sets the pace, a picture: the chip when it is busy nearly all the time, the game when the drawing waits for it, else the drawing thread. And does the graphics card still hold everything? Over its share Windows moves some of it out to the PC's memory, and drawing gets slower for good.
     if n[5] > 0 { let (used, share) = unsafe { card() }; l!("EVEN a picture: the game waited {:.1} ms for the drawing, the drawing {:.1} ms for the game, the chip was busy {:.1} ms; graphics memory {used} of {share} MB", w[0], w[1], w[2]); }
+    if n[5] > 0 { l!("EVEN memory: {}", pool::told()); }
     if n[5] > 0 { l!("EVEN of {} pictures over 17 ms {}, 25 ms {}, 33 ms {}, 50 ms {}, 100 ms {}; the longest {:.0} ms; made {} surfaces, {} textures, {} cubes", n[5], n[0], n[1], n[2], n[3], n[4], worst as f64 / 1e3, m[0], m[1], m[2]); }
     PLAYS.store(gamelog::latest().starts_with("activity:in_world"), Relaxed);
 }

@@ -152,6 +152,9 @@ fn run(l: &str) -> String {
         "twin" => { if let Some(x) = a.get(1) { vk::TWIN.store((*x != "0") as u32, Relaxed); } return vk::twins() }      // constants and indices in the card's own memory where the processor cannot write there
         "unasked" => vk::keep::UNASKED.store((a.get(1) != Some(&"0")) as u32, Relaxed),
         "trust" => vk::TRUST.store((a.get(1) == Some(&"1")) as u32, Relaxed),
+        // relief 0/1: is room made at once when graphics memory is short. memory [MB]: a test, images get no more than that (0: no limit); says what they have
+        "relief" => vk::RELIEF.store((a.get(1) == Some(&"1")) as u32, Relaxed),
+        "memory" => { if a.len() > 1 { pool::LIMIT.store(num(1, 0) << 20, Relaxed); } return pool::told() }
         "sizes" => vk::SIZES.store((a.get(1) == Some(&"1")) as u32, Relaxed),
         "shelf" => vk::SHELF.store((a.get(1) == Some(&"1")) as u32, Relaxed),
         "lazy" => vk::LAZY.store((a.get(1) == Some(&"1")) as u32, Relaxed),
