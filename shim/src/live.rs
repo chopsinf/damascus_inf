@@ -145,7 +145,7 @@ fn run(l: &str) -> String {
         "plain" => vk::PLAIN.store((a.get(1) == Some(&"1")) as u32, Relaxed),
         "plant" => vk::PLANT.store((a.get(1) == Some(&"1")) as u32, Relaxed),
         "memo" | "gather" => { if let Some(n) = a.get(1).and_then(|x| x.parse().ok()) { if a[0] == "memo" { vk::MEMO.store(n, Relaxed); } else { vk::PRESS.store(n, Relaxed); } } return vk::checks() }
-        "last" | "anew" => { let on = (a.get(1) != Some(&"0")) as u32; if a[0] == "last" { vk::LAST.store(on, Relaxed); } else { vk::FRESH.store(on, Relaxed); } return vk::checks() }
+        "paced" | "anew" => { let on = (a.get(1) != Some(&"0")) as u32; if a[0] == "paced" { vk::PACED.store(on, Relaxed); } else { vk::FRESH.store(on, Relaxed); } return vk::checks() }
         "unasked" => vk::keep::UNASKED.store((a.get(1) != Some(&"0")) as u32, Relaxed),
         "trust" => vk::TRUST.store((a.get(1) == Some(&"1")) as u32, Relaxed),
         "sizes" => vk::SIZES.store((a.get(1) == Some(&"1")) as u32, Relaxed),

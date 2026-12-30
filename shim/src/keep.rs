@@ -81,14 +81,14 @@ impl Vk {
         // Copied, and not written since: from now on it is read there.
         let c = std::mem::take(&mut k.copying); for i in c { let Some(p) = k.pages.get_mut(&i) else { continue }; if let At::Copying(q) = p.at { if q <= done { self.set_page(Self::idx(i * PAGE), (k.dev + p.slot as u64 * PAGE as u64).wrapping_sub((i * PAGE - BASE) as u64)); p.at = At::Card; } else { k.copying.push(i); } } }
         { let free = &mut k.free; k.grave.retain(|&(q, s)| if q <= done { free.push(s); false } else { true }); }
-        if f >= k.last + 4 && !OFF.load(Relaxed) { k.last = f;
+        let b = beats(); if f >= k.last + 4 * b && !OFF.load(Relaxed) { k.last = f;
             // Still for a while (longer each time it was not), and in use.
             let go: Vec<usize> = k.pages.iter().filter(|(_, p)| p.at == At::Game && f > p.since + ((8u64 << p.tries.min(7)) * (pace::rate() as u64 / 30).max(1)) && f < p.seen + 1500).map(|x| *x.0).take(1024.min(k.free.len())).collect();
             if !go.is_empty() { self.begin(); self.barrier(); let mut by: HashMap<vk::Buffer, Vec<vk::BufferCopy>> = HashMap::default();
                 for i in go { let g = i * PAGE; let Some((&s, &(l, b, _, _))) = self.imports.range(..=g).next_back() else { continue }; if g + PAGE > s + l { continue } let slot = k.free.pop().unwrap(); by.entry(b).or_default().push(vk::BufferCopy { src_offset: (g - s) as u64, dst_offset: slot as u64 * PAGE as u64, size: PAGE as u64 }); let p = k.pages.get_mut(&i).unwrap(); p.slot = slot; p.at = At::Copying(self.seq + 1); k.copying.push(i); }
                 for (b, c) in by { self.rec.cmd_copy_buffer(b, k.buf, &c); } self.barrier(); }
             // Not used for almost a minute: forgotten.
-            if f % 256 < 4 { let q = self.seq + 1; let mut off = vec![]; for (&i, p) in &k.pages { if f > p.seen + 1600 && !matches!(p.at, At::Copying(_)) { off.push(i); } } for i in off { let p = k.pages.remove(&i).unwrap(); if p.at == At::Card { self.set_page(Self::idx(i * PAGE), p.host); k.grave.push((q, p.slot)); } k.stale = true; } k.ranges.retain(|_, x| f < *x + 900);
+            if f % 256 < 4 * b { let q = self.seq + 1; let mut off = vec![]; for (&i, p) in &k.pages { if f > p.seen + 1600 && !matches!(p.at, At::Copying(_)) { off.push(i); } } for i in off { let p = k.pages.remove(&i).unwrap(); if p.at == At::Card { self.set_page(Self::idx(i * PAGE), p.host); k.grave.push((q, p.slot)); } k.stale = true; } k.ranges.retain(|_, x| f < *x + 900);
                 if prof::on() { l!("KEEP {} pages known, {} on the card, {} went back, {} runs, {} free", k.pages.len(), k.pages.values().filter(|p| p.at == At::Card).count(), k.back, k.runs.len(), k.free.len()); } k.back = 0; }
         }
         self.keep = k;
