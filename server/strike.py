@@ -12,6 +12,7 @@ SETTLE, NEAR = .25, .5      # seconds: a kill that old may stand for a named one
 LOST = 2.0                  # seconds a body may be gone without a kill before it is decided (the kill comes 6 ms to 0.56 s before it, Ad Astra)
 FULL = 38                   # bodies the game carries (pve.plan)
 COUNT, PATIENCE = 4.0, 15   # the wipe's countdown, 3.8 to 4.3 s in three recordings of real ones; then so long at most for a console that does not answer
+GATHER = 90.0               # seconds after the first one is up in which the dark still waits for the others of the start: the patience the raids' own scripts have with all_players_are_ready
 INSIDE = 8.0                # seconds after a new start; then a trigger that was gone through before, and that the script waits for again, counts without a word: the game tells of one only when somebody comes in from outside, once for each time it is there (Project Tiger, docs/activity/raids/vog/confluxes-spec.md), and a new start puts everybody down inside (The Undying Mind's hall, 30 Dec 2026: two new starts, both times nothing until the script's own two minutes were over)
 DARK_WAIT = 0x11FEC628      # seconds until somebody comes back by himself where that is held back. In our own packages (56578): 30.0 in the strikes' two lists of rules, 80a585aa and 80a585cf
 STARTS = {"cosmo_portal_1": ("phase00", "phase02", "phase03", "phase05", "phase06", "phase07")}      # phases with starting points of their own, named WORLD_PHASE: looked up in our packages by hash; of the other strikes no such name is known
@@ -48,7 +49,7 @@ class Squad(pve.Squad):
         if s.dead >= s.want() and s.place == 0 and s.gone is None: s.gone = now
         return new
 class Strike(mission.Mission):
-    COUNT = Squad
+    COUNT = Squad; GATHER = GATHER
     def __init__(s, *a, **k):
         s.falls, s.kills, s.resets, s.back, s.bodies, s.slain, s.risen, s.wiping, s.last, s.changing, s.homes, s.past, s.again = [], [], None, [], {}, {}, set(), None, {}, {}, {}, {}, None; mission.Mission.__init__(s, *a, **k)
         kind = __import__("host").ACTIVITIES.get(s.index, {}).get("type", ""); s.rules_ = {DARK_WAIT: 30.0} if "STRIKE" in kind.upper() else {}
@@ -102,14 +103,27 @@ class Strike(mission.Mission):
         if "known" not in s.told: s.told["known"] = 1; [s.recs_of(a) for a in s.ground]      # all squads before the first order: one that is not known is not counted
         s.run.who = {n: bytes(h.join[0x28:0x30][::-1]) for n, h in s.seats.items()}
         for h in here: s.alive(h) and s.risen.add(h.seat)
-        s.risen &= set(s.seats); [s.digest(h, now) for h in here]; s.pair(now); s.wipe(now, here)
+        s.risen &= set(s.seats); [s.digest(h, now) for h in here]; s.pair(now); s.gathers(now); s.wipe(now, here)
         s.inside(now)
         if s.back: l, s.back = s.back, []; [s.put(*x) for x in l]
         mission.Mission.play(s, now, here)
+    def gathers(s, now):
+        """The dark waits until everybody of the start is up. The first byte of its record (kind 34) means: nobody comes to life in this part of the map, and whoever arrives late arrives dead (seen 30 Dec 2026 in the Abyss begun at its checkpoint: one was in 30 s before the other, who was up for a third of a second and lay there for the rest).
+        Ad Astra (lovingly, Jim) found the byte in the game and sends it only once everybody is there. Who joins a fight that is under way finds it as the game has it. D1_GATHER=0: as before."""
+        if s.__dict__.get("gathered"): return
+        l = [h for h in s.seats.values()]; up = [h for h in l if h.seat in s.risen]
+        if up and "first" not in s.__dict__: s.first = now
+        whole = bool(l) and len(up) == len(l) and not s.held
+        if not whole and not (up and now - s.first > s.GATHER): return
+        s.gathered = True; d, s.waits_ = s.__dict__.get("waits_"), None
+        if d: s.log("   STRIKE: " + ("everybody is up, it may be dark now" if whole else f"{len(up)} are up, it gets dark without the others")); s.put(*d)
     def alive(s, h): m = getattr(h, "said", None); return bool(m and m[8] and m[9] and not m[0xA])
     def put(s, key, t, m):
         q = s.squads.get(key)
         if s.wiping and key[1] == WIPE: s.wiping["was"] = (t, m); return
+        if key[1] == WIPE and s.wipes() and not s.__dict__.get("gathered") and os.environ.get("D1_GATHER") != "0":
+            s.waits_ = (key, t, m) if m[0] else None
+            if m[0]: m = bytearray(m); m[0] = 0
         if key[1] == ACTOR and key in s.past and s.past[key] == U(m, 0): m = bytearray(m); m[6] = 0      # dead before the area changed hands
         if q is None: return mission.Mission.put(s, key, t, m)
         now = time.time(); n = struct.unpack_from("<i", m, 0x2C)[0]; b = list(struct.unpack_from(f"<{max(0, min(n, 8))}h", m, 0x30)); life = U(m, 0x44); wait = [i for i, x in enumerate(s.back) if x[0] == key]
@@ -134,7 +148,7 @@ class Strike(mission.Mission):
             m = bytes(host.seen.get(k) or b"")
             if not m: f.pop(k); continue
             if k[1] in (pve.SQUAD, ACTOR):
-                if now < getattr(host, "moved", 0) + 3 and s.seats and len(s.seats) > 1 and not s.runs(host, k): continue
+                if now < getattr(host, "moved", 0) + 3 and (len(s.seats) > 1 or s.seats and "alone" not in os.environ.get("D1_SCRIPT_OLD", "").split(",")) and not s.runs(host, k): continue      # with one player, too: whoever came back to a room and killed at once was not yet the one who runs it, the report was thrown away, and a console tells nothing twice (30 Dec 2026, the Hive in the rocket yard, 389)
                 came = f.pop(k)
                 if not s.runs(host, k): continue
                 s.last[k] = m; q = s.squads.get(k); s.fighter(k, m, came, now, host) if k[1] == ACTOR else q and s.count(q, m, now)
