@@ -5,6 +5,7 @@ begins a new one (rules after Project Tiger's pvp.rs TrialsPassage). Reputation 
 The things themselves are from the vendors' own lists (tools/rewards.py). A thing one has already is not given again, as everybody has one of each here."""
 import base64, json, os, random, struct, threading, time
 import light, near, objects
+ID = 0xD100000000010000 + 4867
 PASSAGE, SLOT, TREE, WINS, LOSSES, FAME = 4867, 133, 904, 205, 206, 134; FULL, END = 9, 3; REP, REP_WIN = 90, 30; STEPS = (1500, 2000, 2500); CHANCE = dict(won=.5, lost=.3)      # a rank: 1500, 2000, then 2500 each
 PRIZES = {5: "trials", 7: "trials", 9: "adept"}      # wins on a card that give something for certain
 COIN, PRICE, PURSE, EARN = 3124, 3, 9, dict(won=3, lost=1)      # Passage Coins: 3 a boon is the game's own price (table 0x80a5e27c, sets 0x289, 0x288, 0x286: logs/seq/prices.py); nine to begin with, and how many a match gives, are ours
@@ -230,7 +231,8 @@ def finish(player, m, log=print, r=random):
         if not player.slots or any(counted(s.get("career") or {}, m["id"]) for s in player.slots if s): return None      # whichever character has it: told again after a change of character it must not count for both
         import resets; day = resets.day(); m = dict(m, today=int(k.get("day") != day), card=0); k["day"] = day      # the first match of a day (server/resets.py says when one begins)
         k["last"] = m["id"]; k["ids"] = ([*k.get("ids", []), m["id"]])[-12:]; player.live = None; k["matches"] += 1; k["won"] += bool(m["won"]); got = []; prize = lambda kind, source: (c := give(player, kind, r, source=source)) and (got.append(c) or c)
-        if m["mode"].startswith("Trials"):
+        gold = False
+        if m["mode"].startswith("Trials") and held(player):      # without a card nothing is counted on one: nine such wins opened the Lighthouse
             gold = flawless(k) or flawless(k, began(m["id"]))      # a win on it leaves it as it is, a loss ends it; nor does a match that began before the reset begin a new card after it
             if not gold and (k["wins"] >= FULL or k["losses"] >= END): k.update(fresh())
             was = k["wins"]; k["played"] = 1
@@ -247,7 +249,6 @@ def finish(player, m, log=print, r=random):
                 have = player.has() | {*player.vault, *player.post()}
                 for c in EMBLEMS:
                     if r.random() < LUCK and c not in have and fit(c, player.cls()): grant(player, c, r); got.append(c)
-        else: gold = False
         k["coins"] += EARN["won" if m["won"] else "lost"]; before = rank(k["fame"]); k["fame"] += REP + REP_WIN * bool(m["won"]); __import__("factions").along(player, REP + REP_WIN * bool(m["won"]), r)
         for _ in range(rank(k["fame"]) - before): prize("crucible", "package")
         if r.random() < float(os.environ.get("D1_CHANCE") or CHANCE["won" if m["won"] else "lost"]): gold and m["won"] and prize("year3", "trials") or prize(*(("trials", "trials") if m["mode"].startswith("Trials") else ("crucible", "match")))

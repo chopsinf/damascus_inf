@@ -62,7 +62,7 @@ typedef struct {
     SpvId lane_var[256][64];
     Prov lane_prov[256][64];
     // interface
-    SpvId push_var, iface[96];
+    SpvId push_var, ubo_var, iface[96];
     int niface;
     SpvId in_attr[32], out_param[32], out_mrt[8], out_pos, out_depth, in_fragcoord, in_vertidx,
         in_instidx, in_frontface, in_sglane;
@@ -399,6 +399,41 @@ static int flat_entry(T* t, const GcnRef* r, int n) {
     o->flat_dwords += n;
     return f->at;
 }
+// d1-xb1: dword `i` of the block
+static SpvId flat_load(T* t, SpvId base, int i) {
+    if (!(t->in->ubo & 1)) return dev_load(t, base, ku(t, i * 4));
+    if (!t->ubo_var) {  // struct { uvec4 d[1024]; }: 16 KB, all a block can have (flat_entry)
+        SpvId arr = spv_array(&t->m, t->t_v4u, 1024);
+        deco(t, arr, SpvDecorationArrayStride, 1, 16);
+        SpvId s = spv_id(&t->m);
+        SPV_OP(&t->m.globals, SpvOpTypeStruct, s, arr);
+        deco(t, s, SpvDecorationBlock, 0);
+        SPV_OP(&t->m.decos, SpvOpMemberDecorate, s, 0, SpvDecorationOffset, 0);
+        t->ubo_var = global_var(t, s, SpvStorageUniform, 1);
+        deco(t, t->ubo_var, SpvDecorationDescriptorSet, 1, 1);
+        deco(t, t->ubo_var, SpvDecorationBinding, 1, t->ps ? 1 : 0);
+    }
+    SpvId p = emit(t, SpvOpAccessChain, spv_ptr(&t->m, SpvStorageUniform, t->t_u32), 4, t->ubo_var, t->c0, ku(t, i >> 2), ku(t, i & 3));
+    return emit(t, SpvOpLoad, t->t_u32, 1, p);
+}
+// d1-xb1: block dword where `n` dwords from byte `off` of the buffer behind the V# in s[s..s+4) are placed, or -1. Only if the
+// V# came whole from the block and is surely that one here.
+static int deep_entry(T* t, unsigned s, uint32_t off, int n) {
+    if (!(t->in->ubo & 2) || s + 4 > 104 || (off & 3) || off + n * 4u > 16384) return -1;
+    int v = t->prov[s].flat;
+    if (!v) return -1;
+    for (int i = 0; i < 4; i++) if (t->prov[s + i].flat != v + i || !stable(t, s + i)) return -1;
+    GcnShaderOut* o = t->out;
+    for (int i = 0; i < o->ndeep; i++) {
+        GcnDeep* d = &o->deep[i];
+        if (d->v == v - 1 && off >= d->off && off + n * 4u <= d->off + d->dwords * 4u) return d->at + (int)((off - d->off) / 4);
+    }
+    if (o->ndeep >= GCN_MAX_DEEP || o->flat_dwords + n > 4096) return -1;
+    GcnDeep* d = &o->deep[o->ndeep++];
+    *d = (GcnDeep){.v = (uint16_t)(v - 1), .at = (uint16_t)o->flat_dwords, .dwords = (uint16_t)n, .off = off};
+    o->flat_dwords += n;
+    return d->at;
+}
 // s[s..s+4) holds a V# that came from the block: the renderer checks it (command-stream memory)
 static int flat_mark_vsharp(T* t, unsigned s) {  // 1: the renderer sees this V# at every draw
     if (s + 4 > 104) return 0;
@@ -454,21 +489,21 @@ static void do_smrd(T* t, const GcnInst* in) {
         }
     }
     int seen = 0;
-    if (buffer) seen = flat_mark_vsharp(t, sbase);  // s_buffer_load reads through this V#
+    int at = buffer && is_const ? deep_entry(t, sbase, const_off, n) : -1;
+    if (buffer && at < 0) seen = flat_mark_vsharp(t, sbase);  // s_buffer_load reads through this V#
     if (t->in->linear && seen) base = dev_high(t, base);
-    int at = -1;
     if (t->in->flatten && !buffer) {
         if (np.kind && stable(t, sbase) && stable(t, sbase + 1)) at = flat_entry(t, &np.ref, n);
         if (at < 0) t->out->unflat_loads++;
     }
     SpvId vals[16];
-    SpvId fb = at >= 0 ? flat_base(t) : 0;
+    SpvId fb = at >= 0 && !(t->in->ubo & 1) ? flat_base(t) : 0;
     // One buffer lies in one piece on the device (no copies page by page): through the table once, then on from there.
     SpvId dev = 0;
     if (at < 0 && t->in->linear && seen) dev = is_const ? base : emit(t, SpvOpIAdd, t->t_u64, 2, base, emit(t, SpvOpUConvert, t->t_u64, 1, vsharp_limit(t, sbase, byteoff)));  // the renderer has put the device address into the V#
     for (int i = 0; i < n; i++) {
         if (dev) { vals[i] = dev_load(t, dev, ku(t, (is_const ? const_off : 0) + i * 4)); continue; }
-        if (at >= 0) { vals[i] = dev_load(t, fb, ku(t, (at + i) * 4)); continue; }
+        if (at >= 0) { vals[i] = flat_load(t, fb, at + i); continue; }
         SpvId o = is_const ? ku(t, const_off + i * 4) : emit(t, SpvOpIAdd, t->t_u32, 2, byteoff, ku(t, i * 4));
         vals[i] = mem_load(t, base, o);
     }

@@ -35,6 +35,7 @@ typedef struct {
     uint32_t ps_col_format;     // d1-xb1: SPI_SHADER_COL_FORMAT, 4 bits per target: what packed colour exports hold (4 half floats, 5 unorm16, 6 snorm16)
     uint32_t ps_col_max;        // d1-xb1: 2 bits per target: 1 = holds 0 to 31.875 (7e3 colour), 2 = 0 to 508 (6e4); drawn into roomier surfaces here, so the shader keeps the limit
     int no_kill;                // d1-xb1: DB_SHADER_CONTROL.KILL_ENABLE is off: no pixel is discarded, so depth can be tested before the program runs
+    int ubo;                    // d1-xb1: bit 0: the block is a uniform buffer (set 1, binding 0 VS, 1 PS), not memory read by address; bit 1: constants loaded through a V# of the block at a fixed offset are in the block too (see GcnDeep)
     int linear;                 // d1-xb1: every buffer lies in one piece on the device; 2: and its device addresses have their upper bits set (Intel)
 } GcnShaderIn;
 
@@ -58,6 +59,15 @@ typedef struct {
     uint16_t dwords, at;
 } GcnFlat;
 
+// d1-xb1: `dwords` dwords from byte `off` of the buffer whose V# lies at dword `v` of the block, placed at dword `at` of
+// it. Older NVIDIA cards read memory by address slowly when every pixel wants the same few bytes; a uniform buffer has a
+// cache of its own there.
+#define GCN_MAX_DEEP 96
+typedef struct {
+    uint16_t v, at, dwords, pad;
+    uint32_t off;
+} GcnDeep;
+
 typedef struct {
     uint32_t* spirv;
     size_t spirv_words;
@@ -70,6 +80,8 @@ typedef struct {
     uint32_t flat_dwords;
     uint16_t flat_vsharp[GCN_MAX_FLAT_VSHARP];  // block dwords that start a buffer descriptor (V#)
     int nflat_vsharp;
+    GcnDeep deep[GCN_MAX_DEEP];
+    int ndeep;
     int unflat_loads;       // scalar loads still read from game memory (address not known)
     int unsupported;        // instructions that were not translated
     char unsupported_list[512];

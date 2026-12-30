@@ -55,8 +55,15 @@ unsafe fn make_one(dev: &ash::Device, layout: vk::PipelineLayout, cache: vk::Pip
         let cb = vk::PipelineColorBlendStateCreateInfo::default().attachments(&ba);
         let dy = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR, vk::DynamicState::DEPTH_TEST_ENABLE, vk::DynamicState::DEPTH_WRITE_ENABLE, vk::DynamicState::DEPTH_COMPARE_OP, vk::DynamicState::DEPTH_BOUNDS_TEST_ENABLE, vk::DynamicState::DEPTH_BOUNDS, vk::DynamicState::BLEND_CONSTANTS, vk::DynamicState::STENCIL_TEST_ENABLE, vk::DynamicState::STENCIL_OP, vk::DynamicState::STENCIL_COMPARE_MASK, vk::DynamicState::STENCIL_WRITE_MASK, vk::DynamicState::STENCIL_REFERENCE]; let dy = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dy);
         let mut ri = vk::PipelineRenderingCreateInfo::default().color_attachment_formats(&fm).depth_attachment_format(vk::Format::from_raw(k.depth)).stencil_attachment_format(vk::Format::from_raw(k.depth));
-        let ci = vk::GraphicsPipelineCreateInfo::default().stages(&stages).vertex_input_state(&vi).input_assembly_state(&ia).viewport_state(&vp).rasterization_state(&rs).multisample_state(&ms).depth_stencil_state(&ds).color_blend_state(&cb).dynamic_state(&dy).layout(layout).push_next(&mut ri);
-        let p = dev.create_graphics_pipelines(cache, &[ci], None).map(|p| p[0]).map_err(|e| e.1); if let Ok(p) = p { isa(p, k); } p
+        let ci = vk::GraphicsPipelineCreateInfo::default().stages(&stages).vertex_input_state(&vi).input_assembly_state(&ia).viewport_state(&vp).rasterization_state(&rs).multisample_state(&ms).depth_stencil_state(&ds).color_blend_state(&cb).dynamic_state(&dy).layout(layout).push_next(&mut ri).flags(if EXEC.get().is_some() { vk::PipelineCreateFlags::CAPTURE_STATISTICS_KHR } else { Default::default() });
+        let p = dev.create_graphics_pipelines(cache, &[ci], None).map(|p| p[0]).map_err(|e| e.1); if let Ok(p) = p { isa(p, k); exec(p, k); } p
+}
+/// D1_EXEC=1: the driver's own numbers about each program (instructions, registers, what it spills), where it tells them.
+pub static EXEC: std::sync::OnceLock<ash::khr::pipeline_executable_properties::Device> = std::sync::OnceLock::new();
+unsafe fn exec(p: vk::Pipeline, k: &PipeKey) {
+    let Some(d) = EXEC.get() else { return }; let Ok(l) = d.get_pipeline_executable_properties(&vk::PipelineInfoKHR::default().pipeline(p)) else { return }; let text = |c: &[std::ffi::c_char]| c.iter().take_while(|x| **x != 0).map(|x| *x as u8 as char).collect::<String>();
+    for (i, e) in l.iter().enumerate() { let Ok(s) = d.get_pipeline_executable_statistics(&vk::PipelineExecutableInfoKHR::default().pipeline(p).executable_index(i as u32)) else { continue };
+        let s: Vec<_> = s.iter().map(|s| format!("{} {}", text(&s.name), match s.format { vk::PipelineExecutableStatisticFormatKHR::FLOAT64 => format!("{:.2}", s.value.f64), vk::PipelineExecutableStatisticFormatKHR::BOOL32 => s.value.b32.to_string(), _ => s.value.u64.to_string() })).collect(); l!("EXEC {} of vs {:x} ps {:x}: {}", text(&e.name), k.vs, k.ps, s.join(", ")); }
 }
 /// D1_ISA=1, AMD only: what the driver made of our programs, counted by kind of instruction; the longest of the depth-only ones are kept whole next to the log.
 pub static ISA: std::sync::OnceLock<ash::amd::shader_info::Device> = std::sync::OnceLock::new();

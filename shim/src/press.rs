@@ -9,7 +9,7 @@ pub fn built() -> bool { static T: std::sync::OnceLock<bool> = std::sync::OnceLo
 const BLOCKS: usize = 11 << 19; const TABLES: usize = 5 << 19; pub const ROOM: usize = BLOCKS + TABLES;
 /// What the first thread may order for one portion, in bytes of `size` less what turned out not to be needed (BACK); it begins a new one before that. (Tables that find no room are read where the game has them.)
 pub const MOST: usize = BLOCKS - (1 << 18); pub static BACK: [AtomicUsize; SLOTS] = [const { AtomicUsize::new(0) }; SLOTS];
-pub(super) fn size(s: &Shader) -> usize { if s.flat.is_empty() { 0 } else { ((s.flat_dwords as usize + 16) * 4 + 63) & !63 } }
+pub(super) fn size(s: &Shader) -> usize { if s.flat.is_empty() { 0 } else { let a = if gcn::ubo() & 1 != 0 { 255 } else { 63 }; ((s.flat_dwords as usize + 16) * 4 + a) & !a } }      // a uniform buffer begins at a multiple of 256 on older cards
 /// Pieces of game memory the chip knows: start, length, its address.
 pub type Map = Arc<Vec<(usize, usize, u64)>>;
 /// The programs of a draw (they stay until the renderer ends, which stops this thread first) and the portion it belongs to. proof: what the first thread saw, or 0.
@@ -59,7 +59,7 @@ unsafe fn compare(l: &Late, push: &[u32; 38], seen: Seen) { let was = seen.piece
 fn table(v: &[u32], i: usize) -> (u64, u64) { (v[i] as u64 | (v[i + 1] as u64 & 0xffff) << 32, v[i + 2] as u64 * ((v[i + 1] >> 16 & 0x3fff) as u64).max(1)) }
 /// A sum over a program's constants and all its small tables: as the game has them (None), or as they were copied (the tables of this portion, and where offset 0 lies). Both must be the same for the same draw.
 pub(super) unsafe fn proof(s: &Shader, user: &[u32], copies: Option<(&Tables, *const u8, u64)>) -> u64 {
-    if s.flat.is_empty() { return 0 } let v = flat_words(s, user); let sum = |h: u64, p: *const u8, n: usize| (h ^ super::hash(std::slice::from_raw_parts(p, n))).wrapping_mul(0x9E3779B97F4A7C15).rotate_left(23); let mut h = sum(1, v.as_ptr() as *const u8, v.len() * 4);
+    if s.flat.is_empty() { return 0 } let mut v = vec![]; flat_into(s, user, &mut v); let sum = |h: u64, p: *const u8, n: usize| (h ^ super::hash(std::slice::from_raw_parts(p, n))).wrapping_mul(0x9E3779B97F4A7C15).rotate_left(23); let mut h = sum(1, v.as_ptr() as *const u8, v.len() * 4);
     for &i in &s.vsharps { let (a, n) = table(&v, i as usize); if n == 0 || n > 16384 || a & 3 != 0 { continue } let here = cpu(a, n as usize).map(|p| p as *const u8); let p = match copies { Some((t, base, zero)) => t.get(&(a, n as u32)).map(|x| base.add((*x - zero) as usize)).or(here), None => here }; if let Some(p) = p { h = sum(h, p, n as usize); } }
     h
 }

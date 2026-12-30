@@ -327,7 +327,7 @@ unsafe fn extent(r: &pm4::Regs, d: &pm4::Draw) -> Option<([f32; 2], [f32; 2])> {
 fn next_way(d: i32) { set_way((way() as i32 + d).rem_euclid(4) as usize) }
 fn set_way(w: usize) { WAY.store(w as u32, Relaxed); let _ = std::fs::write(worn_file("lineup.txt"), WAYS[w].0); l!("PAGES bots: {}", WAYS[w].0); touch(); }
 // ---- the pages ----
-#[derive(Clone, PartialEq, Debug)] enum Act { Tab(u32), Key(usize), Flip(usize), Video(usize, i32), Speed(usize, i32), Preset(bool), Pad(usize, i32), Button(usize), Afresh(bool), Close, Keep, Wear(String), Drop(String), Over(String), Slot(usize), Cat(usize), Other, Kind(i32), Year(u8), Turn(i32), Item(usize), Roll(usize, usize), Stat(usize, i32), Light(i32), Make(bool), Lock, Stow, Break, Bots(i32), Friend(i32), Begin(usize), Type(usize), Put(char), Fold(usize), Copy(u32), Find, Name(String), Tell(u32), Party(usize, i32) }
+#[derive(Clone, PartialEq, Debug)] enum Act { Tab(u32), Key(usize), Flip(usize), Video(usize, i32), Speed(usize, i32), Preset(bool), Pad(usize, i32), Button(usize), Afresh(bool), Close, Keep, Wear(String), Drop(String), Over(String), Slot(usize), Cat(usize), Other, Kind(i32), Year(u8), Turn(i32), Item(usize), Roll(usize, usize), Stat(usize, i32), Light(i32), Make(bool), Lock, Stow, Break, Bots(i32), Friend(i32), Begin(usize), Type(usize), Put(char), Fold(usize), Copy(u32), Find, Name(String), Tell(u32), Party(usize, i32), Supply(u32) }
 const FIND: usize = 9;      // State.typing: the search line above a list, not one of YOU
 const NAME: usize = 8;      // the same: a loadout's name
 const TELL: usize = 7;      // the same: what was wrong (report.rs)
@@ -486,6 +486,14 @@ fn kept<T>(at: &Kept<T>, n: &str, make: impl Fn(&str) -> T) -> std::sync::Arc<T>
 }
 /// loadouts.txt, kept by the server: name, worn now?, what is in it.
 struct Set { name: String, on: bool, what: String, of: Vec<u32> } static SETS: Kept<Vec<Set>> = Mutex::new(None);
+/// supplies.txt, kept by the server while there is something to give (supplies.py): the Trials Passage (none, new, begun, flawless, over; wins, losses; is a match on?), the Passage Coins and as many as one gets, the stacks (number, name, how many, how many at most).
+#[derive(Default, Debug, PartialEq)] struct Supplies { card: Option<(String, i32, i32, bool)>, coins: (i32, i32), stacks: Vec<(u32, String, i32, i32)> } static SUPPLIES: Kept<Supplies> = Mutex::new(None);
+fn supplies() -> std::sync::Arc<Supplies> { kept(&SUPPLIES, "supplies.txt", Supplies::read) }
+impl Supplies { fn read(t: &str) -> Supplies { let mut r = Supplies::default(); for l in t.lines() { let w: Vec<&str> = l.split('\t').collect(); let n = |i: usize| w.get(i).and_then(|x| x.parse::<i32>().ok()).unwrap_or(0); match w[0] { "card" if w.len() > 5 => r.card = Some((w[1].into(), n(2), n(3), n(5) == 1)), "coins" => r.coins = (n(1), n(2)), "stack" if w.len() > 4 => r.stacks.push((n(1) as u32, w[2].into(), n(3), n(4))), _ => {} } } r } }
+/// The words of the bar at the top: loadouts, the places, and the supplies when there are any. Which one is open.
+fn words() -> usize { GROUPS.len() + 1 + supplies().card.is_some() as usize }
+fn word_now(s: &State) -> usize { match s.ltab { 0 => 0, 2 => GROUPS.len() + 1, _ => 1 + group(s.slot) } }
+#[cfg(test)] #[test] fn supplies_are_read() { let r = Supplies::read("card\tbegun\t4\t1\t010\t1\ncoins\t2\t9\nstack\t714\tHeavy Ammo Synthesis\t7\t100\n"); assert_eq!(r, Supplies { card: Some(("begun".into(), 4, 1, true)), coins: (2, 9), stacks: vec![(714, "Heavy Ammo Synthesis".into(), 7, 100)] }); assert!(Supplies::read("").card.is_none()); }
 fn loadouts() -> std::sync::Arc<Vec<Set>> { kept(&SETS, "loadouts.txt", |t| t.lines().filter_map(|l| { let mut w = l.split('\t'); Some(Set { name: w.next()?.to_string(), on: w.next()? == "1", what: w.next().unwrap_or("").to_string(), of: w.next().unwrap_or("").split(',').filter_map(|x| x.parse().ok()).collect() }) }).collect()) }
 /// start.txt, kept by the server while a new character has its first outfit to choose (objects.py beginning): name, worn now?, what it is for, its things by name, their numbers.
 struct First { name: String, on: bool, line: String, what: Vec<String>, of: Vec<u32> } static FIRSTS: Kept<Vec<First>> = Mutex::new(None);
@@ -757,7 +765,7 @@ fn layout(page: u32, s: &State) -> (Vec<Op>, Vec<([f32; 4], Act)>) { FRAMELESS.s
             _ => {} }
     } else {
         // the bar at the top as in the user's picture (notes/loadout-editor-layout.md): loadouts, then the kinds of places
-        let now = if s.ltab == 0 { 0 } else { 1 + group(s.slot) }; let names: Vec<&str> = std::iter::once("loadouts").chain(GROUPS.iter().map(|g| g.0)).collect(); let guess = |t: &str| t.chars().map(|c| match c { 'i' | 'l' | 't' | 'f' => 6.5, 'r' => 8.5, 'm' | 'w' => 18.5, _ => 12.3 }).sum::<f32>(); let room = (PLATE[0] - 24.0 - px - 30.0 - names.iter().map(|t| guess(t)).sum::<f32>()) / (names.len() - 1) as f32; let mut wx = px + 30.0;
+        let now = word_now(s); let names: Vec<&str> = std::iter::once("loadouts").chain(GROUPS.iter().map(|g| g.0)).chain((words() > GROUPS.len() + 1).then_some("supplies")).collect(); let guess = |t: &str| t.chars().map(|c| match c { 'i' | 'l' | 't' | 'f' => 6.5, 'r' => 8.5, 'm' | 'w' => 18.5, _ => 12.3 }).sum::<f32>(); let room = (PLATE[0] - 24.0 - px - 30.0 - names.iter().map(|t| guess(t)).sum::<f32>()) / (names.len() - 1) as f32; let mut wx = px + 30.0;
         for (i, t) in names.iter().enumerate() { let w = guess(t); word!([wx - room / 2.0, py + 18.0, w + room, 46.0], 0, t.to_string(), now == i, Act::Cat(i)); wx += w + room; }
         let (x, y) = (px + 30.0, py + 86.0);
         if s.ltab == 1 {
@@ -866,6 +874,15 @@ fn layout(page: u32, s: &State) -> (Vec<Op>, Vec<([f32; 4], Act)>) { FRAMELESS.s
                 list!(x, COLS, true);
             }
             HOVER.store(seen.map_or(0, |k| k as u32 + 1), Relaxed);
+        } else if s.ltab == 2 {      // what one can have on any day, whoever stands in the Reef (the user, 30 Dec 2026)
+            HOVER.store(0, Relaxed); let z = supplies(); let ask = s.sure.as_deref() == Some("card") && s.sure_at.is_some_and(|t| t.elapsed().as_secs() < 5); let mut rows: Vec<(String, String, String, String, bool, u32)> = vec![];
+            if let Some((state, w, l, on)) = &z.card { let holds = format!("{w} {}, {l} {}", if *w == 1 { "win" } else { "wins" }, if *l == 1 { "loss" } else { "losses" });
+                let (t, b) = match state.as_str() { "none" => ("You have none. Trials of Osiris starts only with one.".into(), "Take one"), "new" => ("You have a new one. Buy its boons on the Passage itself before its first match.".into(), "You have it"), "over" => (format!("Yours is used up: {holds}."), "Take a new one"), "flawless" => (format!("{holds}: the Lighthouse is open until the reset, with a new one too."), "Replace it"), _ => (format!("Yours has {holds}. What is on it is gone if you replace it."), "Replace it") };
+                rows.push(("Trials Passage".into(), if *on { "Not during a match or a mission.".into() } else { t }, String::new(), if ask { "Sure?".into() } else { b.into() }, ask || state == "new", 0));
+                rows.push(("Passage Coins".into(), format!("Three buy a boon for the Passage. This fills them up to {}.", z.coins.1), z.coins.0.to_string(), if z.coins.0 >= z.coins.1 { "Enough" } else { "Fill up" }.into(), z.coins.0 >= z.coins.1, 1)); }
+            for (c, name, n, top) in &z.stacks { rows.push((name.clone(), format!("Fills your {} ammunition, one every five minutes. The game does not allow it in the Crucible.", match c { 714 => "heavy", 718 => "special", _ => "primary" }), format!("{n} of {top}"), if n >= top { "Full" } else { "Fill up" }.into(), n >= top, *c)); }
+            o.push(Op::Text(x, y + 22.0, 0, GREY, -1, "Here on any day, to try things out. Brother Vance and the other vendors keep their own days and prices.".into()));
+            for (i, (name, line, n, t, on, what)) in rows.into_iter().enumerate() { let y = y + 56.0 + 92.0 * i as f32; o.push(Op::Box([x, y, 1360.0, 84.0], ROW)); o.push(Op::Text(x + 20.0, y + 27.0, 1, WHITE, -1, name)); o.push(Op::Text(x + 20.0, y + 59.0, 0, GREY, -1, line)); if !n.is_empty() { o.push(Op::Text(x + 1336.0, y + 42.0, 1, WHITE, 1, n)); } button!([x + 1368.0, y, 232.0, 84.0], t, on, Act::Supply(what)); }
         } else { let l = loadouts(); let b = book(); let y = y + 10.0; button!([x, y, 1600.0, 46.0], "Save what you are wearing now".into(), false, Act::Keep); let first = s.first.min(l.len().saturating_sub(1) / ROWS * ROWS);
         if l.is_empty() { o.push(Op::Text(x, y + 90.0, 0, GREY, -1, "No loadouts yet. Save one and it stands here: one press puts all of it on again.".into())); }
         for (i, z) in l.iter().skip(first).take(ROWS).enumerate() { let (n, on) = (&z.name, z.on); let y = y + 60.0 + 72.0 * i as f32; let write = s.rename.as_ref().filter(|r| s.typing == Some(NAME) && r.0 == *n); o.push(Op::Box([x, y, 1040.0, 66.0], ROW)); if on { o.push(Op::Box([x, y, 5.0, 66.0], WHITE)); }
@@ -935,7 +952,7 @@ unsafe fn act(a: Act, s: &mut State) {
     match &a {
         // a place opens with what lies in it; the one that is open already shows everything there is for it
         Act::Slot(i) => { let again = s.ltab == 1 && *i == s.slot && s.item.is_some(); s.ltab = 1; s.slot = *i; s.kind = 0; s.year = 0; s.first = 0; s.item = None; s.deep = again as u8; s.find.clear(); if !again || LOOKS.contains(&SLOTS[*i].1) { let b = book(); let was = DRAFTS.lock().ok().and_then(|d| d[*i].as_ref().and_then(|d| b.at.get(&d.0).copied())).filter(|k| b.items[*k].place == SLOTS[*i].1); if let Some(k) = was.or_else(|| held(&b, &mine(), *i)) { act(Act::Item(k), s); s.deep = 0; if beside(s) { s.first = choice(&b, s.slot, 0, 0, "").1.iter().position(|x| *x == k).unwrap_or(0) / per(s) * per(s); } } } return }
-        Act::Cat(0) => { s.ltab = 0; s.first = 0; s.item = None; s.deep = 0; return } Act::Cat(i) => { if s.ltab == 0 || group(s.slot) != i - 1 { s.item = None; act(Act::Slot(GROUPS[i - 1].1[0]), s); } return } Act::Other => { s.item = None; s.deep = 1; return }
+        Act::Cat(0) => { s.ltab = 0; s.first = 0; s.item = None; s.deep = 0; return } Act::Cat(i) if *i > GROUPS.len() => { s.ltab = 2; s.first = 0; s.item = None; s.deep = 0; s.said.clear(); return } Act::Turn(_) if s.ltab == 2 => return, Act::Cat(i) => { if s.ltab != 1 || group(s.slot) != i - 1 { s.item = None; act(Act::Slot(GROUPS[i - 1].1[0]), s); } return } Act::Other => { s.item = None; s.deep = 1; return }
         Act::Kind(d) => { s.kind = *d as usize; s.first = 0; return }
         Act::Year(y) => { s.year = *y; s.first = 0; return }
         Act::Turn(d) => { let n = if s.ltab == 0 { loadouts().len() } else { choice(&book(), s.slot, s.kind, s.year, &s.find).1.len() }; let to = s.first as i32 + d * per(s) as i32; if to >= 0 && (to as usize) < n { s.first = to as usize; } return }
@@ -948,13 +965,15 @@ unsafe fn act(a: Act, s: &mut State) {
     }
     if s.typing.is_some() && !matches!(a, Act::Type(_) | Act::Put(_)) { s.typing = None; keep(s); }
     // "Sure?" wants a second click, not the second half of a double click
-    let quick = s.sure_at.is_some_and(|t| t.elapsed().as_millis() < 400); if quick && s.sure.is_some() && match &a { Act::Over(n) => s.sure == Some(format!("o{n}")), Act::Drop(n) => s.sure == Some(format!("d{n}")), Act::Break => s.sure.as_ref().is_some_and(|x| x.starts_with('x')), Act::Afresh(false) => s.sure.as_deref() == Some("pad"), Act::Party(..) => s.sure.as_deref() == Some("leave"), _ => false } { return } let old = s.sure_at.take().is_none_or(|t| t.elapsed().as_secs() >= 5); let sure = s.sure.take().filter(|_| !old); match a {
+    let quick = s.sure_at.is_some_and(|t| t.elapsed().as_millis() < 400); if quick && s.sure.is_some() && match &a { Act::Over(n) => s.sure == Some(format!("o{n}")), Act::Drop(n) => s.sure == Some(format!("d{n}")), Act::Break => s.sure.as_ref().is_some_and(|x| x.starts_with('x')), Act::Afresh(false) => s.sure.as_deref() == Some("pad"), Act::Party(..) => s.sure.as_deref() == Some("leave"), Act::Supply(0) => s.sure.as_deref() == Some("card"), _ => false } { return } let old = s.sure_at.take().is_none_or(|t| t.elapsed().as_secs() >= 5); let sure = s.sure.take().filter(|_| !old); match a {
         Act::Tab(n) => if OPEN.load(Relaxed) == 2 { s.ltab = n } else { s.tab = n }, Act::Close => { leave(s.at); OPEN.store(0, Relaxed); l!("PAGES closed"); } Act::Key(id) => controls::ask(id), Act::Flip(i) => controls::flip(i), Act::Video(i, d) => window::ask(i, d), Act::Preset(two) => controls::preset(two),
         Act::Speed(0, d) => mouse::faster(if d > 0 { 1.1 } else { 1.0 / 1.1 }), Act::Speed(_, d) => controls::ads_step(d as f32 * 0.05),
         Act::Pad(i, d) => padset::step(i, d), Act::Button(i) => { s.asked = Some((i, std::time::Instant::now(), [true; padset::ALL])); s.wait = true; }
         Act::Afresh(true) => padset::afresh(true), Act::Afresh(false) => if sure.as_deref() == Some("pad") { padset::afresh(false); } else { s.sure = Some("pad".into()); s.sure_at = Some(std::time::Instant::now()); },
         Act::Lock | Act::Stow | Act::Break => { let b = book(); let have = mine(); if let Some(h) = picked(s).and_then(|k| have.iter().find(|h| h.content == b.items[k].content)) { let c = h.content; let now = std::time::Instant::now();
             if a == Act::Break && sure != Some(format!("x{c}")) { s.sure = Some(format!("x{c}")); s.sure_at = Some(now); return } if a == Act::Break { s.light = None; } order(&match a { Act::Lock => format!("lock {c} {}", !h.lock as u8), Act::Stow => format!("{} {c}", if h.vault { "take" } else { "store" }), _ => format!("break {c}") }); s.said = "One moment ...".into(); } }
+        Act::Supply(0) => { let ask = supplies().card.as_ref().is_some_and(|c| !c.3 && matches!(c.0.as_str(), "begun" | "flawless")); if ask && sure.as_deref() != Some("card") { s.sure = Some("card".into()); s.sure_at = Some(std::time::Instant::now()); } else { order(if ask { "supply card new" } else { "supply card" }); s.said = "One moment ...".into(); } }
+        Act::Supply(n) => { order(&if n == 1 { "supply coins".into() } else { format!("supply stack {n}") }); s.said = "One moment ...".into(); }
         Act::Keep => { let n = christen(&loadouts()); order(&format!("save {n}")); s.said = "One moment ...".into(); }
         Act::Wear(n) => { order(&format!("wear {n}")); s.said = "One moment ...".into(); if let Ok(mut d) = DRAFTS.lock() { *d = [const { None }; 17]; } }
         Act::Over(n) => if sure == Some(format!("o{n}")) { order(&format!("save {n}")); s.said = "One moment ...".into(); } else { s.sure = Some(format!("o{n}")); s.sure_at = Some(std::time::Instant::now()); },
@@ -1019,7 +1038,7 @@ pub unsafe fn tick(p: &mut Pad) {
     if OPEN.load(Relaxed) == 1 && !friends::BARE.load(Relaxed) && (edge(MENU) || edge(LB) || edge(RB)) { OPEN.store(0, Relaxed); AT.store(NONE, Relaxed); l!("PAGES closed, the game turns on"); let mut q = Pad::default(); for i in [MENU, LB, RB] { q.b[i] = p.b[i]; } *p = q; touch(); return }
     if OPEN.load(Relaxed) == 1 && s.typing.is_none() { if let Some(c) = friends::go(&p.b, &was, &s) { STILL.store(false, Relaxed); s.at = c; touch(); } }
     let page = OPEN.load(Relaxed); for _ in 0..press.min(4) { if !open() { break } let h = layout(page, &s).1; let at = s.at; if let Some((_, a)) = h.into_iter().find(|(r, _)| at.0 >= r[0] && at.0 < r[0] + r[2] && at.1 >= r[1] && at.1 < r[1] + r[3]) { act(a, &mut s); } touch(); }
-    if page == 2 && (edge(LB) || edge(RB)) { let n = GROUPS.len() as i32 + 1; let now = if s.ltab == 0 { 0 } else { 1 + group(s.slot) as i32 }; act(Act::Cat((now + if edge(RB) { 1 } else { -1 }).rem_euclid(n) as usize), &mut s); touch(); }
+    if page == 2 && (edge(LB) || edge(RB)) { let n = words() as i32; let now = word_now(&s) as i32; act(Act::Cat((now + if edge(RB) { 1 } else { -1 }).rem_euclid(n) as usize), &mut s); touch(); }
     if page == 2 && OPEN.load(Relaxed) == 2 && !lists(&s) { hold(&p.b, &was, &mut s); }
     if page == 2 && lists(&s) && s.typing.is_none() { let d = turned(&p.b, &was); if d != 0 { act(Act::Turn(d), &mut s); touch(); } }
     let told = POST.try_lock().ok().and_then(|mut p| p.said.take()); if let Some((ok, _, t)) = told { if ok && (!t.is_empty() || s.said.ends_with("...")) { let mut c = t.chars(); s.said = c.next().map_or("Done.".into(), |x| x.to_uppercase().collect::<String>() + c.as_str()); } else if !ok { s.said = format!("Not done: {t}"); } if page == 3 && BEGUN.swap(false, Relaxed) && ok { act(Act::Close, &mut s); } touch(); }

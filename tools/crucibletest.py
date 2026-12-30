@@ -184,6 +184,12 @@ def runner():
     g, l = game('Rift', 6, 'pvp_rooftops'); shown = []; g.popup = lambda n, w, p: p and shown.append((n, w, p)); names(g, l[0], ['rescue'], l[2]); assert not shown, 'nobody carries it'
     g.spark.update(step='there'); names(g, l[0], [match.HELD]); shown.clear(); was = g.points[0]; names(g, l[2], ['rescue'], l[4]); names(g, l[0], ['rescue'], l[1]); assert not shown, 'another one was defended, or by an enemy'
     names(g, l[0], ['rescue', '0xd7b9cac9'], l[2]); assert shown == [(2, 'runner_defense', 50)] and g.points[0] == was + 50 and g.stats[2]['score'] == 50, (shown, g.points)
+@test
+def maps_of_trials():
+    """Black Shield until Friday, 8 January 2027, noon here; then Last Exit until the Friday after; then the usual one."""
+    import calendar, host; noon = lambda d: calendar.timegm((2027, 1, d, 11, 0, 0)); at = lambda t: host.pool('Trials of Osiris', t)
+    assert [at(noon(8) - 60), at(noon(8) + 60), at(noon(15) - 60), at(noon(15) + 60)] == [[147], [376], [376], [140]], [at(noon(d) + x) for d in (8, 15) for x in (-60, 60)]
+    assert host.ACTIVITIES[376]['world'] == 'pvp_subway' and at(noon(8)) == [376] and at(noon(15)) == [140] and 376 not in host.pool('Clash', noon(9)), 'only the Trials go there'
 if __name__ == '__main__':
     bad = 0
     for n, f in TESTS.items():

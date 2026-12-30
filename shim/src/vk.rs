@@ -125,7 +125,7 @@ fn stay<V, N>(seen: &mut HashMap<[u32; 8], V>, near: &HashMap<u64, N>) { seen.re
 pub static PACED: std::sync::LazyLock<AtomicU32> = std::sync::LazyLock::new(|| AtomicU32::new((std::env::var("D1_PACED").as_deref() == Ok("1")) as u32)); fn beats() -> u64 { if PACED.load(Relaxed) == 0 { 1 } else { (pace::rate() as u64 / 30).max(1) } }
 fn checked(k: usize, good: bool, what: impl FnOnce() -> String) { CHECKED[k * 2].fetch_add(1, Relaxed); if !good && CHECKED[k * 2 + 1].fetch_add(1, Relaxed) < 20 { l!("CHECK {} DIFFERENT: {}", ["memo", "gather"][k], what()); } }
 pub fn checks() -> String { let c = |i: usize| CHECKED[i].load(Relaxed); let a = |i: usize| ANSWERS[i].load(Relaxed); format!("pictures kept {} compared, {} different; sets {} compared, {} different; memo {} compared, {} different; gather {} compared, {} different (by an old copy {}, because the memory changed {}, by {}); tables forgotten {}", a(4), a(5), a(6), a(7), c(0), c(1), c(2), c(3), press::ODD[0].load(Relaxed), press::ODD[1].load(Relaxed), press::whose(), FORGOT.load(Relaxed)) }
-struct Shader { fmts: u64, vsharps: Vec<u16>, module: vk::ShaderModule, images: Vec<gcn::Res>, samplers: Vec<gcn::Res>, flat: Vec<gcn::Flat>, flat_dwords: u32, outputs: u32, bad: bool, code: Vec<u32> }
+struct Shader { fmts: u64, deep: Vec<gcn::Deep>, vsharps: Vec<u16>, module: vk::ShaderModule, images: Vec<gcn::Res>, samplers: Vec<gcn::Res>, flat: Vec<gcn::Flat>, flat_dwords: u32, outputs: u32, bad: bool, code: Vec<u32> }
 #[derive(PartialEq, Eq, Hash, Clone)] pub struct PipeKey { pub vs: u64, pub ps: u64, pub rect: u32, pub fmt: [i32; 8], pub depth: i32, pub blend: [u32; 8], pub mask: u32, pub topo: i32, pub cull: u32 }
 #[derive(PartialEq, Eq, Hash, Clone, Copy)] struct ShKey { addr: u64, fetch: u64, ps: bool, link: u64, sig: u64 }
 pub struct Vk { asks: Asks, /* big buffers the second thread met, and the bytes of constants ordered from it for this portion (press.rs) */ told: press::Told, ordered: usize,
@@ -201,11 +201,12 @@ impl Vk {
         LARGE.store(match env("D1_SIZE").as_deref() { Some("1080") => true, Some("900") => false, _ => inst.get_physical_device_properties(pd).device_type == vk::PhysicalDeviceType::DISCRETE_GPU }, Relaxed);
         let qf = inst.get_physical_device_queue_family_properties(pd).iter().position(|q| q.queue_flags.contains(vk::QueueFlags::GRAPHICS)).unwrap_or(0) as u32;
         let mut de = vec![ash::khr::swapchain::NAME.as_ptr(), ash::ext::external_memory_host::NAME.as_ptr()]; let isa = env("D1_ISA").is_some() && inst.enumerate_device_extension_properties(pd)?.iter().any(|e| e.extension_name_as_c_str() == Ok(ash::amd::shader_info::NAME)); if isa { de.push(ash::amd::shader_info::NAME.as_ptr()); }
+        let exec = env("D1_EXEC").is_some() && inst.enumerate_device_extension_properties(pd)?.iter().any(|e| e.extension_name_as_c_str() == Ok(ash::khr::pipeline_executable_properties::NAME)); if exec { de.push(ash::khr::pipeline_executable_properties::NAME.as_ptr()); } let mut fex = vk::PhysicalDevicePipelineExecutablePropertiesFeaturesKHR::default().pipeline_executable_info(true);
         let mut f12 = vk::PhysicalDeviceVulkan12Features::default().buffer_device_address(true);      // not shader_float16: none of our shaders uses it, and asking for it would shut out every card that lacks it
         let mut f13 = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true);
         let feat = vk::PhysicalDeviceFeatures::default().shader_int64(true).geometry_shader(true).image_cube_array(true).independent_blend(true).depth_bias_clamp(true).texture_compression_bc(true).depth_clamp(true).depth_bounds(true).shader_clip_distance(true).pipeline_statistics_query(true).occlusion_query_precise(true);
         let qi = [vk::DeviceQueueCreateInfo::default().queue_family_index(qf).queue_priorities(&[1.0])];
-        let dev = inst.create_device(pd, &vk::DeviceCreateInfo::default().queue_create_infos(&qi).enabled_extension_names(&de).enabled_features(&feat).push_next(&mut f12).push_next(&mut f13), None)?;
+        let mut di = vk::DeviceCreateInfo::default().queue_create_infos(&qi).enabled_extension_names(&de).enabled_features(&feat).push_next(&mut f12).push_next(&mut f13); if exec { di = di.push_next(&mut fex); } let dev = inst.create_device(pd, &di, None)?; if exec { let _ = crate::forge::EXEC.set(ash::khr::pipeline_executable_properties::Device::new(&inst, &dev)); }
         if isa { let _ = crate::forge::ISA.set(ash::amd::shader_info::Device::new(&inst, &dev)); } else if env("D1_ISA").is_some() { l!("ISA not told by this driver"); }
         let mem = inst.get_physical_device_memory_properties(pd); let q = dev.get_device_queue(qf, 0); bench::run(&inst, pd, &dev, q, qf);
         let cp = dev.create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(qf).flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER), None)?;
@@ -215,7 +216,8 @@ impl Vk {
         let surf = ws.create_win32_surface(&vk::Win32SurfaceCreateInfoKHR::default().hinstance(GetModuleHandleW(std::ptr::null()) as isize).hwnd(hwnd as isize), None)?;
         let b: Vec<_> = (0..64).map(|i| vk::DescriptorSetLayoutBinding::default().binding(i).descriptor_count(1).stage_flags(vk::ShaderStageFlags::ALL_GRAPHICS).descriptor_type(if i < 32 { vk::DescriptorType::SAMPLED_IMAGE } else { vk::DescriptorType::SAMPLER })).collect();
         let dsl = dev.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&b), None)?;
-        let layout = dev.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&[dsl]).push_constant_ranges(&[vk::PushConstantRange { stage_flags: vk::ShaderStageFlags::ALL_GRAPHICS, offset: 0, size: 152 }]), None)?;
+        let bb: [_; 2] = std::array::from_fn(|i| vk::DescriptorSetLayoutBinding::default().binding(i as u32).descriptor_count(1).stage_flags(vk::ShaderStageFlags::ALL_GRAPHICS).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC)); let dsl_blocks = dev.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&bb), None)?;
+        let layout = dev.create_pipeline_layout(&vk::PipelineLayoutCreateInfo::default().set_layouts(&if gcn::ubo() & 1 != 0 { vec![dsl, dsl_blocks] } else { vec![dsl] }).push_constant_ranges(&[vk::PushConstantRange { stage_flags: vk::ShaderStageFlags::ALL_GRAPHICS, offset: 0, size: 152 }]), None)?;
         let ps = [vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLED_IMAGE, descriptor_count: 131072 }, vk::DescriptorPoolSize { ty: vk::DescriptorType::SAMPLER, descriptor_count: 131072 }];
         let mut slots = vec![]; for (i, c) in cb[..SLOTS].iter().enumerate() { slots.push(Slot { cb: *c, pre: cb[SLOTS + i], fence: dev.create_fence(&vk::FenceCreateInfo::default(), None)?, pool: dev.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(8192).pool_sizes(&ps), None)?, seq: 0 }); } let (cb, pool) = (slots[0].cb, slots[0].pool);
         DONE.store(0, Relaxed); LIFE.fetch_add(1, Relaxed); let desk: Desk = Default::default(); let clerk = { let (d, k) = (dev.clone(), desk.clone()); Some(std::thread::spawn(move || clerk(d, k))) };
@@ -232,6 +234,9 @@ impl Vk {
         let (b, p, d) = v.host_buffer(UPLOAD)?; v.up = p; v.up_buf = b; for k in 0..UPLOAD >> 14 { let a = UPLOAD_VA + (k << 14); v.set_page(Self::idx(a), d.wrapping_sub((UPLOAD_VA - BASE) as u64)); }
         for h in 0..v.mem.memory_heap_count as usize { let t: Vec<_> = (0..v.mem.memory_type_count).filter(|&i| v.mem.memory_types[i as usize].heap_index == h as u32).map(|i| format!("{i}: {:?}", v.mem.memory_types[i as usize].property_flags)).collect(); l!("RENDERER memory {h}: {} MB, {}", v.mem.memory_heaps[h].size >> 20, t.join("; ")); }
         v.fast_start()?;
+        if gcn::ubo() & 1 != 0 { let ps = [vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: 2 }]; let pool = v.dev.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&ps), None)?; let set = v.dev.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&[dsl_blocks]))?[0];
+            let bi = [vk::DescriptorBufferInfo { buffer: v.fa_buf, offset: 0, range: 16384 }]; let w: [_; 2] = std::array::from_fn(|i| vk::WriteDescriptorSet::default().dst_set(set).dst_binding(i as u32).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&bi)); v.dev.update_descriptor_sets(&w, &[]); v.rec.blocks(set, v.fa_dev); }
+        l!("RENDERER constants: way {} (D1_UBO)", gcn::ubo());
         v.room = env("D1_TEXTURES_MB").and_then(|x| x.parse::<u64>().ok()).map(|x| x << 20).unwrap_or_else(|| (0..v.mem.memory_heap_count as usize).map(|i| v.mem.memory_heaps[i]).filter(|h| h.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL)).map(|h| h.size).max().unwrap_or(8 << 30) / 100 * 55);
         // Each one by turns on and off in a match on the first PC (26 Dec 2026, logs/seq/cuts.py): these twelve gave 3 % together and no difference in the picture. What does not earn its place is off (the user); chips that share the memory keep them until measured there. D1_SHORT=1/0.
         if LIFE.load(Relaxed) == 0 && !env("D1_SHORT").map_or(v.shared, |x| x != "0") { for s in [&HAND, &PEEK, &PLAIN, &PLANT, &SHELF, &LAZY, &ALIKE, &SOLO, &AHEAD, &SPARE, &NARROW, &DIRECT] { s.store(0, Relaxed); } l!("RENDERER without the twelve small shortcuts"); }
@@ -261,7 +266,7 @@ impl Vk {
         self.fast_at(d); self.consts.clear(); self.blocks.clear(); self.rec.put(scribe::Do::Twin(d, ix)); self.twin = Some(Twin { on: want, ..t }); l!("TWIN constants and indices are read from {}", if want { "the card" } else { "the PC's memory" });
     }
     unsafe fn mapped(&self, n: usize, more: vk::MemoryPropertyFlags) -> R<(vk::Buffer, *mut u8, u64)> {
-        let u = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS | vk::BufferUsageFlags::TRANSFER_SRC | vk::BufferUsageFlags::TRANSFER_DST | vk::BufferUsageFlags::INDEX_BUFFER;
+        let u = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS | vk::BufferUsageFlags::TRANSFER_SRC | vk::BufferUsageFlags::TRANSFER_DST | vk::BufferUsageFlags::INDEX_BUFFER | vk::BufferUsageFlags::UNIFORM_BUFFER;
         let b = self.dev.create_buffer(&vk::BufferCreateInfo::default().size(n as u64).usage(u), None)?; let r = self.dev.get_buffer_memory_requirements(b);
         let t = self.mem_type(r.memory_type_bits, vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT | more).ok_or(vk::Result::ERROR_OUT_OF_HOST_MEMORY)?;
         let mut fl = vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
@@ -733,14 +738,14 @@ impl Vk {
         let mut same = Vec::with_capacity(44); same.extend_from_slice(&cntl); if k.ps { same.extend([c[0x1b3], c[0x1b4], c[0x1c5], col_max(c), c[0x203] & 0x40]); } let bytes = |w: &[u32]| hash(std::slice::from_raw_parts(w.as_ptr() as *const u8, w.len() * 4));
         let ck = ShKey { addr: bytes(&code), fetch: fetch.map_or(0, |f| bytes(std::slice::from_raw_parts(f.0, f.1))), ps: k.ps, link: bytes(&same), sig: k.sig };
         if self.tap.is_none() || !k.ps { if let Some(s) = self.by_code.get(&ck).and_then(|v| v.iter().find(|s| s.code == code && s.fmts == buffer_formats(s, user))).cloned() { self.shaders.insert(k, s.clone()); return Some(s) } } let mut u = recipes::Asked { user: [0u32; 16], log: vec![] }; u.user.copy_from_slice(&user[..16]);
-        let i = gcn::In { stage: k.ps as i32, code: code.as_ptr(), code_dwords: n, fetch: fetch.map_or(std::ptr::null(), |f| f.0), fetch_dwords: fetch.map_or(0, |f| f.1), ena: c[0x1b3], addr: c[0x1b4], cntl, desc: Some(desc_cb), ctx: &mut u as *mut _ as *mut c_void, image_base: if k.ps { 16 } else { 0 }, sampler_base: if k.ps { 48 } else { 32 }, flatten: 1, col_format: c[0x1c5], col_max: if k.ps { col_max(c) } else { 0 }, no_kill: (k.ps && c[0x203] & 0x40 == 0) as i32, linear: gcn::linear(!self.keep.on) };
+        let i = gcn::In { stage: k.ps as i32, code: code.as_ptr(), code_dwords: n, fetch: fetch.map_or(std::ptr::null(), |f| f.0), fetch_dwords: fetch.map_or(0, |f| f.1), ena: c[0x1b3], addr: c[0x1b4], cntl, desc: Some(desc_cb), ctx: &mut u as *mut _ as *mut c_void, image_base: if k.ps { 16 } else { 0 }, sampler_base: if k.ps { 48 } else { 32 }, flatten: 1, col_format: c[0x1c5], col_max: if k.ps { col_max(c) } else { 0 }, no_kill: (k.ps && c[0x203] & 0x40 == 0) as i32, ubo: gcn::ubo(), linear: gcn::linear(!self.keep.on) };
         let (mut o, r, there) = ready::translate(&i, self.tap.is_none());
         let what = if k.ps { "pixel" } else { "vertex" }; let mut bad = r != 0 || o.spirv.is_null() || o.unsupported > 0;
         l!("SHADER {what} {:#x} {n} dwords -> {} words, {} images, {} samplers, unsupported {} {} {}", k.addr, o.words, o.nimages, o.nsamplers, o.unsupported, cs(o.list.as_ptr()), cs(o.error.as_ptr()));
         if bad || env("D1_SHADERS").is_some() { let f = format!("{}.{what}-{:x}.txt", env("D1_LOG").unwrap_or_default(), k.addr); let _ = std::fs::write(f, disasm(&code)); }
         let mut module = vk::ShaderModule::null();
-        if !bad { match self.dev.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(std::slice::from_raw_parts(o.spirv, o.words)), None) { Ok(m) => { module = m; use vk::Handle; if self.tap.is_none() { recipes::check(std::slice::from_raw_parts(o.spirv, o.words)); recipes::program(m.as_raw(), &i, &u.log); } } Err(e) => { bad = true; l!("SHADER rejected: {e:?}") } } }
-        let s = std::rc::Rc::new(Shader { fmts: 0, vsharps: o.flat_vsharp[..o.nflat_vsharp as usize].to_vec(), module, images: o.images[..o.nimages as usize].to_vec(), samplers: o.samplers[..o.nsamplers as usize].to_vec(), flat: o.flat[..o.nflat as usize].to_vec(), flat_dwords: o.flat_dwords, outputs: o.outputs, bad, code });
+        if !bad { match self.dev.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(std::slice::from_raw_parts(o.spirv, o.words)), None) { Ok(m) => { module = m; use vk::Handle; if crate::forge::EXEC.get().is_some() { l!("MODULE {:x} is {what} {:#x}", m.as_raw(), k.addr); } if self.tap.is_none() { recipes::check(std::slice::from_raw_parts(o.spirv, o.words)); recipes::program(m.as_raw(), &i, &u.log); } } Err(e) => { bad = true; l!("SHADER rejected: {e:?}") } } }
+        let s = std::rc::Rc::new(Shader { fmts: 0, deep: o.deep[..o.ndeep as usize].to_vec(), vsharps: o.flat_vsharp[..o.nflat_vsharp as usize].to_vec(), module, images: o.images[..o.nimages as usize].to_vec(), samplers: o.samplers[..o.nsamplers as usize].to_vec(), flat: o.flat[..o.nflat as usize].to_vec(), flat_dwords: o.flat_dwords, outputs: o.outputs, bad, code });
         let mut s = s; if let Some(x) = std::rc::Rc::get_mut(&mut s) { x.fmts = buffer_formats(x, user); }
         if there.is_none() { gcn::gcn_translate_free(&mut *o); } if self.tap.is_none() || !k.ps { self.shaders.insert(k, s.clone()); self.by_code.entry(ck).or_default().push(s.clone()); } Some(s)
     }
@@ -1150,10 +1155,31 @@ fn clear_value(f: vk::Format, c: [u32; 2], cf: u32) -> vk::ClearColorValue {
         F::R8G8B8A8_UNORM | F::R8G8B8A8_SRGB => fl(b.map(|x| x as f32 / 255.0)), F::R8G8B8A8_UINT => vk::ClearColorValue { uint32: b.map(|x| x as u32) }, _ => fl([0.0; 4]) }
 }
 /// The constants a shader reads through known pointers, as they are now.
-unsafe fn flat_words(s: &Shader, user: &[u32]) -> Vec<u32> { let mut v = vec![]; flat_into(s, user, &mut v); v }
-unsafe fn flat_into(s: &Shader, user: &[u32], v: &mut Vec<u32>) {
+unsafe fn flat_words(s: &Shader, user: &[u32]) -> Vec<u32> { let mut v = vec![]; flat_only(s, user, &mut v); v }
+/// Without what lies behind the buffers: enough for their formats.
+unsafe fn flat_only(s: &Shader, user: &[u32], v: &mut Vec<u32>) {
     v.clear(); v.resize(s.flat_dwords as usize + 16, 0); for f in &s.flat { let d = &mut v[f.at as usize..f.at as usize + f.dwords as usize]; if let Some(p) = chase(user, &f.r, d.len()) { d.copy_from_slice(std::slice::from_raw_parts(p as *const u32, d.len())); } }
 }
+unsafe fn flat_into(s: &Shader, user: &[u32], v: &mut Vec<u32>) {
+    flat_only(s, user, v);
+    // What the program reads of the buffers named there; past a buffer's end the console gives 0. Several pieces of one buffer follow each other.
+    let (mut last, mut from) = ((u16::MAX, 0usize, 0usize), 0u64); for d in &s.deep {
+        if d.v != last.0 { let w = &v[d.v as usize..d.v as usize + 3]; let a = w[0] as u64 | (w[1] as u64 & 0xffff) << 32; let n = (w[2] as u64 * ((w[1] >> 16 & 0x3fff) as u64).max(1)).min(1 << 20) as usize & !3; last = (d.v, if a & 3 == 0 && n > 0 { cpu(a, n.min(16384)).unwrap_or(0) } else { 0 }, n.min(16384)); from = a; }
+        let (_, p, n) = last; let (o, want) = (d.off as usize, d.dwords as usize); let k = inside(o, want, n); if k < want { odd(s, 0, d, n, (want - k) as u32); } if k == 0 { continue }
+        // Not all of the buffer is there: then only the piece asked for has to be.
+        let p = if p != 0 { p + o } else { match if from & 3 == 0 { cpu(from + o as u64, k * 4) } else { None } { Some(p) => { DEEP[1].fetch_add(1, Relaxed); p } None => { odd(s, 2, d, n, k as u32); continue } } };
+        v[d.at as usize..d.at as usize + k].copy_from_slice(std::slice::from_raw_parts(p as *const u32, k)); }
+}
+/// Constants fetched for the draws' blocks: dwords past a buffer's end (0 there), pieces of buffers that are not there as a whole, dwords that are not there at all (0 too).
+pub static DEEP: [AtomicU32; 3] = [const { AtomicU32::new(0) }; 3];
+/// Count it, and name each place once.
+#[cold] fn odd(s: &Shader, what: usize, d: &gcn::Deep, n: usize, dwords: u32) {
+    DEEP[what].fetch_add(dwords, Relaxed); static SEEN: std::sync::Mutex<std::collections::BTreeSet<(u64, u16, usize)>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+    let m = s.module.as_raw(); let mut g = SEEN.lock().unwrap(); if g.len() < 300 && g.insert((m, d.at, what)) { l!("RENDERER constants: program {m:x} reads {} dwords at {} of a buffer of {n} bytes: {}", d.dwords, d.off, if what == 0 { "past its end" } else { "not there" }); }
+}
+/// How many of `want` dwords from byte `o` on lie in a buffer of `n` bytes.
+fn inside(o: usize, want: usize, n: usize) -> usize { want.min(n.saturating_sub(o) / 4) }
+#[test] fn nothing_past_the_end() { assert_eq!([inside(0, 4, 16), inside(8, 4, 16), inside(16, 1, 16), inside(400, 2, 0), inside(12, 2, 19)], [4, 2, 0, 0, 1]); }
 /// The formats of the buffers it reads: they are built into the translation.
 unsafe fn buffer_formats(s: &Shader, user: &[u32]) -> u64 { if s.vsharps.is_empty() { return 0 } let v = flat_words(s, user); s.vsharps.iter().fold(1, |h: u64, &i| (h ^ (v[i as usize + 3] & 0x7ffff) as u64).wrapping_mul(0x9E3779B97F4A7C15).rotate_left(7)) }
 /// Which interpolated inputs a pixel program names, one bit each.

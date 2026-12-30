@@ -139,7 +139,7 @@ class Talk:
     def closet(s):
         """closet.txt beside the account: orders for loadouts and vault, one a line (Player.order), from tools/closet.py. The last answer goes to closet.out."""
         d = os.path.dirname(s.player.path or "") or "."; f = os.path.join(d, "closet.txt")
-        told = made = has = worn = seen = ship = first = None; again = peek = 0; n = int(time.time() * 10); fresh_at = 0
+        told = made = has = worn = seen = ship = first = had = None; again = peek = 0; n = int(time.time() * 10); fresh_at = 0
         def put(n, t):
             with open(os.path.join(d, n + ".new"), "w", encoding="utf-8") as h: h.write(t)
             for _ in range(20):
@@ -173,6 +173,8 @@ class Talk:
                 if k != seen or time.time() > again:
                     seen, again = k, time.time() + 10; t = s.player.mine()
                     if t != has: has = t; put("mine.txt", t)
+                t = __import__("supplies").told(s.player) if objects.ESTATE else None
+                if t != had: had = t; put("supplies.txt", t or "")
                 t = s.player.beginning()
                 if t != first: first = t; put("start.txt", t)      # a new character has an outfit to choose
             if s.player.chosen and s.player.slots and (time.time() > fresh_at or s.back):
@@ -265,6 +267,7 @@ class Talk:
                 v = int.from_bytes(b[2:17].ljust(15, b"\0"), "big"); i, a = v >> 55 & (1 << 64) - 1, (v >> 7 & 0xFFFFFFFF) - (1 << 31)
                 import jobs
                 if i == 0xD100000000010000 + career.PASSAGE: (career.throw if objects.ESTATE else career.discard)(s.player); s.log("   CARD: thrown away, " + ("Brother Vance has a new one" if objects.ESTATE else "a new Trials Passage")); s.due = "equip"
+                elif (z := __import__("uses").tried(s.player, b[2:])): s.log(f"   USED: {z[1]}"); s.due = "equip" if z[0] else None      # a thing out of a stack
                 elif (z := __import__("orders").drop(s.player, i) or __import__("factions").drop(s.player, i) or __import__("engrams").drop(s.player, i) or jobs.end(s.player, i)): s.log(f"   JOB {i:x}, action {a}: {z}"); s.due = "equip"
                 else:
                     try: c = s.player.dismantle(i); s.log(f"   DISMANTLED item {i:x}: content {c}, action {a}"); s.due = "equip"

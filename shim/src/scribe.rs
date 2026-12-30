@@ -16,7 +16,7 @@ pub enum Do { Begin(vk::CommandBuffer), Draw(State, What, /* its constants are s
 pub struct Over { pub from: vk::Buffer, pub to: vk::Buffer, pub slot: usize, pub part: (usize, usize) }
 /// A texture to fill before the portion begins, from this buffer. new: the image has never been used.
 pub struct Up { pub img: vk::Image, pub new: bool, pub from: vk::Buffer, pub parts: Vec<vk::BufferImageCopy> }
-struct Hand { press: Option<vk_::press::Press>, dev: ash::Device, q: vk::Queue, layout: vk::PipelineLayout, ix: vk::Buffer, cb: vk::CommandBuffer, last: Option<State>, short: Option<(vk::Buffer, bool)> }
+struct Hand { /* D1_UBO: the set with both blocks of constants, and the address its offsets count from */ ubo: Option<(vk::DescriptorSet, u64)>, press: Option<vk_::press::Press>, dev: ash::Device, q: vk::Queue, layout: vk::PipelineLayout, ix: vk::Buffer, cb: vk::CommandBuffer, last: Option<State>, short: Option<(vk::Buffer, bool)> }
 unsafe impl Send for Hand {}
 struct Batch(Vec<Do>); unsafe impl Send for Batch {}
 #[derive(Default)] struct Tray { full: std::collections::VecDeque<Batch>, empty: Vec<Batch>, busy: bool, quit: bool }
@@ -26,6 +26,8 @@ pub static ON: AtomicU32 = AtomicU32::new(1);
 pub static WORKED: AtomicU64 = AtomicU64::new(0); pub static WAITED: AtomicU64 = AtomicU64::new(0); pub static SAME: AtomicU64 = AtomicU64::new(0); pub static SET: AtomicU64 = AtomicU64::new(0);
 pub struct Scribe { room: Arc<Room>, now: RefCell<Vec<Do>>, own: std::cell::Cell<bool>, thread: Option<std::thread::JoinHandle<()>> }
 const MANY: usize = 192;
+/// Where the two blocks of a draw lie in the buffer that begins at `base`; a program without one gets the buffer's start, which it does not read.
+fn offsets(push: &[u32; 38], base: u64) -> [u32; 2] { [34, 36].map(|i| (push[i] as u64 | (push[i + 1] as u64) << 32).checked_sub(base).filter(|x| x >> 32 == 0).unwrap_or(0) as u32) }
 /// Bytes of constants and indices copied to the card.
 pub static BYTES: AtomicU64 = AtomicU64::new(0);
 /// Stretches (from, to) as copies to the same place, widened to 256 bytes at both ends; empty ones left out.
@@ -36,7 +38,7 @@ impl Hand {
         Do::Other(f) => f(&self.dev, self.cb),
         Do::Submit(fence, sig, pre, ups, over, told) => { let both = [pre, self.cb]; let over = over.map(|o| { let mut v = vec![o.part]; if let Some(p) = &self.press { v.extend(p.wrote(o.slot)); } let v = pieces(&v); BYTES.fetch_add(v.iter().map(|x| x.size).sum::<u64>(), Relaxed); (o.from, o.to, v) }).filter(|x| !x.2.is_empty()); let cbs = if ups.is_empty() && over.is_none() { &both[1..] } else { self.ahead(pre, &ups, over); &both[..] }; let _ = self.dev.end_command_buffer(self.cb); let sig: Vec<_> = sig.into_iter().collect();
             let r = self.dev.queue_submit(self.q, &[vk::SubmitInfo::default().command_buffers(cbs).signal_semaphores(&sig)], fence); self.cb = vk::CommandBuffer::null(); if let Err(e) = &r { l!("RENDERER submit failed: {e:?}"); } told(r.is_ok()); }
-        Do::Twin(dev, ix) => { self.ix = ix; self.short = None; if let Some(p) = self.press.as_mut() { p.moved(dev); } }
+        Do::Twin(dev, ix) => { if let Some(u) = &mut self.ubo { u.1 = dev; } self.ix = ix; self.short = None; if let Some(p) = self.press.as_mut() { p.moved(dev); } }
         Do::Draw(..) if self.cb == vk::CommandBuffer::null() => stray("a draw"),
         Do::Draw(mut s, w, l) => { if let (Some(l), Some(p)) = (l, self.press.as_mut()) { p.fill(&l, &mut s.push); } self.draw(&s, w) }
         Do::Copy(a, to, n, sum) => vk_::press::copy(a, to, n, sum),
@@ -59,6 +61,7 @@ impl Hand {
         let (d, cb) = (&self.dev, self.cb); let l = self.last.as_ref(); let (mut n, mut m) = (0u64, 0u64); let mut new = |x: bool| { if x { n += 1; } else { m += 1; } x };
         if new(l.is_none_or(|l| l.pipe != s.pipe)) { d.cmd_bind_pipeline(cb, vk::PipelineBindPoint::GRAPHICS, s.pipe); }
         if new(l.is_none_or(|l| l.set != s.set)) { d.cmd_bind_descriptor_sets(cb, vk::PipelineBindPoint::GRAPHICS, self.layout, 0, &[s.set], &[]); }
+        if let Some((set, base)) = self.ubo { if new(l.is_none_or(|l| l.push[34..] != s.push[34..])) { d.cmd_bind_descriptor_sets(cb, vk::PipelineBindPoint::GRAPHICS, self.layout, 1, &[set], &offsets(&s.push, base)); } }
         // Only the stretch of the constants that differs.
         let (a, b) = match l { None => (0, 38), Some(l) => match (0..38).find(|&i| l.push[i] != s.push[i]) { None => (0, 0), Some(a) => (a, (a..38).rev().find(|&i| l.push[i] != s.push[i]).unwrap() + 1) } };
         if new(b > a) { d.cmd_push_constants(cb, self.layout, vk::ShaderStageFlags::ALL_GRAPHICS, a as u32 * 4, std::slice::from_raw_parts(s.push.as_ptr().add(a) as *const u8, (b - a) * 4)); }
@@ -90,10 +93,11 @@ fn stray(what: &str) { static N: AtomicU32 = AtomicU32::new(0); if N.fetch_add(1
 impl Scribe {
     pub fn new(dev: &ash::Device, q: vk::Queue, layout: vk::PipelineLayout) -> Scribe {
         if let Some(x) = env("D1_SCRIBE").and_then(|x| x.parse().ok()) { ON.store(x, Relaxed); }
-        let room = Arc::new(Room { tray: Default::default(), bell: Condvar::new(), hand: Mutex::new(Hand { press: None, dev: dev.clone(), q, layout, ix: vk::Buffer::null(), cb: vk::CommandBuffer::null(), last: None, short: None }) });
+        let room = Arc::new(Room { tray: Default::default(), bell: Condvar::new(), hand: Mutex::new(Hand { ubo: None, press: None, dev: dev.clone(), q, layout, ix: vk::Buffer::null(), cb: vk::CommandBuffer::null(), last: None, short: None }) });
         let r = room.clone(); Scribe { room, now: RefCell::new(Vec::with_capacity(MANY)), own: true.into(), thread: Some(std::thread::spawn(move || work(r))) }
     }
     pub fn press(&self, p: vk_::press::Press) { self.room.hand.lock().unwrap().press = Some(p); }
+    pub fn blocks(&self, set: vk::DescriptorSet, base: u64) { self.room.hand.lock().unwrap().ubo = Some((set, base)); }
     pub fn indices(&self, b: vk::Buffer) { self.room.hand.lock().unwrap().ix = b; }
     pub fn put(&self, x: Do) { let mut n = self.now.borrow_mut(); n.push(x); if n.len() >= MANY { self.pass(&mut n); } }
     /// Hand over what was put down so far.
@@ -132,6 +136,7 @@ impl Scribe {
     pub unsafe fn cmd_write_timestamp(&self, s: vk::PipelineStageFlags, p: vk::QueryPool, a: u32) { later!(self, |d, cb| d.cmd_write_timestamp(cb, s, p, a)) }
 }
 #[cfg(test)] mod tests { use super::*;
+    #[test] fn blocks_by_their_distance() { let mut p = [0u32; 38]; let b = 0x1_2345_0000u64; for (i, a) in [(34, b + 0x500), (36, 0)] { p[i] = a as u32; p[i + 1] = (a >> 32) as u32; } assert_eq!(offsets(&p, b), [0x500, 0]); }
     #[test] fn only_what_was_written_goes_to_the_card() { let v: Vec<_> = pieces(&[(0, 0), (512, 700), (1024, 1025), (4096, 4096)]).iter().map(|x| (x.src_offset, x.dst_offset, x.size)).collect(); assert_eq!(v, [(512, 512, 256), (1024, 1024, 256)]); }
     /// A driver none of whose functions is there: any call to it ends the test.
     #[test] fn a_stop_after_the_end_stays_with_us() {

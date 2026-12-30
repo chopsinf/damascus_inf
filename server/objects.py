@@ -1184,6 +1184,7 @@ class Player:
                     if a[1:] != ["1"] and i in s.fixed(): raise ValueError(f"{called(int(a[0]))} belongs to the basic outfit and stays locked")
                     s.mark(i, s.marks().get(f"{i:x}", 0) & ~1 | (a[1:] == ["1"])); say = f"{called(int(a[0]))} is {'locked' if a[1:] == ['1'] else 'unlocked'}"
                 elif w == "begin": say = s.begin(int(x))
+                elif w == "supply": say = __import__("supplies").order(s, x)      # supply card | card new | coins | stack ITEM
                 elif w == "build": a = x.split(); n = next((int(t[6:]) for t in a[3:] if t.startswith("light=")), None); say = s.build(int(a[0]), a[1], a[2], "wear" in a[3:], n)      # light=N: from a page that lets one choose
                 elif w == "looks": a = x.split(); say = s.dress_up(int(a[0]), a[1:] == ["wear"])
                 elif w == "equip":
@@ -1211,7 +1212,7 @@ class Player:
                 elif w != "list": raise ValueError(f"unknown order {w}")
                 ok, why = True, say
             except (ValueError, KeyError, IndexError, OSError) as e: ok, why = False, str(e)
-            return dict(ok=ok, why=why, changed=ok and w in ("wear", "store", "take", "get", "break", "lock", "equip", "build", "looks", "you", "person", "begin"), character=s.slots[s.at]["id"] if s.slots else None, gear=s.gear, nodes=s.nodes, has=sorted(s.has()) if s.slots else [], vault=s.vault, loadouts=s.loadouts)
+            return dict(ok=ok, why=why, changed=ok and w in ("wear", "store", "take", "get", "break", "lock", "equip", "build", "looks", "you", "person", "begin", "supply"), character=s.slots[s.at]["id"] if s.slots else None, gear=s.gear, nodes=s.nodes, has=sorted(s.has()) if s.slots else [], vault=s.vault, loadouts=s.loadouts)
     def meant(s, x, there=None): h = s.find(int(x), there); return int(x) if h is None else h
     def choose(s, i, n):
         """Switch node n of the item with this id on. Returns the new states, or None."""
@@ -1266,7 +1267,8 @@ class Player:
         r = []; back = s.at; s.store()
         for n, x in enumerate(s.slots): s.at = n; s.load(); r.append((CHARACTER_TYPE, x["id"], s.look.card(x["id"], s.worn(), s.nodes, s.front)))
         s.at = back; s.load(); return r
-    def profile(s):
+    def profile(s): return __import__("uses").on_profile(s, s.profile_())
+    def profile_(s):
         with open(os.path.join(KIT, "profile-titan.bin"), "rb") as f: p = s.look.into_profile(f.read())
         import career, jobs
         l = career.stacks(s) if ESTATE else [(k, c, n) for k, (c, n) in enumerate(((career.COIN, career.of(s)["coins"]), (889, career.of(s)["motes"]), (1604, 200), (872, career.of(s)["strange"])))]      # Passage Coins, Motes of Light, Weapon Parts (as many as one can carry, like the Glimmer), Strange Coins, and what else there is
@@ -1338,7 +1340,7 @@ class Player:
                 b.put(1, 1)
                 for c in part: b.put(c ^ 0x8000, 16)
             with open(os.path.join(KIT, f"f{fam}t1-d100000000000501.bin"), "rb") as f: card = renumber(f.read())
-            if fam == 0 and s.look and os.path.basename(KIT) == "geared": card = s.figure(fill_card(dress_card(card, s.look.cls, s.worn(), s.nodes), s.nodes, s.stands()[1] if NOVICE[0] else 0)); card = s.shown(card) if own else card
+            if fam == 0 and s.look and os.path.basename(KIT) == "geared": card = s.figure(fill_card(dress_card(card, s.look.cls, s.worn(), s.nodes), s.nodes, s.stands()[1] if NOVICE[0] else 0)); card = __import__("uses").on_card(s, s.shown(card)) if own else card
             if fam == 2:      # the plate: +8 the emblem, +0x28 the fireteam. The roster draws one row a fireteam: with the same number (0) in everybody's card every row was oneself
                 import schema
                 m, absent, _ = schema.decode(0x80801810, card); import fireteam, near; ESTATE and struct.pack_into("<ii", m, 0x10, *s.stands()); struct.pack_into("<i", m, 0x28, fireteam.group())

@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""uses.py: "Use" on a thing out of a stack (message 402), with D1_ESTATE=1: the three ammo syntheses. After Project Tiger (consumable_use.rs and docs/state/consumables.md, GPL-2.0-or-later), whose numbers these are, read out of the same game data:
+one leaves the stack; the profile's time number 0 is 300 s ahead (all three share it: that is the five minutes players knew); and the character's own card carries for 10 s the effect that fills the ammunition.
+Whether it may be used here the game itself decides, by flag 1618, "Combat Zone", of the activity one is in (profile +0x2C20): not in the Tower, not in the Crucible. Nothing of that is decided here."""
+import struct
+import objects, resets
+SYNTHS = {716: 2, 718: 3, 714: 1}      # Ammo, Special Ammo, Heavy Ammo Synthesis: the effect
+NAMES = {716: "Ammo Synthesis", 718: "Special Ammo Synthesis", 714: "Heavy Ammo Synthesis"}
+WAIT, LASTS, SHARED = 300, 10, 0
+TIMES, ROWS = 0x6DC0, 0x718      # 64 times in the profile (0x80800fa9); eight rows of 16 bytes in the card, {effect, -1 for none; until when} (0x80801889)
+def named(c): return NAMES.get(c) or objects.called(c)
+def clock(): return int(resets.game())      # the time the game was told (bap.unlocks)
+def kept(player): import career; return career.of(player).setdefault("timers", {}) if player.slots else {}
+def use(player, c):
+    """-> what to say; ValueError with the reason, and then nothing has changed."""
+    import bap, career
+    if c not in SYNTHS: raise ValueError(f"{objects.called(c)} is something to use, not to throw away: nothing here answers that yet")
+    if not bap.CLOCK: raise ValueError("the game has no clock here, so nothing can run out")
+    with player.lock:
+        t, k = clock(), kept(player); left = k.get("wait", 0) - t; n = career.amount(player, c)
+        if not player.slots or not n: raise ValueError(f"no {named(c)}")
+        if 0 < left <= WAIT: raise ValueError(f"{left} s until the next synthesis")      # more than that: the clock was turned back meanwhile
+        career.add(player, c, -1); k.update(wait=t + WAIT, effect=SYNTHS[c], until=t + LASTS); player.save(); return f"{named(c)}, {n - 1} left"
+def asked(player, b):
+    """Message 402 for a stack: it has no id, only what it is. None: this one means something else."""
+    import schema
+    if not objects.ESTATE: return None
+    try: m = schema.decode(0x80801767, b)[0]
+    except (schema.Unknown, AssertionError, ValueError, OverflowError, IndexError, struct.error): return None
+    i, c = struct.unpack_from("<Q", m, 8)[0], struct.unpack_from("<H", m, 16)[0]
+    return use(player, c) if not i and objects.button(c) == "U" else None
+def tried(player, b):
+    """(was it used, what to say), None if the message is about something else."""
+    try: z = asked(player, b); return z and (True, z)
+    except ValueError as e: return False, f"not used: {e}"
+def running(player, what):
+    """Until when, if it still runs. Not further ahead than it can be."""
+    k = player.slots[player.at].get("career", {}).get("timers", {}) if player.slots else {}; t = clock(); u = k.get(what, 0); return u if t < u <= t + WAIT else 0
+def on_profile(player, p):
+    u = running(player, "wait") if objects.ESTATE else 0
+    if not u: return p
+    import schema
+    m, absent, _ = schema.decode(0x80801714, p); struct.pack_into("<q", m, TIMES + 8 * SHARED, u); return schema.encode(0x80801714, m, absent)
+def on_card(player, card):
+    """The own look card, in the first row that is empty or run out (in the kit's card all eight say 0)."""
+    u = running(player, "until") if objects.ESTATE else 0
+    if not u: return card
+    import schema
+    m, absent, _ = schema.decode(objects.CARD, card); r = next((ROWS + 16 * j for j in range(8) if m[ROWS + 16 * j] == 0xFF or ROWS + 16 * j in absent or struct.unpack_from("<q", m, ROWS + 16 * j + 8)[0] <= clock()), None)
+    if r is None: return card
+    m[r] = player.slots[player.at]["career"]["timers"]["effect"]; struct.pack_into("<q", m, r + 8, u); absent.discard(r); absent.discard(r + 8); return schema.encode(objects.CARD, m, absent)

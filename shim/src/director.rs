@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! The Crucible page of the director: which lists stand on it and where (PAGE below; the user, 25 and 29 Dec 2026). The game takes every activity's record by its number from one function of its
+//! The Crucible page of the director: which lists stand on it and where (PAGE and plan() below; the user, 25, 29 and 30 Dec 2026). The game takes every activity's record by its number from one function of its
 //! book (exe+0x2e2e40 gives the book, entry 101 of its table the record); that function can hand out another record for a test (D1_DIRECTOR=345:343; it crashed for Trials). D1_DIRECTOR=0 leaves the page as it is.
 use super::*;
 static REAL: AtomicUsize = AtomicUsize::new(0); static DONE: AtomicU32 = AtomicU32::new(0); static PAIRS: std::sync::OnceLock<Vec<(u16, u16)>> = std::sync::OnceLock::new();
@@ -24,28 +24,56 @@ unsafe fn solo(book: usize, i: u16, real: unsafe extern "system" fn(usize, u16) 
 /// WHAT STANDS WHERE on the Crucible page: the one place to change it. (which of the page's 21 entries, x, y). Every playlist this build has is an entry of its own, with its own name, text, picture and activity; an entry that is not
 /// named here is shut. Two at one place: the later one wins. The places are the game's own: the row at y 496, the one above it and the private match as in this build's data (xboxone_investment_globals_0130_6, entry 50), and those of the
 /// page of April 2016 (0130_4, entry 50): two featured lists beside the top, and the three Classic lists under the row, where the private match stood higher to make room. Numbers are the upper left corner of a picture 128 wide on 1920x1080.
-const PAGE: [(usize, u16, u16); 10] = [
+const PAGE: [(usize, u16, u16); 9] = [
     (CONTROL, 608, 496), (CLASH, 752, 496), (ELIMINATION, 896, 496), (SALVAGE, 1040, 496), (RUMBLE, 1184, 496),
-    (TRIALS, 896, 312),      // free beside it, once two featured lists: (754, 331) and (1038, 331)
-    (SUPREMACY, 736, 730), (SKIRMISH, 896, 730), (RIFT, 1056, 730),      // once Classic 6v6, Classic 3v3 and Classic Free-For-All
+    (SUPREMACY, 736, 730), (SKIRMISH, 896, 730), (RIFT, 1056, 730),      // the test nodes, once Classic 6v6, Classic 3v3 and Classic Free-For-All
     (PRIVATE, 896, 610),
 ];
+/// The main node at the top follows the calendar, as in the real game (the user, 30 Dec 2026): an Iron Banner in its week, Trials of Osiris from Friday to the reset on Tuesday, else the week's own list out of the five the game's data has at
+/// this very place, one after the other, a new one every Tuesday (table 0x80a63adc). On every day Trials are not up there they stand beside the test nodes (SPARE, one step further in the same row), so they can be played all week.
+const MAIN: (u16, u16) = (896, 312); const SPARE: (u16, u16) = (1216, 730);
+const WEEKLY: [usize; 5] = [COMBINED_ARMS, ZONE_CONTROL, MAYHEM_CLASH, DOUBLES, MAYHEM_RUMBLE];
+/// Iron Banner's lists, the usual ones first. A second and a third one go beside the top, where the page of April 2016 had its two featured lists.
+const BANNER: [usize; 5] = [4, 1, 6, 8, 2]; const BESIDE: [(u16, u16); 2] = [(754, 331), (1038, 331)];
+/// What stands where, pure. `open`: which entries the game itself would show today by their own conditions (its flags and its rotation); `weekend`: Trials are on.
+fn plan(open: &[bool; 21], weekend: bool) -> Vec<(usize, u16, u16)> {
+    let mut l = PAGE.to_vec(); let at = |k: usize, p: (u16, u16)| (k, p.0, p.1); let banner: Vec<usize> = BANNER.into_iter().filter(|k| open[*k]).collect(); let week = WEEKLY.into_iter().find(|k| open[*k]);
+    let main = if let Some(k) = banner.first() { *k } else if weekend { TRIALS } else { week.unwrap_or(TRIALS) };      // no clock, no rotation (test players): Trials, as it was
+    l.push(at(main, MAIN)); if main != TRIALS { l.push(at(TRIALS, SPARE)); } for (k, p) in banner.iter().skip(1).zip(BESIDE) { l.push(at(*k, p)); } l
+}
+/// From Friday, noon in Central Europe, to the reset on Tuesday, noon: Trials are on. The same clock as the server's (server/resets.py): UTC seconds, winter time from the last Sunday of October to the last of March, changed at 1:00 UTC.
+fn weekend(t: i64) -> bool { (t + if summer(t) { 7200 } else { 3600 } - 86400 - 43200).rem_euclid(604800) < 4 * 86400 }      // 1 January 1970 was a Thursday
+fn summer(t: i64) -> bool {
+    let z = t.div_euclid(86400) + 719468; let era = z.div_euclid(146097); let d = z.rem_euclid(146097); let y = (d - d / 1460 + d / 36524 - d / 146096) / 365; let day = d - (365 * y + y / 4 - y / 100); let m = (5 * day + 2) / 153; let year = y + era * 400 + (m >= 10) as i64;
+    let sunday = |month: i64| { let y = if month <= 2 { year - 1 } else { year }; let n = y.div_euclid(400) * 146097 + { let q = y.rem_euclid(400); q * 365 + q / 4 - q / 100 } + (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + 30 - 719468; (n - (n + 4).rem_euclid(7)) * 86400 + 3600 };
+    sunday(3) <= t && t < sunday(10)
+}
+/// Now, by this PC's clock; D1_AHEAD=SECONDS (tests) as for the server.
+fn now() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64) + env("D1_AHEAD").and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0) as i64 }
 const CLASH: usize = 0; const CONTROL: usize = 3; const SUPREMACY: usize = 5; const RIFT: usize = 7; const TRIALS: usize = 9; const ELIMINATION: usize = 10; const SKIRMISH: usize = 11; const SALVAGE: usize = 12; const RUMBLE: usize = 13; const PRIVATE: usize = 20;
-/// The others that can be put on the page: Rumble Supremacy, Combined Arms, Zone Control, Mayhem Clash, Doubles, Mayhem Rumble. 1, 2, 4, 6 and 8 are Iron Banner's.
-#[allow(dead_code)] const MORE: [(&str, usize); 6] = [("Rumble Supremacy", 14), ("Combined Arms", 15), ("Zone Control", 16), ("Mayhem Clash", 17), ("Doubles", 18), ("Mayhem Rumble", 19)];
+const COMBINED_ARMS: usize = 15; const ZONE_CONTROL: usize = 16; const MAYHEM_CLASH: usize = 17; const DOUBLES: usize = 18; const MAYHEM_RUMBLE: usize = 19;      // 14, Rumble Supremacy, stands nowhere. 1, 2, 4, 6 and 8 are Iron Banner's: Clash, Mayhem Clash, Control, Supremacy, Rift
 /// The entries' names in their order: how the page is known, and that nothing in it was moved.
 const NAMES: [u32; 21] = [0x77a7caea, 0x2ba71e4c, 0x16b0ad3c, 0xdfaa02e6, 0x6896ba80, 0xdda3d1f9, 0x9ad31b0b, 0x67f7fa35, 0xafe850ef, 0x2dbebe5e, 0x83fe5604, 0xc7b5d542, 0x4c964c9d, 0x4505a7e4, 0xf786445c, 0x13c1089c, 0x3d69637f, 0x2a3a7206, 0x3d4a7a8b, 0xe511eff4, 0x683c3bcb];
-const DOOR: usize = 3; const WALL: usize = 1;      // whose conditions an entry gets that is on the page (Control's, always open) or is not (Iron Banner Clash's: shut unless the calendar has an Iron Banner, and its last line is of July 2025)
+/// The conditions an entry gets from us: one state without any condition, 4 (open) or 0 (not there), as entries of the game's own have them. Until 0.1.32 those on the page had Control's and the others Iron Banner Clash's:
+/// in a week with an Iron Banner that would have shut every list but the private match, as Control gives way to it.
+static OPEN: [u64; 5] = [0, 0, 4, 0, 0]; static SHUT: [u64; 5] = [0, 0, 0, 0, 0];
+/// The page as decided last; the game's own conditions of all entries {how many, where}, kept before ours are written.
+static PLAN: std::sync::Mutex<Vec<(usize, u16, u16)>> = std::sync::Mutex::new(Vec::new()); static OWN: std::sync::Mutex<[(i64, i64); 21]> = std::sync::Mutex::new([(0, 0); 21]);
 /// The page's list of entries is in memory with everything in its place?
 unsafe fn page(first: usize) -> bool { scan::readable(first, 21 * 40) && NAMES.iter().enumerate().all(|(i, n)| *((first + i * 40) as *const u32) == *n) }
 /// Which entries are open is decided while orbit loads, entry by entry (state() below): before the first answer all of them get the conditions they need, so the game itself finds them open, shows no padlock and lets them start. An entry has
 /// 40 bytes: name, how many activities (+8), how far on they lie (+0x10), how many conditions (+0x18), how far on those lie (+0x20). Until 29 Dec 2026 two entries were given the contents of others; that way there was no more room than before.
-unsafe fn arrange(e: usize) {
+/// `ask`: the game's own answer for an entry (0: not there); it is asked with the conditions the entry had from the game, so its rotation of the week and its flags decide what the main node shows. Anew each time orbit loads, with the first entry.
+unsafe fn arrange(e: usize, ask: &dyn Fn(usize) -> i32, weekend: bool) {
     let id = *(e as *const u32); let Some(i) = NAMES.iter().position(|n| *n == id) else { return }; if i == TRIALS && REAL.load(Relaxed) != 0 { admit(); } let first = e - i * 40; if !page(first) { return }
-    let conditions = |k: usize| { let p = first + k * 40; (*((p + 0x18) as *const i64), (p + 0x20) as i64 + *((p + 0x20) as *const i64)) }; let (door, wall) = (conditions(DOOR), conditions(WALL));
-    if conditions(CLASH) == door { return }
-    for k in (0..PRIVATE).filter(|k| *k != DOOR && *k != WALL) { let p = first + k * 40; let c = if PAGE.iter().any(|x| x.0 == k) { door } else { wall }; *((p + 0x18) as *mut i64) = c.0; *((p + 0x20) as *mut i64) = c.1 - (p + 0x20) as i64; }      // the private match keeps its own
-    l!("DIRECTOR: {} lists on the Crucible page", PAGE.len());
+    let (open, shut) = ((1i64, OPEN.as_ptr() as i64), (1i64, SHUT.as_ptr() as i64)); let has = |k: usize| { let p = first + k * 40; (*((p + 0x18) as *const i64), (p as i64 + 0x20).wrapping_add(*((p + 0x20) as *const i64))) };
+    let fresh = ![open, shut].contains(&has(CLASH)); if !fresh && i != 0 { return } let Ok(mut own) = OWN.lock() else { return }; if fresh { for k in 0..21 { own[k] = has(k); } }
+    let mut is = [false; 21]; for k in WEEKLY.into_iter().chain(BANNER) {
+        let mut c = [0u64; 5]; std::ptr::copy_nonoverlapping((first + k * 40) as *const u64, c.as_mut_ptr(), 5); let acts = (first as i64 + k as i64 * 40 + 0x10).wrapping_add(c[2] as i64); let w = c.as_mut_ptr(); let q = w as usize;      // a copy of the entry with its own conditions
+        *w.add(2) = acts.wrapping_sub(q as i64 + 0x10) as u64; *w.add(3) = own[k].0 as u64; *w.add(4) = own[k].1.wrapping_sub(q as i64 + 0x20) as u64; is[k] = ask(q) != 0;
+    }
+    let l = plan(&is, weekend); for k in 0..PRIVATE { let p = first + k * 40; let c = if l.iter().any(|x| x.0 == k) { open } else { shut }; *((p + 0x18) as *mut i64) = c.0; *((p + 0x20) as *mut i64) = c.1.wrapping_sub(p as i64 + 0x20); }      // the private match keeps its own
+    let Ok(mut was) = PLAN.lock() else { return }; if *was != l || fresh { l!("DIRECTOR: {} lists on the Crucible page, at the top entry {}, Trials at {:?}; the game's own for today: {:?}, weekend {weekend}", l.len(), l[PAGE.len()].0, l.iter().find(|x| x.0 == TRIALS).map(|x| (x.1, x.2)), (0..21).filter(|k| is[*k]).collect::<Vec<_>>()); } *was = l;
 }
 /// For a search without the page (search.rs), where arrange() never came by: Trials' conditions made ready. False: too early, the book has not been asked yet.
 pub unsafe fn ready() -> bool { if REAL.load(Relaxed) == 0 { return false } admit(); true }
@@ -69,7 +97,7 @@ unsafe fn teams() {
 fn on() -> bool { static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *ON.get_or_init(|| env("D1_DIRECTOR").is_none_or(|x| x != "0")) }
 /// A button of the director has several variants {name, list of activities, list of states with their conditions}; exe+0xffa120 says which state a variant is in, and the best one is shown. D1_DIRLOG=1 writes them all down once.
 unsafe extern "system" fn state(ctx: usize, e: usize, cell: usize) -> i32 {
-    let real: unsafe extern "system" fn(usize, usize) -> i32 = std::mem::transmute(GetModuleHandleW(std::ptr::null()) as usize + 0xffa120); if on() { arrange(e); } let r = real(ctx, e); if env("D1_DIRLOG").is_none() { return r }
+    let real: unsafe extern "system" fn(usize, usize) -> i32 = std::mem::transmute(GetModuleHandleW(std::ptr::null()) as usize + 0xffa120); if on() { arrange(e, &|q| real(ctx, q), weekend(now())); } let r = real(ctx, e); if env("D1_DIRLOG").is_none() { return r }
     static SEEN: std::sync::Mutex<std::collections::BTreeSet<usize>> = std::sync::Mutex::new(std::collections::BTreeSet::new()); if !SEEN.lock().unwrap().insert(e) { return r }
     let to = |f: usize| f + *(f as *const i64) as usize + 0x10; let l = to(e + 0x10); let acts: Vec<String> = (0..(*((e + 8) as *const i32)).clamp(0, 40) as usize).map(|j| (*((l + j * 24 + 4) as *const u16)).to_string()).collect();
     let s = to(e + 0x20); let n = (*((e + 0x18) as *const i64)).clamp(0, 12) as usize; let states: Vec<String> = (0..n).map(|j| { let x = s + j * 24; let k = *((x + 8) as *const i64); let steps = if (1..60).contains(&k) { let q = to(x + 16); (0..k as usize).map(|i| format!("{}:{}", *((q + i * 8) as *const u8), *((q + i * 8 + 4) as *const u16))).collect::<Vec<_>>().join(" ") } else { format!("<{k}>") }; format!("{}[{steps}]", *(x as *const i8)) }).collect();
@@ -81,8 +109,8 @@ unsafe extern "system" fn look(it: usize) -> usize {
 }
 unsafe fn dress(list: usize, lines: usize) {
     let first = list + 0x10 + *((list + 0x10) as *const i64) as usize + 0x10; if !on() || *(first as *const u32) != NAMES[0] || *((list + 8) as *const i32) != 21 { return }
-    let at = |k: usize| (lines + k * 80 + 0x18) as *mut [u16; 2]; if PAGE.iter().all(|x| *at(x.0) == [x.1, x.2]) || !page(first) { return }      // +0x10 the picture's name, +0x18 its place on the page
-    for x in PAGE { *at(x.0) = [x.1, x.2]; } l!("DIRECTOR: every list in its place");
+    let Ok(l) = PLAN.try_lock() else { return }; let at = |k: usize| (lines + k * 80 + 0x18) as *mut [u16; 2]; if l.iter().all(|x| *at(x.0) == [x.1, x.2]) || !page(first) { return }      // +0x10 the picture's name, +0x18 its place on the page
+    for x in l.iter() { *at(x.0) = [x.1, x.2]; } l!("DIRECTOR: every list in its place");
     if env("D1_DIRLOG").is_some() { for i in 0..21 { l!("LOOK {i} at {:x}: {}", lines + i * 80, (0..20).map(|k| format!("{:08x}", *((lines + i * 80 + k * 4) as *const u32))).collect::<Vec<_>>().join(" ")); } }
 }
 unsafe fn replace(b: usize, at: usize, old: &[u8], to: usize) {
@@ -242,9 +270,28 @@ pub unsafe fn tick() {
     *(at as *mut usize) = record as *const () as usize; VirtualProtect(at as P, 8, o, &mut o); l!("DIRECTOR: {:?}, was exe+{:x}", pairs(), real.wrapping_sub(b));
 }
 #[cfg(test)] mod tests { use super::*;
-    /// No list twice, no two in one another's way (a picture is 128 wide, about 110 high to the eye), none beyond the page, and what has no place is not Iron Banner's own.
-    #[test] fn the_page() { for (i, a) in PAGE.iter().enumerate() { assert!(a.0 < 21 && ![1, 2, 4, 6, 8].contains(&a.0) && a.1 + 128 <= 1920 && a.2 + 128 <= 1080); for b in &PAGE[i + 1..] { assert!(a.0 != b.0 && (a.1.abs_diff(b.1) >= 128 || a.2.abs_diff(b.2) >= 110), "{a:?} {b:?}"); } } for k in [CLASH, CONTROL, TRIALS, PRIVATE] { assert!(PAGE.iter().any(|x| x.0 == k)); } }
-    /// The page as it lies in memory: entries, then the conditions they point to. What is on it has Control's afterwards, the rest Iron Banner's, and a second look changes nothing.
+    const NONE: [bool; 21] = [false; 21]; fn with(l: &[usize]) -> [bool; 21] { let mut o = NONE; for k in l { o[*k] = true; } o }
+    fn at(l: &[(usize, u16, u16)], k: usize) -> Option<(u16, u16)> { l.iter().find(|x| x.0 == k).map(|x| (x.1, x.2)) }
+    /// Whatever the day: no list twice, no two in one another's way (a picture is 128 wide, about 110 high to the eye), none beyond the page, Trials and the private match always there.
+    #[test] fn the_page() { let mut days: Vec<[bool; 21]> = WEEKLY.iter().map(|k| with(&[*k])).collect(); days.extend([NONE, with(&[4]), with(&[4, 1, 19]), with(&[1, 2, 4, 6, 8, 15])]);
+        for o in days { for w in [false, true] { let l = plan(&o, w); for (i, a) in l.iter().enumerate() { assert!(a.0 < 21 && a.1 + 128 <= 1920 && a.2 + 128 <= 1080); for b in &l[i + 1..] { assert!(a.0 != b.0 && (a.1.abs_diff(b.1) >= 128 || a.2.abs_diff(b.2) >= 110), "{a:?} {b:?}"); } } for k in [CLASH, CONTROL, TRIALS, PRIVATE] { assert!(at(&l, k).is_some()); } } } }
+    /// The main node: the week's list on a weekday with Trials beside the test nodes, Trials at the weekend, an Iron Banner before both, and Trials when nothing is known.
+    #[test] fn the_top() {
+        for k in WEEKLY { let l = plan(&with(&[k]), false); assert_eq!((at(&l, k), at(&l, TRIALS)), (Some(MAIN), Some(SPARE))); let l = plan(&with(&[k]), true); assert_eq!((at(&l, k), at(&l, TRIALS)), (None, Some(MAIN))); }
+        for w in [false, true] { let l = plan(&with(&[1, 4, 19]), w); assert_eq!((at(&l, 4), at(&l, 1), at(&l, TRIALS), at(&l, 19)), (Some(MAIN), Some(BESIDE[0]), Some(SPARE), None)); assert_eq!(at(&plan(&NONE, w), TRIALS), Some(MAIN)); }
+    }
+    /// Central European noon, in winter and in summer, on the days that count.
+    #[test] fn the_calendar() {
+        for (t, on, what) in [(1798628400i64, false, "Wed 30 Dec 2026 12:00"), (1798801140, false, "Fri 1 Jan 2027 11:59"), (1798801260, true, "Fri 1 Jan 12:01"), (1799146740, true, "Tue 5 Jan 11:59"), (1799146860, false, "Tue 5 Jan 12:01"), (1799405940, false, "Fri 8 Jan 11:59"), (1799406060, true, "Fri 8 Jan 12:01"),
+            (1814522340, false, "Fri 2 Jul 2027 11:59, summer"), (1814522460, true, "Fri 2 Jul 12:01"), (1814867940, true, "Tue 6 Jul 11:59"), (1814868060, false, "Tue 6 Jul 12:01")] { assert_eq!(weekend(t), on, "{what}"); }
+        assert!(!summer(1806195599) && summer(1806195600) && summer(1824944399) && !summer(1824944400));      // 28 March and 31 October 2027, 1:00 UTC
+    }
+    /// The page as it lies in memory: entries, then the conditions they point to. The game's answer is asked with each entry's own conditions, also the second time; what is planned is open, the rest is not there, the private match is left alone.
     #[test] fn doors() { let mut m = vec![0u64; 21 * 5 + 64]; let b = m.as_mut_ptr() as usize; for k in 0..21 { unsafe { *((b + k * 40) as *mut u32) = NAMES[k]; *((b + k * 40 + 0x18) as *mut i64) = 2 + k as i64; *((b + k * 40 + 0x20) as *mut i64) = (21 * 40 + k * 16) as i64 - (k * 40 + 0x20) as i64; } }
-        let see = |k: usize| unsafe { (*((b + k * 40 + 0x18) as *const i64), k * 40 + 0x20 + *((b + k * 40 + 0x20) as *const i64) as usize - 21 * 40) }; for e in [11, 0, 20] { unsafe { arrange(b + e * 40) }; for k in 0..21 { let from = if k == PRIVATE { k } else if PAGE.iter().any(|x| x.0 == k) { DOOR } else { WALL }; assert_eq!(see(k), (2 + from as i64, from * 16), "entry {k}"); } } }
+        let see = |k: usize| unsafe { (*((b + k * 40 + 0x18) as *const i64), b as i64 + (k * 40 + 0x20) as i64 + *((b + k * 40 + 0x20) as *const i64)) }; let mine = |k: usize| (2 + k as i64, (b + 21 * 40 + k * 16) as i64);
+        let asked = std::sync::Mutex::new(vec![]); let day = |week: usize, l: &'static [usize]| { let asked = &asked; move |q: usize| unsafe { let k = NAMES.iter().position(|n| *n == *(q as *const u32)).unwrap(); assert_eq!((*((q + 0x18) as *const i64), q as i64 + 0x20 + *((q + 0x20) as *const i64)), mine(k), "entry {k} is asked with its own conditions"); asked.lock().unwrap().push(k); (k == week || l.contains(&k)) as i32 * 3 } };
+        let check = |l: Vec<(usize, u16, u16)>| for k in 0..21 { let want = if k == PRIVATE { mine(k) } else if l.iter().any(|x| x.0 == k) { (1, OPEN.as_ptr() as i64) } else { (1, SHUT.as_ptr() as i64) }; assert_eq!(see(k), want, "entry {k}"); };
+        unsafe { arrange(b + 11 * 40, &day(19, &[]), false) }; check(plan(&with(&[19]), false)); let n = asked.lock().unwrap().len(); unsafe { arrange(b + 12 * 40, &day(15, &[]), true) }; assert_eq!(asked.lock().unwrap().len(), n, "only the first entry decides anew");
+        unsafe { arrange(b, &day(19, &[]), true) }; check(plan(&with(&[19]), true)); unsafe { arrange(b, &day(15, &[4]), false) }; check(plan(&with(&[15, 4]), false)); assert!(unsafe { *(OPEN.as_ptr().add(2) as *const i8) } == 4);
+    }
 }
