@@ -2,7 +2,7 @@
 # Parts: Copyright 2026 Destiny 1 Preservation Project (server/crates/d1-bungiescript/src/host and src/hks/scheduler.rs, GPL-2.0-or-later). Rewritten in Python for this server.
 """Runs one world's mission scripts: names become records, script()s become threads (generators), phases follow each other, a wipe puts back what the phase wrote. Knows nothing of the wire: changes go out as (kind, (group, kind, number), state) in Host.out, reports come in through the seen_* methods.
 Numbers of records' kinds are ours (match.py's keys); a row is named by (group, number) where Tiger's code says bundle:type_index."""
-import types
+import os, types
 from . import lang
 from .lang import fnv, hash_literal, Many, Class, Type
 GEN = types.GeneratorType; FN = types.FunctionType; EMPTY = 0x811C9DC5; EPS = 1e-6
@@ -748,6 +748,7 @@ class Host:
     def sq(s, row): return s.squads.get(row.at) or SQ
     def squad(s, row, first=False, **ch):
         old = s.sq(row); st = {**old, **ch}; c = s.counts.get(row.at)
+        if st["objective"] is None and row.at in s.aims and "aims" not in os.environ.get("D1_SCRIPT_OLD", "").split(","): st["objective"] = s.aims[row.at].key      # @objective above a squad, also where no script gives it a task: without it they shoot out of the door they came by and never leave it (seen by players, Dust Palace, 30 Dec 2026; Project Tiger, docs/activity/authoring-recipes.md 5.2). Task 0, the first place
         if c: st["roster"] = spread_cells(c, st["bodies"] or 0)
         s.squads[row.at] = st
         if any(st[k] != old[k] for k in ("wave", "killed", "deleted")) and row.at in s.recs: s.recs[row.at].tally = None

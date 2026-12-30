@@ -26,7 +26,7 @@ class Sink:
     def up(s, key): s.turn[key] = s.turn.get(key, 0) + 1; return s.turn[key]
     # ---- squads
     def k_squad(s, key, st, first):
-        """The count is how many this life may bring in all; only a new life number takes away what still stands. +0x74: how it goes (0 gone, 1 killed). +0x75: 3 on board of a ship, 2 set down."""
+        """The count is how many this life may bring in all; only a new life number takes away what still stands. It goes up with every call and has no end below 16 bits: the real servers raised two groups of one mission to 17 and 21 (Project Tiger, enc_dome_c_portal2.es); held at 15, as here until 30 Dec 2026, a group that is called for ever stopped coming. +0x74: how it goes (0 gone, 1 killed). +0x75: 3 on board of a ship, 2 set down."""
         n = st["bodies"] or 0; old = s.sent.get(key) or dict(bodies=0, wave=0, killed=None, deleted=None); life, how = s.life.get(key, 0), s.killed.get(key, 0); s.sent[key] = st
         if (st["killed"] or 0) != (old["killed"] or 0): life += 1; how = 1; s.sent[key] = {**st, "_gone": n}; n = 0
         elif (st["deleted"] or 0) != (old["deleted"] or 0): life += 1; how = 0; n = 0
@@ -39,7 +39,7 @@ class Sink:
         if c != [0] and not any(c): c = [n]
         if not n and s.rows.get(key) is not None: s.own.difference_update(m.key for m in s.rows[key].members)
         c = s.others(key, c, n)
-        c = [min(x, 15) for x in c]; put(b, 0x2C, f"i{len(c)}h", len(c), *c); put(b, 0x44, "I", life); b[0x74] = how; b[0x75] = s.cargo.get(key, 0)
+        put(b, 0x2C, f"i{len(c)}h", len(c), *c); put(b, 0x44, "I", life); b[0x74] = how; b[0x75] = s.cargo.get(key, 0)
         o = st["objective"]
         if o: b[0:8] = ref(o); put(b, 0x6C, "i", int(st["task"] or 0)); put(b, 0x68, "i", s.place_of(o, st))
         m = st["temperaments"] or ()

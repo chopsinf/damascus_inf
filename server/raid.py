@@ -93,6 +93,10 @@ class Raid(strike.Strike):
         if w.get("last") and w.get("complete") and "end" not in s.told: s.told["end"] = 1; l = r.h.library("", "get_lifetime_sensor"); r.h.v.end_game(r.h, l, 30); r.drain(); s.log("   RAID: finished")      # the scripts leave the end to the host; the strikes' own way: "end_game(30)", in six of their scripts
         if s.seats and not s.move and i is not None and i < len(r.rows) and (x := start(s.world, i)) and all(getattr(h, "stands", None) == x[0] for h in s.seats.values()):      # whoever comes later begins here too
             for h in s.seats.values(): h.match.region, h.match.spawn = x[:2]
+    def inside(s, now):
+        """Only for the phase's own thread, which would stand still. An ambush beside it waits until somebody walks in: after a wipe in the Abyss all six came at once, though the two players had met them one by one over 140 s on the way and stood at the start again (30 Dec 2026)."""
+        if s.again: s.again["done"].update(l for l, *_ in s.run.waits() if not l.endswith(".main"))
+        strike.Strike.inside(s, now)
     def arrive(s, i):
         x = start(s.world, i)
         if x: s.spawns[x[0]] = x[1]; s.set(s.life, s.lasts(match.PLAY))

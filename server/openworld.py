@@ -18,6 +18,7 @@ SAID = 4.0      # half of what a Warsat's end stays on the screen; nobody has me
 FULL, GATE, FALL, AGAIN, FILL = 100, 30, .45, 1.0, .1      # a race and a place to look at are shown as 0 to 100. A gate gives 30, 1 is lost every 0.45 s, a gate counts again after a second, a place fills by 1 each 0.1 s while somebody stands in it: measured on Bungie's own server in the Dreadnaught's quest Dread Patrol, whose race has the very card of the patrols (Project Tiger, deadflower_race.esu, quest_deadflower_mission1.esp). That the patrols count alike is inferred
 SCAN = 2.0      # from the press to the end of a scan. The short scans of the missions last 1.25 to 2 s in videos (Project Tiger); a patrol's own was never timed
 def on(): return os.environ.get("D1_OPEN") == "1"
+def events(): return os.environ.get("D1_EVENTS") != "0"      # 0: no public events at all (Warsats, crews, Walkers), the rest of a patrol as before. The game crashed three times on 30 Dec 2026 while one was on; cause not known
 def table(world):
     for d in filter(None, (os.environ.get("D1_OPENDATA"), os.environ.get("D1_USER") and os.path.join(os.environ["D1_USER"], "open"))):
         try:
@@ -69,7 +70,7 @@ class Patrol(pve.Pve):
         s.open_, s.own, s.jobs_, s.last, s.fall, s.kills = table(world) or {}, {}, {}, {}, {}, []; pve.Pve.__init__(s, recs, areas, rule, log, world); t = s.open_; s.begun = time.time()
         s.offers = {b["token"]: b for b in t.get("beacons", ()) if b["token"]}; s.meta = t.get("meta"); s.pick = {g["name"]: g for g in t.get("goals", ()) if g.get("sort") in ("target", "scan") or g.get("sort") in ("sight", "race") and g["part"] >= 0 or s.wanted(g.get("sort"))}
         for w in (*t.get("warsats", ()), *t.get("walkers", ()), *(dict(x, waves=[]) for x in t.get("crews", ()))):
-            if kind(w) != "walker" or WALKERS: s.fall.setdefault(w["area"], dict(sites=[], n=0, step="", at=0.0, due=None))["sites"].append(w)
+            if events() and (kind(w) != "walker" or WALKERS): s.fall.setdefault(w["area"], dict(sites=[], n=0, step="", at=0.0, due=None))["sites"].append(w)
         if s.meta: s.set(key(s.meta), s.offer())
         for b in s.offers.values(): s.place(key(b["key"]), True, beacon(True))
         s.goods = {key(x["key"]): x for x in t.get("goods", ())}; s.lies, s.gone_, s.rest = {}, {}, {}      # where each of them lies now, and when what was taken
