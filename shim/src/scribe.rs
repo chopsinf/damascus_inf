@@ -16,6 +16,10 @@ pub fn bias(on: bool, c: &[u32]) -> [f32; 3] {
     let su = c[0x205]; if !on || su >> 11 & 3 == 0 || !BIAS.load(Relaxed) { return [0.0; 3] } let f = |i: usize| { let v = f32::from_bits(c[i]); if v.is_finite() { v } else { 0.0 } }; let i = if su >> 11 & 1 != 0 { 0x2e0 } else { 0x2e2 };
     let steps = if c[0x2de] >> 8 & 1 != 0 { 1.0 } else { 2f32.powi((c[0x2de] & 0xff) as u8 as i8 as i32 + 24).clamp(1.0, 65536.0) }; [f(i + 1) * steps, f(0x2df), f(i) / 16.0]
 }
+/// Does the game ask that nothing is cut off in front of the nearest or behind the farthest depth (PA_CL_CLIP_CNTL, bits 26 and 27)? It does for most draws of the sun's shadow maps (5,866 of 6,983 in one stored picture): what stands between the sun and the
+/// near side of the map is pressed flat onto it and still throws its shadow. Never looked at until 30 Dec 2026, though the card was asked for it (`depth_clamp`), so those pieces were cut away. D1_CLAMP=0 or `clamp 0` on the live link: as before.
+pub static CLAMP: std::sync::LazyLock<std::sync::atomic::AtomicBool> = std::sync::LazyLock::new(|| std::sync::atomic::AtomicBool::new(env("D1_CLAMP").is_none_or(|x| x != "0")));
+pub fn pressed(c: &[u32]) -> bool { c[0x204] >> 26 & 3 == 3 && CLAMP.load(Relaxed) }
 /// What is drawn: indices from this buffer (null: ours) at that place (short ones?), or none; nothing at all for a clear.
 #[derive(Clone, Copy)] pub enum What { Indexed(vk::Buffer, u64, bool, u32, u32), Plain(u32, u32), Nothing }
 type Call = Box<dyn FnOnce(&ash::Device, vk::CommandBuffer)>;
