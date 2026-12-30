@@ -256,10 +256,7 @@ unsafe fn wait(a: u64, r: u32, m: u32, f: u32) {
         if t.elapsed().as_millis() > 100 { return l!("GPU wait gave up: [{a:#x}]&{m:#x}={v:#x} function {f} reference {r:#x}") } std::thread::yield_now();
     }
 }
-/// The number of the picture whose pieces are being drawn now. Not kmd::frames(): that one counts on as soon as the game hands a picture over, and above 30 pictures a second the drawing comes behind on a thread of its own. Whoever told the
-/// pieces of one picture from those of the next by it saw the change in the middle of a page: our buttons were laid by the second row instead of the first and stood 120 lower for one picture (the user at 120, from STATS down to FRIENDS).
-static PICTURE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); pub fn drawing() -> u64 { PICTURE.load(Relaxed) + 1 }
-unsafe fn shown(a: u64, w: u32, h: u32, k: u64) { PICTURE.store(k, Relaxed); if let Some(v) = GPU.lock().unwrap().as_mut().and_then(|g| g.vk.as_mut()) { v.present(a, w, h, k); v.caught_up(); /* the game may use the picture's memory again as soon as it hears of it: a step that was not drawn went on here without waiting for the second thread, which still gathered its constants (30 Dec 2026) */ } }
+unsafe fn shown(a: u64, w: u32, h: u32, k: u64) { if let Some(v) = GPU.lock().unwrap().as_mut().and_then(|g| g.vk.as_mut()) { v.present(a, w, h, k); v.caught_up(); /* the game may use the picture's memory again as soon as it hears of it: a step that was not drawn went on here without waiting for the second thread, which still gathered its constants (30 Dec 2026) */ } }
 /// After a lost device: start again, at most 5 times.
 unsafe fn revive(g: &mut Gpu) {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0); if !g.vk.as_ref().is_some_and(|v| v.lost) { return } let n = N.fetch_add(1, Relaxed); if n >= 5 { if n == 5 { report::no_picture(false); } return }

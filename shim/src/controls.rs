@@ -15,7 +15,7 @@ const ACTS: [(&str, &str, [i32; 2], [i32; 2]); N] = [("forward", "Move forward",
     ("fire", "Fire", [1, 0], [1, 0]), ("aim", "Aim down sights", [2, 0], [2, 0]), ("reload", "Reload", [0x52, 0], [0x52, 0]), ("interact", "Interact, revive (hold)", [0x45, 0], [0x45, 0]), ("jump", "Jump", [0x20, 0], [0x20, 0]), ("crouch", "Crouch, slide", [0x43, 0x11], [0x43, 0x11]),
     ("sprint", "Sprint", [0x10, 0], [0x10, 0]), ("melee", "Melee", [0x46, 0], [0x56, 0]), ("grenade", "Grenade", [0x47, 0], [0x51, 0]), ("super", "Super", [0x5A, 0], [0x46, 0]), ("swap", "Primary / special weapon", [0x51, WHEEL_DOWN], [0x58, WHEEL_DOWN]), ("heavy", "Heavy weapon", [0x33, WHEEL_UP], [0x33, WHEEL_UP]),
     ("ghost", "Ghost, scoreboard", [0x09, 0], [0x09, 0]), ("character", "Character, menu", [0x4D, 0], [0x49, 0]), ("emote1", "Emote up", [0x26, 0], [0x26, 0]), ("emote2", "Emote down", [0x28, 0], [0x28, 0]), ("emote3", "Emote left", [0x25, 0], [0x25, 0]), ("emote4", "Emote right", [0x27, 0], [0x27, 0]), ("mark", "Highlight player", [0x54, 0], [0x54, 0]), ("loadouts", "Loadouts (character page)", [0x57, 0], [0x57, 0]),
-    ("primary", "Primary weapon", [0x31, 0], [0x31, 0]), ("special", "Special weapon", [0x32, 0], [0x32, 0]), ("dodge", "Shadestep and the like", [5, 0], [5, 0])];
+    ("primary", "Primary weapon", [0x31, 0], [0x31, 0]), ("special", "Special weapon", [0x32, 0], [0x32, 0]), ("dodge", "Special action (Shadestep ..)", [5, 0], [5, 0])];
 const FIRE: usize = 4; const AIM: usize = 5; const RELOAD: usize = 6; const CROUCH: usize = 9; const SPRINT: usize = 10; const SWAP: usize = 14; const HEAVY: usize = 15; const GHOST: usize = 16; const PRIMARY: usize = 24; const SPECIAL: usize = 25; const DODGE: usize = 26; const LOADOUTS: usize = 23;      // the last one: Up on the controller, W like it (the user, 27 Dec 2026). Only where a cursor is, so it may be the key for walking as well
 #[derive(Clone, Copy)] struct Set { keys: [[i32; 2]; N], aim_toggle: bool, crouch_hold: bool, sprint_hold: bool, invert: bool, ads: f32, native: bool }
 impl Set { const fn new() -> Set { let mut k = [[0; 2]; N]; let mut i = 0; while i < N { k[i] = ACTS[i].2; i += 1; } Set { keys: k, aim_toggle: false, crouch_hold: false, sprint_hold: false, invert: false, ads: 1.0, native: true } } }
@@ -164,8 +164,6 @@ unsafe extern "system" fn swapped(who: u32) -> u8 { chosen(who, 0x23) }
 /// Are bumpers and triggers swapped in the game's own settings: is LB the one that aims?
 pub unsafe fn bumpers() -> bool { swapped(0) != 0 }
 /// Is the person on keyboard and mouse (and not a controller)?
-/// The name of the key that opens the Enclave on the character page.
-pub fn enclave() -> String { let k = set().keys[LOADOUTS].into_iter().find(|k| *k != 0); k.map_or("Up".into(), |k| unsafe { called(k) }) }
 pub fn keys_last() -> bool { KEYS_LAST.load(Relaxed) }
 /// Called with every reading of the input: Some(true) keyboard or mouse, Some(false) the controller, None neither.
 pub fn device(keys: Option<bool>) { if let Some(k) = keys { if KEYS_LAST.swap(k, Relaxed) != k { l!("CONTROLS now {}", if k { "keyboard and mouse: standard buttons" } else { "the controller: as chosen in the game" }); } } }
