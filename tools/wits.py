@@ -22,7 +22,7 @@ def known(skill, rng):
     """What somebody of that skill thinks of in this life: a beginner seldom, a good one nearly always. So the levels differ by more than their hands."""
     i = min(4, max(1, int(skill))); a, b = SURE[i], SURE[i + 1]; p = a + (b - a) * min(1, max(0, skill - i)); return {x for x in GOOD if rng.random() < p} | {'medic', 'brave'}      # how to help a friend up is known to everybody
 def learnt(skill, rng):
-    """What the best people do and most do not (lessons.py): of somebody below 3 never, from 4.5 on always. Off: only with D1_LEARNT=1, or with the words in it. In the one test in the real game so far (30 Dec 2026, two Rumbles, skill 5) those with ready,space,quick,fist had 100 kills to 100 deaths and those without 105 to 105: no gain shown."""
+    """What the best people do and most do not (lessons.py): of somebody below 3 never, from 4.5 on always. On since 0.1.40 (the user, 30 Dec 2026: one sees it faster in matches against people); off with D1_LEARNT=0, or only the words in it. In the one test in the real game so far (30 Dec 2026, two Rumbles, skill 5) those with ready,space,quick,fist had 100 kills to 100 deaths and those without 105 to 105: no gain shown."""
     if skill <= 3 or os.environ.get('D1_LEARNT', '1') in ('', '0'): return set()      # and no dice thrown: they play to the last step as before
     p = min(1, max(0, (skill - 3) / 1.5)); return {x for x in LEARNT if rng.random() < p}
 def on(team, text=None, skill=3, rng=None):
@@ -68,8 +68,8 @@ def super_now(kind, d, ours, theirs):
     """Not from too near; and in a team that has become the smaller one a super is for now, not for the next round."""
     return d >= NEAREST.get(kind, 0), theirs > ours
 TOLD = {}
-def lesson(name, quarter, usual, least, most):
-    """One value out of what people do (lessons.py table), never outside of least and most; without a table what the first recordings said. This place's own table first, then the one that came with the program. Looked for once a minute."""
+def lesson(name, quarter, usual, least, most, body):
+    """body: 'titan | shotgun', one's class and the kind of one's special weapon; only what people with the same did counts. One value out of what people do (lessons.py table), never outside of least and most; without a table what the first recordings said. This place's own table first, then the one that came with the program. Looked for once a minute."""
     now = time.time()
     if now - TOLD.get('at', 0) > 60:
         TOLD.clear(); TOLD['at'] = now; R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -77,7 +77,8 @@ def lesson(name, quarter, usual, least, most):
             try:
                 with open(os.path.join(R, *f), encoding='utf-8') as h: TOLD['t'] = json.load(h); break
             except (OSError, ValueError): pass
-    try: return min(most, max(least, float(TOLD['t'][name]['v'][quarter])))
+    if os.environ.get('D1_LEARNT') == '0': return usual
+    try: return min(most, max(least, float(TOLD['t'][f'{body} | {name}']['v'][quarter])))
     except (KeyError, IndexError, TypeError, ValueError): return usual
 def behind(hp, his, d, limit=1.05):
     """Hurt, he is not, and he is not on top of me: people break off then (53 of 100 at 6 to 20 m, 35 when it stands even), and nearly never under 6 m, where turning one's back is worse."""

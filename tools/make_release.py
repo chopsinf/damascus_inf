@@ -62,6 +62,7 @@ your reports included.
 When you play alone with bots, your PC writes down how you and they move and shoot, for the bots to learn from.
 That stays on your PC (app\\logs\\play) and is never sent. You do not want it?
 Make a file app\\user\\record-play.txt with the word off in it.
+While you play, the bots look at what you carry, as the inspect screen shows it. That is not written down.
 
 HOW TO GET RID OF IT
 Close the game, move your two folders of the game out of this folder, then delete the folder. Your characters are in it.
@@ -73,7 +74,7 @@ Free software, GPL-2.0-or-later, the source is in app\\source. Whose work it sta
 Not affiliated with Bungie. The game belongs to Bungie.
 '''
 STORY = os.environ.get('D1_PACK_STORY') != '0'      # the missions, their scripts (2 MB) and Project Tiger's tables for them go along since 0.1.29 (the user, 30 Dec 2026); 0: without, as before; also in make_kit.py
-VERSION = os.environ.get('D1_VERSION') or '0.1.40'      # one higher for every release: people's copies only take a higher one
+VERSION = os.environ.get('D1_VERSION') or '0.1.41'      # one higher for every release: people's copies only take a higher one
 def tools():
     """Names under tools/, and those that are named but not there."""
     got, todo, T = set(), list(START), R / 'tools'; todo += [f'{m.split(".")[0]}.py' for f in cz.MAC if f.endswith('.py') for m in make_python.needs((R / 'mac' / f).read_text(encoding='utf-8'))]      # a star (mac/) needs its own: starkeys.py, together.py

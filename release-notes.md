@@ -1,22 +1,22 @@
-**The bots fight back.**
+**The bots look at what you carry, and Restoration can be finished.**
 
-**Bots, all switched on**
-- They shoot sooner, change guns less in the middle of a fight and pick the gun that fits the distance.
-- From skill 3.5 up they hold steadier through a scope.
-- They look first before they run to help a fallen friend up, and do not walk into you one by one as often.
-- They use the moves learned from matches, and the best ones aim better.
-- All of this is tested against other bots only. How they do against you is what we want to know: tell us.
+**Bots, switched on, not yet played against people**
+- Shotgun or fusion rifle: from skill 3.5 up they keep their distance, back off and shoot instead of running in, also when they are angry.
+- Sniper rifle: they leave its line and take another way.
+- They go by the gun in your hands, the inspect screen and what has killed in this match. That is not written down.
+- Every match leaves one line of numbers about the bots in logs/play/matches.txt, without names.
 
-**New Guardians, not yet seen in the game**
-- The first finish of eight story missions gives what recordings of the real servers show, nothing random on top.
+**Story**
+- Restoration: the second Ghost prompt works. Played in a test from there to Mission Complete.
+- The same repair, after recordings of the real servers, is in The Warmind (first scan seen) and four more missions with scans (not yet seen).
 
-**From 0.1.39, not yet seen in the game**
+**From the last two versions, not yet seen in the game**
+- First finish of eight story missions gives what the recordings show, nothing random on top.
 - Dismantling for Guardians started from level 1, 50 reputation for a blue engram, the Striker's talent tree.
 - Strikes: after a wipe everybody begins at the place they came in by. If the screen stays black, please report it.
 
 **Known**
 - Patrols: the Walker public event does not come. The game could crash beside one. This was already so before and was missing in the notes.
-- Restoration: the second Ghost prompt can stay without effect. Other missions with two scans in a row may have it too.
 - On some PCs a lamp shines through walls.
 - Settings: our buttons can flicker for a moment when the mouse goes from STATS to FRIENDS.
 - Memory grows with every match. After a long evening, start the game again.
