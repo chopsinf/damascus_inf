@@ -55,7 +55,7 @@ def places(player, taken):
     if not player.slots or not on() or not career_has(player): return r
     for j in held(player):
         if (x := table()[0].get(objects.kind(j["h"]))) is None: continue
-        first = objects.PLACES[x[0]]; free = [k for k in range(first + (not objects.NOVICE[0]), first + 10) if k not in taken]; k = j.get("s")
+        first = objects.PLACES[x[0]]; free = [k for k in range(first + (not objects.ownall()), first + 10) if k not in taken]; k = j.get("s")
         if k not in free or k in objects.SEATS.values(): k = next((k for k in reversed(free) if k not in objects.SEATS.values()), None)
         if k is None: continue
         j["s"] = k; taken.add(k); r.append((k, j["h"], objects.THING + j["h"], []))
@@ -69,12 +69,12 @@ def new(player, c):
     if c not in used: return c
     while (h := player.another(c)) in used: pass
     return h
-def full(player, pl): return sum(objects.item_table().get(objects.kind(x), {}).get("place") == pl for x in objects.EXTRA) + __import__("orders").lying(player, pl) >= 8
+def full(player, pl): return sum(objects.item_table().get(objects.kind(x), {}).get("place") == pl for x in objects.EXTRA) + __import__("orders").lying(player, pl) >= objects.most(pl)
 def put(player, c, why=3, post=True):
     """One of this sort into the bag, or to the Postmaster if there is no place among its kind. -> (where, its handle); ValueError if there is none anywhere, and then nothing has changed."""
     pl = table()[0][c][0]; h = new(player, c)
     if not full(player, pl): held(player).append(dict(h=h)); w = "in the bag"
-    elif post and len(player.post()) < len(objects.POST): player.slots[player.at].setdefault("post", []).append(h); w = "at the Postmaster"
+    elif post: w = player.mail(h)
     else: raise ValueError("no room for an engram of this kind" + (", nor at the Postmaster" if post else ""))
     player.tell(objects.THING + h, why); return w, h
 def hand(player, what, r, why=3):
@@ -176,8 +176,7 @@ def home(player, log=print):
     with player.lock:
         for c, *_ in sorted(g["rows"].values(), key=lambda x: x[3]):
             if table()[0][c][1] not in ("decoherent", "legendary", "exotic"): continue
-            if len(player.post()) >= len(objects.POST): log("   ENGRAM: left lying, and the Postmaster has no room: gone"); continue
-            h = new(player, c); player.slots[player.at].setdefault("post", []).append(h); player.tell(objects.THING + h, 3); log(f"   ENGRAM: {table()[0][c][1]}, left lying, is at the Postmaster")
+            h = new(player, c); w = player.mail(h); player.tell(objects.THING + h, 3); log(f"   ENGRAM: {table()[0][c][1]}, left lying, is {w}")
         g["rows"].clear(); g["n"] += 1; player.save(); return True
 # ---- whoever runs the activity: who gets one
 COUNT, TOLD = [0], set()

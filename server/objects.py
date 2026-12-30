@@ -45,15 +45,33 @@ def shelves(vault):
         r = next(r for pl, r in VAULTS if t[kind(c)].get("place") in pl); taken = set(VSEATS.values()); k = next((k for k in r if k not in taken), None)
         if k is not None: VSEATS[c] = k
     return dict(VSEATS)
-REVS = {"next": 1}      # item -> the number of its last change, from one counter, as the game's own writer does it (Project Tiger, docs/activity/pvp/postgame-and-tracking.md, "The mutation journal"). The menus sort by it: with 0 everywhere all were equal,
-def stamp(m, at, n, counter):      # and every change of a gun shuffled the whole grid and announced five guns as new (the user, 27 Dec 2026). at: where the rows of 32 bytes begin
+# item -> the number of its last change (+0x14 of its row), and "next", the counter: the grids sort by it. One set for the character, one for the account's list with the vault, both kept in the account file: they were forgotten with every
+# start until 30 Dec 2026, and everything lay in another order. What the real servers did with it (their own answers, recorded in 2026): something new, or back out of the vault, gets the counter's number, a stack that grows too; two things that take
+# turns being worn swap their numbers (Gear); a lock, a perk or a stack that shrinks change nothing. Known by handle, so that the outfit's own numbers do not count as another thing.
+REVS, VREVS, COUNTS = {"next": 1}, {"next": 1}, {}
+def numbered(revs, k):
+    if k not in revs: revs[k] = revs["next"]; revs["next"] += 1
+    return revs[k]
+def kept(d): return {int(k) if k != "next" else k: v for k, v in d.items()} if d.get("next") else {"next": 1}
+class Gear(dict):
+    """What is worn, {place: handle}."""
+    def __setitem__(s, pl, c):
+        w = s.get(pl)
+        if w is not None and w != c: a, b = numbered(REVS, w), numbered(REVS, c); REVS[w], REVS[c] = b, a
+        dict.__setitem__(s, pl, c)
+    def update(s, d):
+        for k, v in dict(d).items(): s[k] = v
+def stamp(m, at, n, counter, revs):      # at: where the rows of 32 bytes begin
+    there = set()
     for k in range(n):
         r = at + 32 * k; c = struct.unpack_from("<H", m, r)[0]
         if c == 0xFFFF: continue
-        i = struct.unpack_from("<Q", m, r + 8)[0] or c
-        if i not in REVS: REVS[i] = REVS["next"]; REVS["next"] += 1
-        struct.pack_into("<i", m, r + 0x14, REVS[i])
-    struct.pack_into("<I", m, counter, REVS["next"])
+        i, many = struct.unpack_from("<Qi", m, r + 8); h = handle(i, c) if i else c; w = (counter, h)
+        if not i and many > COUNTS.get(w, many): revs.pop(h, None)
+        if not i: COUNTS[w] = many
+        there.add(h); struct.pack_into("<i", m, r + 0x14, numbered(revs, h))
+    for h in [h for h in revs if h != "next" and h not in there]: del revs[h]      # gone: should it come back, it is new
+    struct.pack_into("<I", m, counter, revs["next"])
 def with_money(b, money=None, vault=(), flags=(), values=(), planes=None):
     """The account's list at +0x4C8, 326 rows of 32 bytes: content, id +8, how many +16 (Project Tiger, docs/state/vendors.md). Left out until 27 Dec 2026: 0 Glimmer everywhere."""
     import schema
@@ -72,7 +90,7 @@ def with_money(b, money=None, vault=(), flags=(), values=(), planes=None):
             absent.discard(first)
             for x in planes[k]:
                 if x < size: m[at + x] = 2
-    stamp(m, 0x4C8, 326, 0x4C0); return schema.encode(0x808018C7, m, absent)
+    stamp(m, 0x4C8, 326, 0x4C0, VREVS); return schema.encode(0x808018C7, m, absent)
 def collected(): return once(os.path.join(HERE, "data", "collected.tsv"), read_collected)
 def read_collected():
     """[(flag, kind, place, the things that set it)]: what the kiosks in the Tower ask for (tools/collections_.py)."""
@@ -512,15 +530,15 @@ def purse(p, l):
         m[0x38+32*k:0x58+32*k] = bytes(32); struct.pack_into("<H", m, 0x38 + 32 * k, c); struct.pack_into("<i", m, 0x48 + 32 * k, n)
     for k in range(340):      # everything else is there once. It said 0 times until 27 Dec 2026, and what one has 0 of the vault does not take
         if m[0x38+32*k:0x3A+32*k] != b"\xff\xff" and not any(m[0x48+32*k:0x4C+32*k]): struct.pack_into("<i", m, 0x48 + 32 * k, 1)
-    absent.discard(0x30); stamp(m, 0x38, 340, 0x30); return schema.encode(0x80801714, m, absent)
-POST = range(189, 200)      # the Postmaster's Lost Items (Project Tiger, docs/state/postmaster.md: 189 to 208). From 200 on settle() puts what finds no place among its own kind
+    absent.discard(0x30); stamp(m, 0x38, 340, 0x30, REVS); return schema.encode(0x80801714, m, absent)
+POST = range(189, 209)      # the Postmaster's Lost Items, 20 places (Project Tiger, docs/state/postmaster.md). From 250 on settle() puts what finds no place among its own kind
 def news(p, ring, track=None, latch=None):
     """The list of what is new (profile +0x2AB8: next place, next number, 16 rows of 12 bytes {number, the item's revision, why}): the reward screen shows only things that stand in it. why: 3 a reward, 8 from a vendor, 4 a new step of a quest, 11 one done
     (Project Tiger, docs/activity/pvp/postgame-and-tracking.md, "The mutation journal"; 4, 8 and 11 from recordings of the real servers, zip27/astra.md 7). track: the activity one is in, +0x2C20, which starts the reward screen's own book-keeping; 0xFFFF ends it. +0x2C38 stays 0: late, it crashes the game. latch: 1 for a moment when a mission ends (mission.py), while everybody is still in it: the game goes on by itself to what follows (its activity chain: A Guardian Rises, then the flight to the Tower)."""
     if not ring and track is None: return p
     import schema
     m, absent, _ = schema.decode(0x80801714, p)
-    for n, i, why in ring[-16:]: struct.pack_into("<H2xIB", m, 0x2ABC + 12 * (n % 16), n, REVS.get(i, 0), why)
+    for n, i, why in ring[-16:]: struct.pack_into("<H2xIB", m, 0x2ABC + 12 * (n % 16), n, REVS.get(handle(i, i), 0), why)
     if ring: n = ring[-1][0] + 1; struct.pack_into("<hH", m, 0x2AB8, n % 16, n); absent.discard(0x2AB8)
     if track is not None: struct.pack_into("<H", m, 0x2C20, track); absent.discard(0x2C20)
     if latch is not None: m[0x2C38] = latch; absent.discard(0x2C38)      # "completed" (mission.py): only for who has been through a mission, and then its 0 is said too, or it would never rise again
@@ -532,7 +550,7 @@ def goals(b, at):
 def bag():
     """(place, backpack slot, content, id) of what is carried: up to nine behind the worn one of its kind."""
     f = os.environ.get("D1_BAGFILE"); carried = [int(x) for x in open(f).read().split()] if f and os.path.exists(f) else BAG    # for tests: read again when it changes
-    if NOVICE[0]: return []
+    if ownall(): return []
     t, n, r = item_table(), {}, []; most = lambda pl: 8 - sum(t.get(c, {}).get("place") == pl for c in own())     # nine places count, the first is the kit's: what the character owns comes before these
     for k, c in enumerate(carried):
         pl = t.get(c, {}).get("place")
@@ -626,25 +644,25 @@ def banner(c):
     except OSError: pass
 SEATS = {}      # which backpack slot each item of the active character has
 SAT = {}; WHOSE = [None]      # the same of the other characters
-def sit_again(i):
+def sit_again(i, seats=None):
     """The seats of this character, as they were. They used to be forgotten here, and everybody's card is made by going through all characters: the next change laid the whole backpack out anew, guns moved and were announced as new (27 Dec 2026)."""
     if WHOSE[0] == i: return
     if WHOSE[0] is not None: SAT[WHOSE[0]] = dict(SEATS)
-    SEATS.clear(); SEATS.update(SAT.get(i, {})); WHOSE[0] = i
+    SEATS.clear(); SEATS.update(SAT.get(i) or {int(k): v for k, v in (seats or {}).items()}); WHOSE[0] = i
 def settle(l, worn):
     """Item -> backpack slot. Whoever has one keeps it: the game announces an item in another slot as newly won (one thing out of the builder made half the backpack pop up, 25 Dec 2026).
     Among its own kind, nine behind the worn one: elsewhere the character screen shows an empty slot. Worn things never lie outside (a tenth one showed as an empty slot that loads for ever)."""
-    t = item_table(); place = lambda c: t.get(kind(c), {}).get("place"); homes = lambda pl: LOOKS.get(pl) or (range(PLACES[pl] + (not NOVICE[0]), PLACES[pl] + (3 if pl == 0 else 10)) if pl in PLACES else range(0))
+    t = item_table(); place = lambda c: t.get(kind(c), {}).get("place"); homes = lambda pl: LOOKS.get(pl) or (range(PLACES[pl] + (not (ownall() and (NOVICE[0] or pl in OUTFIT))), PLACES[pl] + (3 if pl == 0 else 10)) if pl in PLACES else range(0))
     for c in [c for c in SEATS if c not in l]: del SEATS[c]
     for c in sorted(dict.fromkeys(l), key=lambda c: c not in worn):
         if c in SEATS and (SEATS[c] in homes(place(c)) or c not in worn): continue
         full = {k: x for x, k in SEATS.items() if x != c}; k = next((k for k in homes(place(c)) if k not in full and k not in __import__("orders").HELD), None)
         if k is None and c in worn and (x := next((full[k] for k in homes(place(c)) if full.get(k, next(iter(worn), None)) not in worn), None)) is not None: k = SEATS.pop(x)      # one that nobody wears makes room
-        if k is None: k = next((k for k in range(200, 340) if k not in full and k not in PLACES.values() and not 210 <= k < 250), None)
+        if k is None: k = next((k for k in range(250, 340) if k not in full and not 280 <= k < 290), None)
         if k is None: SEATS.pop(c, None); continue
         SEATS[c] = k
     for c in dict.fromkeys(l):
-        if c not in SEATS and (k := next((k for k in (*homes(place(c)), *range(200, 340)) if k not in SEATS.values() and k not in __import__("orders").HELD and k not in PLACES.values() and (k in homes(place(c)) or not 210 <= k < 250)), None)) is not None: SEATS[c] = k
+        if c not in SEATS and (k := next((k for k in (*homes(place(c)), *range(250, 340)) if k not in SEATS.values() and k not in __import__("orders").HELD and (k in homes(place(c)) or not 280 <= k < 290)), None)) is not None: SEATS[c] = k
     return dict(SEATS)
 def dress_profile(b, worn={}, jobs=(), passage=True):
     """Profile: the equipped item ids (20 x 64 bits from bit 62868) and the backpack (181 bits a slot from bit 363: content, id, ...). Everything equipped must also be in the backpack."""
@@ -654,18 +672,19 @@ def dress_profile(b, worn={}, jobs=(), passage=True):
         i = p.get(62868 + 64 * place, 64); at = 363 + 181 * slot
         if p.get(at, 1) != 1 or p.get(at + 17, 1) != 1: raise ValueError("backpack not where expected")
         if i in have: p.set(at + 1, 16, item_content(have[i]) ^ U16); p.set(at + 18, 64, i)
-    t = item_table(); kit = {pl: p.get(363 + 181 * slot + 1, 16) ^ U16 for pl, slot in PLACES.items()}; first = set()
-    for pl in (0, 1, 2, 3, 4, 5, 16):       # the kit is a Titan: what this character wears of its own takes the kit's place (its Striker was one of the Hunter's subclasses)
+    t = item_table(); kit = {pl: p.get(363 + 181 * slot + 1, 16) ^ U16 for pl, slot in PLACES.items()}; first = set(); none, some = p.get(363 + 181 * 339, 181), p.get(363 + 181 * PLACES[6], 181)
+    if ADOPTED[0]: [(p.set(363 + 181 * PLACES[pl], 181, none), kit.pop(pl)) for pl in OUTFIT]      # it is among the character's own things now
+    for pl in () if ADOPTED[0] else (0, 1, 2, 3, 4, 5, 16):       # the kit is a Titan: what this character wears of its own takes the kit's place (its Striker was one of the Hunter's subclasses)
         mine = [c for c in EXTRA if t.get(kind(c), {}).get("place") == pl]
         if pl in worn and worn[pl][0] in mine and worn[pl][0] != kit[pl]: c = mine[0]; i = THING + c; at = 363 + 181 * PLACES[pl]; p.set(at + 1, 16, kind(c) ^ U16); p.set(at + 18, 64, i); first.add(c); kit[pl] = c      # the kit's own Striker, worn, stays where it is under the kit's number; not worn, it lies among the others (it was in no slot at all then, 27 Dec 2026)
     put = f"{os.environ.get('D1_PUT', '')},"; lay = [(c, i) for _, _, c, i in bag()] + [(c, THING + c) for c in own() if c not in first and c not in kit.values() and f":{c}," not in put]
     ids = {}; [ids.setdefault(c, i) for c, i in lay]; ids.update({c: i for c, i in worn.values() if (c, i) in lay})      # the same thing twice (kit and own.txt): the one that is worn. Else a hand is empty, and the Crucible shows no playlists (25 Dec 2026)
     for c, slot in settle([c for c, _ in lay], {c for c, _ in worn.values()}).items():
-        i = ids[c]; at = 363 + 181 * slot; p.set(at, 181, p.get(363 + 181 * PLACES[6], 181)); p.set(at + 1, 16, kind(c) ^ U16); p.set(at + 18, 64, i)
+        i = ids[c]; at = 363 + 181 * slot; p.set(at, 181, some); p.set(at + 1, 16, kind(c) ^ U16); p.set(at + 18, 64, i)
     for x in filter(None, os.environ.get("D1_PUT", "").split(",")):      # a test: D1_PUT=SLOT:CONTENT,.. lays further things there; the last one named is worn
-        slot, c = map(int, x.split(":")); at = 363 + 181 * slot; p.set(at, 181, p.get(363 + 181 * PLACES[6], 181)); p.set(at + 1, 16, c ^ U16); p.set(at + 18, 64, 0xD100000000010000 + c)
-    c = 4867; at = 363 + 181 * 133; passage and (p.set(at, 181, p.get(363 + 181 * PLACES[6], 181)), p.set(at + 1, 16, c ^ U16), p.set(at + 18, 64, 0xD100000000010000 + c))      # the Trials Passage, among the missions (career.py), while one is held
-    for slot, c, i, _ in jobs: at = 363 + 181 * slot; p.set(at, 181, p.get(363 + 181 * PLACES[6], 181)); p.set(at + 1, 16, kind(c) ^ U16); p.set(at + 18, 64, i)
+        slot, c = map(int, x.split(":")); at = 363 + 181 * slot; p.set(at, 181, some); p.set(at + 1, 16, c ^ U16); p.set(at + 18, 64, 0xD100000000010000 + c)
+    c = 4867; at = 363 + 181 * 133; passage and (p.set(at, 181, some), p.set(at + 1, 16, c ^ U16), p.set(at + 18, 64, 0xD100000000010000 + c))      # the Trials Passage, among the missions (career.py), while one is held
+    for slot, c, i, _ in jobs: at = 363 + 181 * slot; p.set(at, 181, some); p.set(at + 1, 16, kind(c) ^ U16); p.set(at + 18, 64, i)
     for place, (_, i) in worn.items(): p.set(62868 + 64 * place, 64, i)     # the backpack stays as it is: it holds worn and spare ones alike
     return p.out()
 def plain_profile(b, worn, jobs=(), passage=True, places=()):
@@ -699,6 +718,10 @@ ITEM_AT = 217    # bit of the content index in an item object
 def item_content(b): return Patch(b).get(ITEM_AT, 16) ^ U16
 def clan_of(): d = player_file(); plain = lambda w: "".join(c for c in unicodedata.normalize("NFC", str(d.get(w) or "")) if c.isprintable() and c < "\ue000").strip(); return plain("clan")[:26], plain("tag")[:4]      # 16 bits a letter: a smiley has more and shifted everything behind it
 NOVICE, GROWN = [False], {}      # the active character began from the beginning (story.py): it has only what is in EXTRA, and its subclasses this much experience {handle: how much}
+ADOPTED = [False]      # the active character owns its ready-made outfit piece by piece (Player.adopt)
+OUTFIT = (0, 1, 2, 3, 4, 5, 6, 7, 8, 16)
+def ownall(): return NOVICE[0] or ADOPTED[0]
+def most(pl): return 3 if pl == 0 else 10 if ownall() and (NOVICE[0] or pl in OUTFIT) else 9      # as many of a kind as the game has places for, the worn one too
 EXTRA = []       # what the active character owns beside the usual, from its slot
 GONE = set()     # what this character put away or dismantled: also things everybody is handed out (BAG)
 WEARS = []       # what it wears without owning it: handed out all the same. A Stormcaller without the subclass among the items lost the whole super at once (26 Dec 2026)
@@ -720,6 +743,7 @@ def read_kit():
 def numbers():
     """{handle: number} of what is on this character, without building the things themselves: has() and its like are asked all the time."""
     r = {} if NOVICE[0] else dict(kit_numbers())
+    if ADOPTED[0]: t = item_table(); r = {i: c for i, c in r.items() if t.get(c, {}).get("place") not in OUTFIT}; r.update({i: c for pl, (c, i) in SWAP_PROFILE.items() if pl not in OUTFIT and t.get(c, {}).get("place") not in OUTFIT}); r.update({THING + h: h for h in own()}); r[THING + 4867] = 4867; return {handle(i, c): i for i, c in r.items()}
     if NOVICE[0]: r.update({THING + h: h for h in own()}); r[THING + 4867] = 4867; return {handle(i, c): i for i, c in r.items()}
     if os.path.basename(KIT) == "geared": r.update({i: c for c, i in SWAP_PROFILE.values()}); r.update({i: c for _, _, c, i in bag()}); r.update({THING + h: h for h in own()}); r[THING + 4867] = 4867
     o = {}
@@ -777,7 +801,19 @@ class Player:
                 off = lambda x: x.get("nodes") and x.__setitem__("nodes", {k: bare(int(k), v) for k, v in x["nodes"].items()})
                 for x in s.slots: off(x); [off(l) for l in (x.get("loadouts") or {}).values()]
                 for c, q in s.rolls.items(): q.get("nodes") and q.__setitem__("nodes", bare(int(c), q["nodes"]))
-            s.load(); s.apart()
+            VREVS.clear(); VREVS.update(kept(d.get("revs", {}))); COUNTS.clear(); s.load(); s.apart()
+    def adopt(s):
+        """Once: what is there of the ready-made outfit becomes this character's own. As something handed out on top it went away again when something was won or put on in its place (30 Dec 2026)."""
+        x = s.slots[s.at] if s.slots else {}
+        if not ESTATE or not s.look or NOVICE[0] or ADOPTED[0] or x.get("begin") or os.path.basename(KIT) != "geared": return
+        t, b, n = item_table(), book(), {}; place = lambda c: t.get(kind(c), {}).get("place"); old = s.marks(); l = [(c, i) for _, _, c, i in bag()]; swap = {place(c): (c, i) for c, i in SWAP_PROFILE.values()}; kit = {**{place(c): (c, i) for i, c in kit_numbers().items()}, **swap}
+        for c in EXTRA: n[place(c)] = n.get(place(c), 0) + 1
+        for pl, (c, i) in kit.items():
+            if pl in OUTFIT and (s.gear.get(pl, c) == c or c not in GONE and b.get(c, {}).get("cls") in ("", s.cls())): s.gear.setdefault(pl, c); l.insert(0, (c, i))
+        ADOPTED[0] = x["adopted"] = True
+        for c, i in l:
+            if c not in EXTRA and (n.get(place(c), 0) < most(place(c)) or c in s.gear.values()): s.gain(c); n[place(c)] = n.get(place(c), 0) + 1; f"{i:x}" in old and old.__setitem__(f"{THING + c:x}", old.pop(f"{i:x}"))
+        s.save()
     def before(s, path):
         """The account as the last version left it, kept once beside it: account.before-estate.json."""
         import shutil; f = os.path.join(os.path.dirname(path) or ".", "account.before-estate.json")
@@ -817,14 +853,14 @@ class Player:
     def load(s):
         """The active slot becomes the character."""
         x = s.slots[s.at] if s.slots else {}; s.raw = x.get("character", ""); s.look = Look(bytes.fromhex(s.raw)) if s.raw else None
-        s.gear = {int(k): v for k, v in x.get("gear", {}).items()}; s.nodes = {int(k): v for k, v in x.get("nodes", {}).items()}; s.flags = list(x.get("flags", [])); s.loadouts = {k: dict(v) for k, v in x.get("loadouts", {}).items()}; EXTRA[:] = x.get("own", []); NOVICE[0] = bool(x.get("novice")); GROWN.clear(); GROWN.update({int(k): v for k, v in x.get("skill", {}).items()}); sit_again(x.get("id")); GONE.clear(); GONE.update(x.get("gone", [])); SEEDS.clear(); SEEDS.update({int(k): v for k, v in x.get("seeds", {}).items()}); ROLLED.clear(); ROLLED.update({int(k): v for k, v in x.get("stats", {}).items()}); LIGHTS.clear(); LIGHTS.update({int(k): v for k, v in x.get("lights", {}).items()}); LAID.clear(); LAID.update({k: v for k, v in s.rolls.items() if int(k) in s.vault}); wears(s.gear); [s.gain(c) for c in list(WEARS)]      # what it wears is its own from here on: it was gone after the next start with something else on
+        s.gear = Gear({int(k): v for k, v in x.get("gear", {}).items()}); ADOPTED[0] = bool(x.get("adopted")); REVS.clear(); REVS.update(kept(x.get("revs", {}))); s.nodes = {int(k): v for k, v in x.get("nodes", {}).items()}; s.flags = list(x.get("flags", [])); s.loadouts = {k: dict(v) for k, v in x.get("loadouts", {}).items()}; EXTRA[:] = x.get("own", []); NOVICE[0] = bool(x.get("novice")); GROWN.clear(); GROWN.update({int(k): v for k, v in x.get("skill", {}).items()}); sit_again(x.get("id"), x.get("seats")); GONE.clear(); GONE.update(x.get("gone", [])); SEEDS.clear(); SEEDS.update({int(k): v for k, v in x.get("seeds", {}).items()}); ROLLED.clear(); ROLLED.update({int(k): v for k, v in x.get("stats", {}).items()}); LIGHTS.clear(); LIGHTS.update({int(k): v for k, v in x.get("lights", {}).items()}); LAID.clear(); LAID.update({k: v for k, v in s.rolls.items() if int(k) in s.vault}); wears(s.gear); [s.gain(c) for c in list(WEARS)]      # what it wears is its own from here on: it was gone after the next start with something else on
     def store(s):
-        if s.slots: s.slots[s.at].update(character=s.raw, gear={str(k): v for k, v in s.gear.items()}, nodes={str(k): v for k, v in s.nodes.items()}, flags=s.flags, own=list(EXTRA), gone=sorted(GONE), loadouts=s.loadouts, seeds={str(k): v for k, v in SEEDS.items()}, stats={str(k): v for k, v in ROLLED.items()}, **({"lights": {str(k): v for k, v in LIGHTS.items()}} if LIGHTS or "lights" in s.slots[s.at] else {}))
+        if s.slots: s.slots[s.at].update(character=s.raw, gear={str(k): v for k, v in s.gear.items()}, nodes={str(k): v for k, v in s.nodes.items()}, flags=s.flags, own=list(EXTRA), revs={str(k): v for k, v in REVS.items()}, seats={str(k): v for k, v in SEATS.items()}, gone=sorted(GONE), loadouts=s.loadouts, seeds={str(k): v for k, v in SEEDS.items()}, stats={str(k): v for k, v in ROLLED.items()}, **({"lights": {str(k): v for k, v in LIGHTS.items()}} if LIGHTS or "lights" in s.slots[s.at] else {}))
     def save(s):
         s.store()
         if not s.path: return
         t = s.path + ".new"; top = s.slots[s.at] if s.slots else {}
-        with open(t, "w", encoding="utf-8") as f: json.dump({"character": s.raw, "settings": s.settings, "flags": s.flags, "gear": s.gear, "nodes": s.nodes, "own": top.get("own", []), "vault": s.vault, "rolls": s.rolls, **({"serial": s.serial, "money": s.money, "found": s.found} if ESTATE or s.serial or s.money or s.found else {}), "active": s.at, "slots": s.slots, "ornaments": 1, "saved": time.strftime("%Y-%m-%d %H:%M:%S")}, f, indent=1)
+        with open(t, "w", encoding="utf-8") as f: json.dump({"character": s.raw, "settings": s.settings, "flags": s.flags, "gear": s.gear, "nodes": s.nodes, "own": top.get("own", []), "vault": s.vault, "rolls": s.rolls, **({"serial": s.serial, "money": s.money, "found": s.found} if ESTATE or s.serial or s.money or s.found else {}), "revs": {str(k): v for k, v in VREVS.items()}, "active": s.at, "slots": s.slots, "ornaments": 1, "saved": time.strftime("%Y-%m-%d %H:%M:%S")}, f, indent=1)
         for n in range(20):      # never leaves a half-written file
             try: os.replace(t, s.path); break
             except PermissionError:      # somebody has it open at this very moment: seen once in a test on 27 Dec 2026
@@ -952,8 +988,9 @@ class Player:
             g[int(k)] = h
         l = dict(l, **{x: {w.get(k, k): v for k, v in l.get(x, {}).items()} for x in ("nodes", "seeds")}); lost = [c for c in g.values() if c not in have and c not in s.vault and c not in s.post() and (c not in BAG or c in GONE)]; wrong = [c for pl, c in g.items() if s.fits(c) != pl]
         if lost or wrong: raise ValueError(f"{' and '.join(called(c) for c in lost or wrong)} {'is not here any more' if lost else 'does not fit there'}")
-        for pl, c in g.items():      # out of the vault; a full place gives something up for it (it used to stop here with "no room", half of the loadout already fetched)
-            if c not in have: s.make_room(pl, g.values()); c in s.vault and s.lift(c); s.gain(c)
+        [s.spot(pl) for pl, c in g.items() if c not in have]      # all of it is asked before anything is fetched
+        for pl, c in g.items():      # out of the vault
+            if c not in have: c in s.vault and s.lift(c); s.gain(c)
         s.gear.update(g); s.nodes.update({int(k): v for k, v in l.get("nodes", {}).items()}); SEEDS.update({int(k): v for k, v in l.get("seeds", {}).items()}); s.save(); return g
     def name_loadout(s, old, new):
         """Another name, the same place in the list."""
@@ -962,13 +999,9 @@ class Player:
         if not new: raise ValueError("a loadout needs a name")
         if new != old and new in s.loadouts: raise ValueError(f"there is a loadout named {new} already")
         s.loadouts = {new if k == old else k: v for k, v in s.loadouts.items()}; s.save(); return new
-    def make_room(s, pl, keep=()):
-        """Room for one more thing of this kind: the oldest nobody wears goes to the vault, one that no loadout names if there is one (a loadout fetches its things from there). -> what to say about it"""
-        mine = [x for x in EXTRA if item_table().get(kind(x), {}).get("place") == pl]
-        if len(mine) < (3 if pl == 0 else 8): return ""
-        saved = {v for l in s.loadouts.values() for v in l["gear"].values()}; free = [x for x in mine if x not in s.gear.values() and x not in keep and x not in s.vault]; old = next((x for x in free if x not in saved), next(iter(free), None))
-        if old is None: raise ValueError("no room: everything of that kind is worn, or lies in the vault already")
-        EXTRA.remove(old); s.lay(old); return f", {called(old)} is in the vault now"
+    def spot(s, pl):
+        """Is there a place for one more of this kind? If not, the player decides what goes: nothing is put away by itself."""
+        if sum(item_table().get(kind(x), {}).get("place") == pl for x in EXTRA) + __import__("orders").lying(s, pl) >= most(pl): raise ValueError("no room for this kind: put one in the vault or dismantle one first")
     def shelf(s):
         """The loadouts as lines: name, worn now?, its guns and subclass as far as their names are known."""
         with s.lock:
@@ -1024,15 +1057,18 @@ class Player:
         s.gain(h); return h
     def post(s): return s.slots[s.at].get("post", []) if s.slots else []
     def hand(s, c):
-        """Something won or bought, wherever there is room: backpack, Postmaster, vault. -> where; ValueError if there is none"""
+        """Something won or bought: into the backpack, or to the Postmaster if there is no place among its kind. Never into the vault: only the player puts things there (the user, 30 Dec 2026). -> where"""
         pl = s.fits(c)
-        if sum(item_table().get(kind(x), {}).get("place") == pl for x in EXTRA) + __import__("orders").lying(s, pl) < 8: s.gain(c); return "in the backpack"
-        if len(s.post()) < len(POST): s.slots[s.at].setdefault("post", []).append(c); return "at the Postmaster"
-        if ESTATE and len(shelves([*s.vault, c])) <= len(shelves(s.vault)): raise ValueError("no room: backpack, Postmaster and vault are full")
-        s.lay(c); return "in the vault"
+        if sum(item_table().get(kind(x), {}).get("place") == pl for x in EXTRA) + __import__("orders").lying(s, pl) < most(pl): s.gain(c); return "in the backpack"
+        return s.mail(c)
+    def mail(s, c):
+        """To the Postmaster. Full, the oldest thing there is gone for it, as in the live game. -> what to say"""
+        l = s.slots[s.at].setdefault("post", []); lost = []
+        while len(l) >= len(POST): h = l.pop(0); lost.append(called(h)); [d.pop(h, None) for d in (SEEDS, ROLLED, LIGHTS, s.nodes)]; s.lying.pop(h, None)
+        l.append(c); return "at the Postmaster" + (f", which was full: {', '.join(lost)} is lost" if lost else "")
     def tell(s, i, why):
         """This item is news (news()): a number of its own, and its row counts as just changed."""
-        REVS.pop(i, None); s.ring = [*s.ring, (s.ring[-1][0] + 1 if s.ring else 0, i, why)][-16:]
+        REVS.pop(handle(i, i), None); s.ring = [*s.ring, (s.ring[-1][0] + 1 if s.ring else 0, i, why)][-16:]
     def spare(s):
         """The flags for which the messages have no room, and those that come while one plays: the way to the Lighthouse and the bounties handed in. 503 and 205 bring them at the next sign-in only (28 Dec 2026: a card
         filled without a loss, both 205 after it carried the three, and Mercury was not on the director until the account had them)."""
@@ -1053,7 +1089,7 @@ class Player:
         return c
     def room(s, pl):
         t = item_table(); n = sum(t.get(kind(c), {}).get("place") == pl for c in EXTRA) + __import__("orders").lying(s, pl)
-        if n >= (3 if pl == 0 else 9): raise ValueError(f"no room: {n} things of that kind already")
+        if n >= most(pl): raise ValueError(f"no room: {n} things of that kind already")
     def gain(s, c):
         if ESTATE and kind(c) in drips() and kind(c) not in s.found: s.found.append(kind(c))      # once found, the collection has it, whatever becomes of it
         GONE.discard(c); c in EXTRA or EXTRA.append(c); c in s.post() and s.post().remove(c)
@@ -1083,10 +1119,10 @@ class Player:
             if v != "0" and x["group"] != NOBODY:
                 if x["group"] in seen: raise ValueError("only one perk of each column at a time")
                 seen.add(x["group"])
-        pl = s.fits(c); g = s.lone(c) if wear else {}; moved = ""; h = s.find(c)      # one of them is built anew, the worn one if there is one
+        pl = s.fits(c); g = s.lone(c) if wear else {}; h = s.find(c)      # one of them is built anew, the worn one if there is one
         new = h is None and s.find(c, s.vault) is None and s.find(c, s.post()) is None and item_table().get(kind(c), {}).get("place") in LIT; light = rules.chosen(kind(c), s.light(), light) if new and light is not None else None      # what one has already keeps its Light. Asked before anything is moved
         if h is None:
-            moved = s.make_room(pl); h = s.find(c, s.vault)
+            s.spot(pl); h = s.find(c, s.vault)
             if h is not None: s.lift(h, False)
             else: h = s.find(c, s.post()); h = c if h is None else h; new and s.handed(h)
             s.gain(h)
@@ -1095,16 +1131,16 @@ class Player:
         if it["slot"] != "subclass": SEEDS[c] = q.hex(); ROLLED.pop(c, None)      # a subclass has no roll
         s.nodes[c] = keep
         if wear: s.gear[pl] = c; s.gear.update(g)
-        s.save(); return f"{called(c)} is {'equipped' if wear else 'in your inventory'}{f' with {light} Light' if light else ''}{moved}"
+        s.save(); return f"{called(c)} is {'equipped' if wear else 'in your inventory'}{f' with {light} Light' if light else ''}"
     def dress_up(s, c, wear):
         """Something that is only for looks."""
         if c not in drips(): raise ValueError(f"{c} is nothing for looks")
         c in s.found or s.find(c) is not None or s.find(c, s.vault) is not None or s.own_ways()
-        pl = s.fits(c); moved = ""; h = s.find(c)
-        if h is None: moved = s.make_room(pl); h = s.find(c, s.vault); h is not None and s.lift(h); h = c if h is None else h; s.gain(h)
+        pl = s.fits(c); h = s.find(c)
+        if h is None: s.spot(pl); h = s.find(c, s.vault); h is not None and s.lift(h); h = c if h is None else h; s.gain(h)
         c = h
         if wear: s.gear[pl] = c
-        s.save(); return f"{called(c)} is {'equipped' if wear else 'in your inventory'}{moved}"
+        s.save(); return f"{called(c)} is {'equipped' if wear else 'in your inventory'}"
     def on(s, have):
         """What is worn in each place; where nothing was ever chosen, what the kit lays there."""
         r = {pl: c for pl, (c, _) in SWAP.items()}
@@ -1200,7 +1236,7 @@ class Player:
                     if bad: raise ValueError(f"in the wrong place: {bad}")
                     with open(os.environ.get("D1_OWN") or os.path.join(d, "own.txt"), "w") as h: h.write(" ".join(str(c) for c in q["own"]))
                     if face: s.raw, s.look = q["character"], face      # race, gender and face as well (tools/faces.py)
-                    s.gear = g; s.nodes = {int(k): v for k, v in q.get("nodes", {}).items()}; SEEDS.clear(); SEEDS.update({int(k): v for k, v in q.get("seeds", {}).items()}); ROLLED.clear(); LIGHTS.clear(); f = os.path.join(d, "player.json")
+                    s.gear = Gear(g); s.nodes = {int(k): v for k, v in q.get("nodes", {}).items()}; SEEDS.clear(); SEEDS.update({int(k): v for k, v in q.get("seeds", {}).items()}); ROLLED.clear(); LIGHTS.clear(); f = os.path.join(d, "player.json")
                     with open(f + ".new", "w", encoding="utf-8") as h: json.dump(q["player"], h, indent=1)
                     os.replace(f + ".new", f); wears(s.gear); s.meet(); s.save(); say = q["player"]["name"]
                 elif w == "you":      # name, clan, clan tag, from the page in the game; the emblem stays
@@ -1267,7 +1303,8 @@ class Player:
         r = []; back = s.at; s.store()
         for n, x in enumerate(s.slots): s.at = n; s.load(); r.append((CHARACTER_TYPE, x["id"], s.look.card(x["id"], s.worn(), s.nodes, s.front)))
         s.at = back; s.load(); return r
-    def profile(s): return __import__("uses").on_profile(s, s.profile_())
+    def profile(s):
+        s.adopt(); b = REVS["next"]; p = __import__("uses").on_profile(s, s.profile_()); REVS["next"] != b and s.chosen and s.save(); return p
     def profile_(s):
         with open(os.path.join(KIT, "profile-titan.bin"), "rb") as f: p = s.look.into_profile(f.read())
         import career, jobs

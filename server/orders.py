@@ -21,7 +21,7 @@ def armsday(t):
     return resets.after(t) + 86400 if resets.after(t) - 7 * 86400 + 86400 <= t else resets.after(t) - 6 * 86400
 def place(c):
     import career; return objects.item_table()[career.wares()[GUNSMITH, table()[c][0]][0]]["place"]
-def slots(pl): return range(objects.PLACES[pl] + (not objects.NOVICE[0]), objects.PLACES[pl] + 10)
+def slots(pl): return range(objects.PLACES[pl] + (not objects.ownall()), objects.PLACES[pl] + 10)
 def lying(player, pl):
     """How many orders take a place among the weapons of this kind."""
     return (sum(place(j["c"]) == pl for j in placed(player)) if on() else 0) + __import__("engrams").lying(player, pl)      # and the engrams (engrams.py)
@@ -47,7 +47,7 @@ def sale(player, vendor, n, r):
         if len(l) >= rank(player): raise ValueError(f"{len(l)} orders are open, with this rank there can be {rank(player)}")
         if any(j["c"] == c for j in l): raise ValueError("this one is ordered already")
         pl = place(c)
-        if sum(objects.item_table().get(objects.kind(h), {}).get("place") == pl for h in objects.EXTRA) + lying(player, pl) >= 8: raise ValueError("no room for the order among the weapons of its kind")
+        if sum(objects.item_table().get(objects.kind(h), {}).get("place") == pl for h in objects.EXTRA) + lying(player, pl) >= objects.most(pl): raise ValueError("no room for the order among the weapons of its kind")
         career.pay(player, price); l.append(dict(c=c, t=int(now))); player.tell(0xD100000000010000 + c, 8); player.save(); return f"order {c}, arrives {time.strftime('%d.%m. %H:%M', time.localtime(armsday(now)))}"
     o = next((o for o in price if o in table()), None)
     if o is None: return None
