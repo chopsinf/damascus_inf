@@ -34,5 +34,8 @@
  ],
  "vcruntime140_1.dll": [
   "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f"
+ ],
+ "libcrypto-3.dll": [
+  "eaf6d613b95b61a39558d84c50e72630a66c99914292df88e7b54ebd60c5bd34"
  ]
 }

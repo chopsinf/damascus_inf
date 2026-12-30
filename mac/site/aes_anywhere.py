@@ -98,6 +98,61 @@ def hkdf(secret, length, salt, info):
 # ---- ChaCha20-Poly1305: the part of server/aes.py that is worked out by hand and needs no Windows
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'server', 'aes.py'), encoding='utf-8') as _f: _t = _f.read()
 _a, _b = _t.index('def stream(key, nonce, first, n):'), _t.index('class ByWindows('); exec(compile(_t[_a:_b], 'server/aes.py, by hand', 'exec')); ChaCha20Poly1305 = ByHand
+# ---- macOS's own ciphers. CommonCrypto offers neither of these two in public; what it is made of (corecrypto, whose sources Apple publishes) does. Up to 30 Dec 2026 every match packet of a star went through the way by hand above
+class Core:
+    """Of corecrypto: the two ciphers in one call each. A state belongs to the call alone, so any number of threads may have the same key."""
+    P, Z, B = C.c_void_p, C.c_size_t, C.c_char_p
+    def __init__(s):
+        P, Z, B = s.P, s.Z, s.B; l = s.l = C.PyDLL('/usr/lib/system/libcorecrypto.dylib')
+        for f in ('ccchacha20poly1305_info', 'ccaes_gcm_encrypt_mode', 'ccaes_gcm_decrypt_mode'): x = getattr(l, f); x.restype = P; x.argtypes = ()
+        for f in ('ccchacha20poly1305_encrypt_oneshot', 'ccchacha20poly1305_decrypt_oneshot'): x = getattr(l, f); x.restype = C.c_int; x.argtypes = (P, B, B, Z, B, Z, B, P, P)
+        l.ccgcm_one_shot.restype = C.c_int; l.ccgcm_one_shot.argtypes = (P, Z, B, Z, B, Z, B, Z, B, P, Z, P); s.info, s.seal, s.open = l.ccchacha20poly1305_info(), l.ccaes_gcm_encrypt_mode(), l.ccaes_gcm_decrypt_mode()
+class CoreKey:
+    lib = None; size = 32
+    def __init__(s, key):
+        if len(key) != s.size: raise ValueError(f'the key has {s.size} bytes')
+        s.key = bytes(key)
+    def go(s, nonce, d, aad, o, t, back): f = s.lib.l; return (f.ccchacha20poly1305_decrypt_oneshot if back else f.ccchacha20poly1305_encrypt_oneshot)(s.lib.info, s.key, nonce, len(aad), aad, len(d), d, o, t)
+    def encrypt(s, nonce, data, aad):
+        if len(nonce) != 12: raise ValueError('the nonce has 12 bytes')
+        d = bytes(data); o = C.create_string_buffer(len(d) + 16)
+        if s.go(bytes(nonce), d, bytes(aad or b''), o, C.byref(o, len(d)), False): raise OSError('corecrypto failed')
+        return o.raw
+    def decrypt(s, nonce, data, aad):
+        if len(nonce) != 12: raise ValueError('the nonce has 12 bytes')
+        if len(data) < 16: raise InvalidTag
+        data = bytes(data); d = data[:-16]; o = C.create_string_buffer(len(d) + 1); t = C.create_string_buffer(data[-16:], 16)
+        if s.go(bytes(nonce), d, bytes(aad or b''), o, t, True) or not hmac.compare_digest(t.raw, data[-16:]): raise InvalidTag
+        return o.raw[:len(d)]
+class CoreGCM(CoreKey):
+    size = 16
+    def go(s, nonce, d, aad, o, t, back): return s.lib.l.ccgcm_one_shot(s.lib.open if back else s.lib.seal, 16, s.key, 12, nonce, len(aad), aad, len(d), d, o, 16, t)
+def held(a, g):
+    """Do they make what the way by hand makes, and refuse what was changed?"""
+    for n in (0, 1, 15, 16, 17, 64, 300, 1201):
+        k, i, d, e = hashlib.sha256(b'%d' % n).digest(), bytes(range(n % 7, n % 7 + 12)), bytes(j * 7 + n & 255 for j in range(n)), bytes(n % 17)
+        for q, w, z in ((a, ByHand, k), (g, HandGCM, k[:16])):
+            x = q(z).encrypt(i, d, e)
+            if x != w(z).encrypt(i, d, e) or q(z).decrypt(i, x, e) != d: return False
+            for y, r in ((x[:-1] + bytes((x[-1] ^ 1,)), e), (bytes((x[0] ^ 128,)) + x[1:], e), (x, e + b'x')):
+                try: q(z).decrypt(i, y, r); return False
+                except InvalidTag: pass
+    return True
+HandGCM = AESGCM
+def _mac():
+    """corecrypto, tried out in a process of its own first: should Apple change it one day, that process falls over and not the star."""
+    import subprocess, sys
+    try:
+        if os.environ.get('D1_CORE') == 'no': return None
+        if os.environ.get('D1_CORE') not in ('try', 'ok') and subprocess.run([sys.executable, '-I', '-S', '-c', f'import os, runpy; os.environ.update(D1_CORE="try", D1_NO_PACKAGE="1"); raise SystemExit(0 if runpy.run_path({os.path.abspath(__file__)!r})["WITH"] == "corecrypto" else 1)'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6).returncode: os.environ['D1_CORE'] = 'no'; return
+        lib = Core(); a, g = type('ChaCha20Poly1305', (CoreKey,), dict(lib=lib)), type('AESGCM', (CoreGCM,), dict(lib=lib)); r = (a, g) if held(a, g) else None; os.environ.get('D1_CORE') == 'try' or os.environ.update(D1_CORE='ok' if r else 'no'); return r      # what this process starts need not try it again
+    except (OSError, AttributeError, subprocess.SubprocessError): os.environ.get('D1_CORE') == 'try' or os.environ.update(D1_CORE='no')
+def _quick():
+    """The first of these that is there: OpenSSL beside this Python (python.org's for the Mac has it), macOS itself."""
+    import sys; l = [os.path.join(sys.base_prefix, 'lib', x) for x in ('libcrypto.3.dylib', 'libcrypto.so.3')]; o = open_ssl(*(f for f in l if os.path.isfile(f))) if os.environ.get('D1_CORE') != 'try' else None
+    return (*o, 'OpenSSL') if o else (*m, 'corecrypto') if sys.platform == 'darwin' and (m := _mac()) else None
+if os.environ.get('D1_NO_OPENSSL') != '1' and (_q := _quick()): ChaCha20Poly1305, AESGCM, WITH = _q      # D1_NO_OPENSSL=1: as before
+else: WITH += ', but ChaCha20 and GCM BY HAND, slow'
 if not os.environ.get('D1_NO_PACKAGE'):
     try:
         from cryptography.exceptions import InvalidTag

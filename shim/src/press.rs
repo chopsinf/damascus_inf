@@ -57,6 +57,10 @@ pub unsafe fn copy(a: u64, to: usize, n: usize, sum: u64) { if let Some(p) = cpu
 pub struct Press { pub fa: *mut u8, pub fa_dev: u64, pub zero_dev: u64, pub direct: bool, pub map: Map, pub told: Told, here: (usize, u64), at: [usize; 2], consts: Tables, blocks: HashMap<usize, (Vec<u32>, u64)>, block: Vec<u32>, reads: HashMap<(u64, u64), ()> }
 impl Press {
     pub fn new(fa: *mut u8, fa_dev: u64, zero_dev: u64, direct: bool, told: Told) -> Press { l!("GATHER the second thread gathers the constants"); Press { fa, fa_dev, zero_dev, direct, map: Default::default(), told, here: (usize::MAX, 0), at: [0; 2], consts: HashMap::default(), blocks: HashMap::default(), block: vec![], reads: HashMap::default() } }
+    /// The stretches of a slot's fast memory filled here for the portion that ends now.
+    pub fn wrote(&self, slot: usize) -> [(usize, usize); 2] { if self.here.0 != slot { return [(0, 0); 2] } let end = (slot + 1) * FA_SEG; [(end - ROOM, self.at[0]), (end - TABLES, self.at[1].min(end))] }
+    /// Our memory lies elsewhere for the chip from now on: nothing already placed counts any more. (Only between two portions.)
+    pub fn moved(&mut self, dev: u64) { self.fa_dev = dev; self.here = (usize::MAX, 0); }
     /// Puts the addresses of both blocks where the shaders look for them.
     pub unsafe fn fill(&mut self, l: &Late, push: &mut [u32; 38]) {
         if self.here != (l.slot, l.seq) { self.here = (l.slot, l.seq); let end = (l.slot + 1) * FA_SEG; self.at = [end - ROOM, end - TABLES]; self.consts.clear(); self.reads.clear(); for b in self.blocks.values_mut() { b.1 = 0; } }

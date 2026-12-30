@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The ciphers of the servers and the bridge, done by Windows itself (bcrypt.dll), so that nobody has to install a package. Byte for byte what the "cryptography" package makes: tools/aestest.py compares the two.
-AES-GCM and AES-CBC are in every Windows 10. ChaCha20-Poly1305 came with Windows 11 (and a late 10 on some PCs): where bcrypt does not know it, the same thing is worked out here, slower (tools/aestest.py measures it), and an older bridge notices no difference."""
-import array, ctypes as C, hashlib, hmac
+AES-GCM and AES-CBC are in every Windows 10. ChaCha20-Poly1305 came with Windows 11 (and a late 10 on some PCs): where bcrypt does not know it, the same thing is worked out here, slower (tools/aestest.py measures it), and an older bridge notices no difference; but before that OpenSSL's own library is asked, if it lies beside this Python (class OpenSSL)."""
+import array, ctypes as C, hashlib, hmac, os, sys
 class InvalidTag(Exception): "Not made with this key, or changed on the way."
 B = C.PyDLL("bcrypt.dll")      # PyDLL: a packet takes a few microseconds, giving the interpreter away and getting it back takes longer
 P, U, S = C.c_void_p, C.c_uint32, C.c_char_p
@@ -83,8 +83,60 @@ class ByHand:
         data = bytes(data); o, t = s.work(nonce, data[:-16], aad, True)
         if not hmac.compare_digest(t, data[-16:]): raise InvalidTag
         return o
+# ---- the same out of OpenSSL's libcrypto, one call into it instead of thousands of steps in Python. On Windows 10 and on a Mac every match packet of every player went through ByHand until 30 Dec 2026
+class OpenSSL:
+    """What key-with-a-tag ciphers need of libcrypto, held against the known example of RFC 8439 before anybody gets it. at: a file, or None for what this process has loaded already."""
+    def __init__(s, at):
+        P, I, B = C.c_void_p, C.c_int, C.c_char_p; l = s.l = C.PyDLL(at)      # PyDLL: as with bcrypt, a packet is shorter than giving the interpreter away
+        l.OPENSSL_init_crypto.argtypes = (C.c_uint64, P); l.OPENSSL_init_crypto.restype = I; l.OPENSSL_init_crypto(0x80, None)      # it reads no settings file: one named by OPENSSL_CONF could make it load a library from anywhere, or switch the cipher off (review, 30 Dec 2026)
+        for f, r, a in (('EVP_chacha20_poly1305', P, ()), ('EVP_aes_128_gcm', P, ()), ('EVP_CIPHER_CTX_new', P, ()), ('EVP_CIPHER_CTX_free', None, (P,)), ('EVP_CipherInit_ex', I, (P, P, P, B, B, I)), ('EVP_CipherUpdate', I, (P, P, C.POINTER(I), B, I)), ('EVP_CipherFinal_ex', I, (P, P, C.POINTER(I))), ('EVP_CIPHER_CTX_ctrl', I, (P, I, I, P))): x = getattr(l, f); x.restype = r; x.argtypes = a
+class Evp:
+    """One key. Several threads use it at once and a cipher's state must have only one user, so there is a small heap of states."""
+    lib = None; kind = 'EVP_chacha20_poly1305'; size = 32
+    def __init__(s, key):
+        if len(key) != s.size: raise ValueError(f'the key has {s.size} bytes')
+        s.key = bytes(key); s.heap = [], []; s.alg = getattr(s.lib.l, s.kind)(); s.heap[1].append(s.fresh(1))
+    def fresh(s, seal):
+        c = s.lib.l.EVP_CIPHER_CTX_new()
+        if not c or s.lib.l.EVP_CipherInit_ex(c, s.alg, None, s.key, None, seal) != 1: raise OSError('OpenSSL takes no such key')
+        return c
+    def __del__(s):
+        for h in getattr(s, 'heap', ()):
+            for c in h: s.lib.l.EVP_CIPHER_CTX_free(c)
+    def work(s, nonce, data, aad, tag):
+        """tag: the one it has to have; None: make it."""
+        if len(nonce) != 12: raise ValueError('the nonce has 12 bytes')
+        seal = tag is None; h = s.heap[seal]
+        try: c = h.pop()
+        except IndexError: c = s.fresh(seal)
+        try:
+            l = s.lib.l; n = len(data); z = C.c_int(); o = C.create_string_buffer(n + 16); aad = bytes(aad or b'')
+            if l.EVP_CipherInit_ex(c, None, None, None, bytes(nonce), seal) != 1 or not seal and l.EVP_CIPHER_CTX_ctrl(c, 0x11, 16, tag) != 1 or aad and l.EVP_CipherUpdate(c, None, C.byref(z), aad, len(aad)) != 1 or n and l.EVP_CipherUpdate(c, o, C.byref(z), data, n) != 1: raise OSError('OpenSSL failed')
+            if l.EVP_CipherFinal_ex(c, C.byref(o, n), C.byref(z)) != 1:
+                if seal: raise OSError('OpenSSL failed')
+                raise InvalidTag
+            if seal and l.EVP_CIPHER_CTX_ctrl(c, 0x10, 16, C.byref(o, n)) != 1: raise OSError('OpenSSL failed')
+            return o.raw if seal else o.raw[:n]
+        finally: h.append(c)
+    def encrypt(s, nonce, data, aad): return s.work(nonce, bytes(data), aad, None)
+    def decrypt(s, nonce, data, aad):
+        if len(data) < 16: raise InvalidTag
+        data = bytes(data); return s.work(nonce, data[:-16], aad, data[-16:])
+class EvpGCM(Evp): kind = 'EVP_aes_128_gcm'; size = 16
+def open_ssl(*places):
+    """(ChaCha20Poly1305, AESGCM) out of the first of these files that has both and makes what it should, or None."""
+    for at in places:
+        try:
+            lib = OpenSSL(at); a = type('ChaCha20Poly1305', (Evp,), dict(lib=lib)); g = type('AESGCM', (EvpGCM,), dict(lib=lib)); k, n, d, e = bytes(range(0x80, 0xa0)), b'\7\0\0\0@ABCDEFG', b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.", b'PQRS\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7'
+            c = a(k).encrypt(n, d, e); x = g(bytes(16)).encrypt(bytes(12), bytes(16), b'')
+            if c[-16:].hex() == '1ae10b594f09e26a7e902ecbd0600691' and c == ByHand(k).encrypt(n, d, e) and a(k).decrypt(n, c, e) == d and x.hex() == '0388dace60b6a392f328c2b971b2fe78ab6e47d42cec13bdf53a67b21257bddf': return a, g      # RFC 8439 2.8.2; the GCM paper's second example
+        except (OSError, AttributeError, InvalidTag, ValueError): pass
 class ByWindows(Sealed):
     def __init__(s, key):
         if len(key) != 32: raise ValueError("the key has 32 bytes")
         super().__init__(CHACHA, key)
-ChaCha20Poly1305 = ByWindows if CHACHA else ByHand
+def beside():
+    """libcrypto-3.dll of this very Python: in our small one beside python.exe, in python.org's in DLLs. No other folder is looked at."""
+    return [f for d in (sys.base_prefix, os.path.join(sys.base_prefix, 'DLLs')) if os.path.isfile(f := os.path.join(d, 'libcrypto-3.dll'))]
+ChaCha20Poly1305 = ByWindows if CHACHA else (os.environ.get('D1_NO_OPENSSL') != '1' and open_ssl(*beside()) or (ByHand,))[0]      # D1_NO_OPENSSL=1: as before
+WITH = 'Windows' + {'ByWindows': '', 'ByHand': ', ChaCha20 by hand (slow)'}.get(ChaCha20Poly1305.__name__, ', ChaCha20 of OpenSSL')

@@ -31,11 +31,12 @@ struct Page { hits: u32, host: u64, at: At, slot: u32, since: u64, tries: u32, s
 impl Vk {
     pub(super) unsafe fn keep_start(&mut self) {
         let mut mb = env("D1_KEEP_MB").and_then(|x| x.parse::<usize>().ok()).unwrap_or(if gcn::HIGH.load(Relaxed) { 256 } else if self.shared { 0 } else { 512 });      // where the chip shares the PC's memory a copy gained nothing (the second PC, 25 Dec 2026) and cost 6 ms a frame of processor time. Intel: on, because the shaders go through the page table then; with the addresses put straight into the descriptors the UHD 770 lost its device as soon as a map was drawn (26 Dec 2026, cause not found)
-        while mb >= 32 { let n = mb << 20; if let Ok((b, d)) = self.keep_buffer(n) { self.keep.buf = b; self.keep.dev = d; self.keep.on = true; self.keep.asker = asker(); self.keep.free = (0..(n / PAGE) as u32).rev().collect(); l!("KEEP {mb} MB of graphics memory for geometry"); return } mb /= 2; }
+        while mb >= 32 { let n = mb << 20; if let Ok((b, d)) = self.keep_buffer(n, vk::BufferUsageFlags::empty()) { self.keep.buf = b; self.keep.dev = d; self.keep.on = true; self.keep.asker = asker(); self.keep.free = (0..(n / PAGE) as u32).rev().collect(); l!("KEEP {mb} MB of graphics memory for geometry"); return } mb /= 2; }
         l!("KEEP off");
     }
-    unsafe fn keep_buffer(&self, n: usize) -> R<(vk::Buffer, u64)> {
-        let u = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS | vk::BufferUsageFlags::TRANSFER_DST; let b = self.dev.create_buffer(&vk::BufferCreateInfo::default().size(n as u64).usage(u), None)?; let r = self.dev.get_buffer_memory_requirements(b);
+    /// In the card's own memory, filled by the chip only.
+    pub(super) unsafe fn keep_buffer(&self, n: usize, more: vk::BufferUsageFlags) -> R<(vk::Buffer, u64)> {
+        let u = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS | vk::BufferUsageFlags::TRANSFER_DST | more; let b = self.dev.create_buffer(&vk::BufferCreateInfo::default().size(n as u64).usage(u), None)?; let r = self.dev.get_buffer_memory_requirements(b);
         let t = self.mem_type(r.memory_type_bits, vk::MemoryPropertyFlags::DEVICE_LOCAL).ok_or(vk::Result::ERROR_OUT_OF_DEVICE_MEMORY)?; let mut fl = vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
         match self.dev.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(r.size).memory_type_index(t).push_next(&mut fl), None) { Ok(m) => { self.dev.bind_buffer_memory(b, m, 0)?; Ok((b, self.dev.get_buffer_device_address(&vk::BufferDeviceAddressInfo::default().buffer(b)))) } Err(e) => { self.dev.destroy_buffer(b, None); Err(e) } }
     }

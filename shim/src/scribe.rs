@@ -11,7 +11,9 @@ pub static BOUNDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 /// What is drawn: indices from this buffer (null: ours) at that place (short ones?), or none; nothing at all for a clear.
 #[derive(Clone, Copy)] pub enum What { Indexed(vk::Buffer, u64, bool, u32, u32), Plain(u32, u32), Nothing }
 type Call = Box<dyn FnOnce(&ash::Device, vk::CommandBuffer)>;
-pub enum Do { Begin(vk::CommandBuffer), Draw(State, What, /* its constants are still to be gathered, see press.rs */ Option<vk_::press::Late>), /* so many bytes of the game's memory to there; a sum to compare with, or 0 */ Copy(u64, usize, usize, u64), Map(vk_::press::Map), /* the lists wrote into so many bytes of the game's memory from there on */ Changed(u64, u64), Other(Call), Submit(vk::Fence, Option<vk::Semaphore>, vk::CommandBuffer, Vec<Up>, Box<dyn FnOnce(bool)>) }
+pub enum Do { Begin(vk::CommandBuffer), Draw(State, What, /* its constants are still to be gathered, see press.rs */ Option<vk_::press::Late>), /* so many bytes of the game's memory to there; a sum to compare with, or 0 */ Copy(u64, usize, usize, u64), Map(vk_::press::Map), /* the lists wrote into so many bytes of the game's memory from there on */ Changed(u64, u64), Other(Call), /* where shaders find our constants from now on, and the buffer indices are read from (`Vk::twin`) */ Twin(u64, vk::Buffer), Submit(vk::Fence, Option<vk::Semaphore>, vk::CommandBuffer, Vec<Up>, /* constants and indices of this portion to the card first */ Option<Over>, Box<dyn FnOnce(bool)>) }
+/// From the PC's memory to the card's own, the same places in both: what the first thread wrote there for this portion (slot, from, to); what the second one did it knows itself.
+pub struct Over { pub from: vk::Buffer, pub to: vk::Buffer, pub slot: usize, pub part: (usize, usize) }
 /// A texture to fill before the portion begins, from this buffer. new: the image has never been used.
 pub struct Up { pub img: vk::Image, pub new: bool, pub from: vk::Buffer, pub parts: Vec<vk::BufferImageCopy> }
 struct Hand { press: Option<vk_::press::Press>, dev: ash::Device, q: vk::Queue, layout: vk::PipelineLayout, ix: vk::Buffer, cb: vk::CommandBuffer, last: Option<State>, short: Option<(vk::Buffer, bool)> }
@@ -24,12 +26,17 @@ pub static ON: AtomicU32 = AtomicU32::new(1);
 pub static WORKED: AtomicU64 = AtomicU64::new(0); pub static WAITED: AtomicU64 = AtomicU64::new(0); pub static SAME: AtomicU64 = AtomicU64::new(0); pub static SET: AtomicU64 = AtomicU64::new(0);
 pub struct Scribe { room: Arc<Room>, now: RefCell<Vec<Do>>, own: std::cell::Cell<bool>, thread: Option<std::thread::JoinHandle<()>> }
 const MANY: usize = 192;
+/// Bytes of constants and indices copied to the card.
+pub static BYTES: AtomicU64 = AtomicU64::new(0);
+/// Stretches (from, to) as copies to the same place, widened to 256 bytes at both ends; empty ones left out.
+fn pieces(v: &[(usize, usize)]) -> Vec<vk::BufferCopy> { v.iter().filter(|(a, b)| a < b).map(|&(a, b)| { let (a, b) = (a & !255, (b + 255) & !255); vk::BufferCopy { src_offset: a as u64, dst_offset: a as u64, size: (b - a) as u64 } }).collect() }
 impl Hand {
     unsafe fn run(&mut self, x: Do) { match x {
         Do::Begin(cb) => { self.cb = cb; self.last = None; self.short = None; let _ = self.dev.begin_command_buffer(cb, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)); }
         Do::Other(f) => f(&self.dev, self.cb),
-        Do::Submit(fence, sig, pre, ups, told) => { let both = [pre, self.cb]; let cbs = if ups.is_empty() { &both[1..] } else { self.ahead(pre, &ups); &both[..] }; let _ = self.dev.end_command_buffer(self.cb); let sig: Vec<_> = sig.into_iter().collect();
+        Do::Submit(fence, sig, pre, ups, over, told) => { let both = [pre, self.cb]; let over = over.map(|o| { let mut v = vec![o.part]; if let Some(p) = &self.press { v.extend(p.wrote(o.slot)); } let v = pieces(&v); BYTES.fetch_add(v.iter().map(|x| x.size).sum::<u64>(), Relaxed); (o.from, o.to, v) }).filter(|x| !x.2.is_empty()); let cbs = if ups.is_empty() && over.is_none() { &both[1..] } else { self.ahead(pre, &ups, over); &both[..] }; let _ = self.dev.end_command_buffer(self.cb); let sig: Vec<_> = sig.into_iter().collect();
             let r = self.dev.queue_submit(self.q, &[vk::SubmitInfo::default().command_buffers(cbs).signal_semaphores(&sig)], fence); self.cb = vk::CommandBuffer::null(); if let Err(e) = &r { l!("RENDERER submit failed: {e:?}"); } told(r.is_ok()); }
+        Do::Twin(dev, ix) => { self.ix = ix; self.short = None; if let Some(p) = self.press.as_mut() { p.moved(dev); } }
         Do::Draw(..) if self.cb == vk::CommandBuffer::null() => stray("a draw"),
         Do::Draw(mut s, w, l) => { if let (Some(l), Some(p)) = (l, self.press.as_mut()) { p.fill(&l, &mut s.push); } self.draw(&s, w) }
         Do::Copy(a, to, n, sum) => vk_::press::copy(a, to, n, sum),
@@ -37,11 +44,14 @@ impl Hand {
         Do::Changed(a, n) => if let Some(p) = self.press.as_mut() { p.changed(a, n); },
     } }
     /// The uploads of a portion in a list of their own, which the GPU gets in front of it: one stop for all of them together.
-    unsafe fn ahead(&self, cb: vk::CommandBuffer, ups: &[Up]) {
+    unsafe fn ahead(&self, cb: vk::CommandBuffer, ups: &[Up], over: Option<(vk::Buffer, vk::Buffer, Vec<vk::BufferCopy>)>) {
         let (d, all) = (&self.dev, vk::PipelineStageFlags::ALL_COMMANDS); let (w, rw) = (vk::AccessFlags::MEMORY_WRITE, vk::AccessFlags::MEMORY_READ | vk::AccessFlags::MEMORY_WRITE); let _ = d.begin_command_buffer(cb, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT));
         let new: Vec<_> = ups.iter().filter(|u| u.new).map(|u| vk::ImageMemoryBarrier::default().image(u.img).old_layout(vk::ImageLayout::UNDEFINED).new_layout(vk::ImageLayout::GENERAL).src_queue_family_index(vk::QUEUE_FAMILY_IGNORED).dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED).src_access_mask(w).dst_access_mask(rw)
             .subresource_range(vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: vk::REMAINING_MIP_LEVELS, base_array_layer: 0, layer_count: 1 })).collect();
-        let m = [vk::MemoryBarrier::default().src_access_mask(w).dst_access_mask(rw)]; d.cmd_pipeline_barrier(cb, all, vk::PipelineStageFlags::TRANSFER, Default::default(), &m, &[], &new);
+        let m = [vk::MemoryBarrier::default().src_access_mask(w).dst_access_mask(rw)];
+        // Before the stop: nothing the chip still works on reads this slot, so it copies while the last portion is being drawn.
+        if let Some((a, b, v)) = over { d.cmd_copy_buffer(cb, a, b, &v); }
+        if !ups.is_empty() { d.cmd_pipeline_barrier(cb, all, vk::PipelineStageFlags::TRANSFER, Default::default(), &m, &[], &new); }
         for u in ups { d.cmd_copy_buffer_to_image(cb, u.from, u.img, vk::ImageLayout::GENERAL, &u.parts); }
         d.cmd_pipeline_barrier(cb, vk::PipelineStageFlags::TRANSFER, all, Default::default(), &m, &[], &[]); let _ = d.end_command_buffer(cb);
     }
@@ -122,6 +132,7 @@ impl Scribe {
     pub unsafe fn cmd_write_timestamp(&self, s: vk::PipelineStageFlags, p: vk::QueryPool, a: u32) { later!(self, |d, cb| d.cmd_write_timestamp(cb, s, p, a)) }
 }
 #[cfg(test)] mod tests { use super::*;
+    #[test] fn only_what_was_written_goes_to_the_card() { let v: Vec<_> = pieces(&[(0, 0), (512, 700), (1024, 1025), (4096, 4096)]).iter().map(|x| (x.src_offset, x.dst_offset, x.size)).collect(); assert_eq!(v, [(512, 512, 256), (1024, 1024, 256)]); }
     /// A driver none of whose functions is there: any call to it ends the test.
     #[test] fn a_stop_after_the_end_stays_with_us() {
         let dev = unsafe { ash::Device::load_with(|_| std::ptr::null(), vk::Device::null()) }; let r = Scribe::new(&dev, vk::Queue::null(), vk::PipelineLayout::null());

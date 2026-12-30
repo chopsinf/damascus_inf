@@ -49,7 +49,9 @@ def make(out, programs, redist=None):
     for f in FILES: shutil.copyfile((redist / f) if redist and f.startswith('vcruntime') else B / f, out / f)
     for f in [f'{m}.pyd' for m in sorted(pyd)] + (['libffi-8.dll'] if '_ctypes' in pyd else []): shutil.copyfile(B / 'DLLs' / f, out / f)
     shutil.copyfile(B / 'LICENSE.txt', out / 'LICENSE.txt')
-    (out / 'WHAT IS THIS.txt').write_text(f'Python {sys.version.split()[0]} from python.org, made smaller: only what Crucible uses. It is not installed anywhere and touches no other Python. Its licence is in LICENSE.txt.\nvcruntime140.dll and vcruntime140_1.dll are Microsoft\'s Visual C++ runtime, which Microsoft lets programs bring along.\n', encoding='utf-8')
+    if not (f := B / 'DLLs' / 'libcrypto-3.dll').is_file(): raise SystemExit(f'*** {f} is missing: Windows 10 would be slow without it')
+    shutil.copyfile(f, out / f.name)      # OpenSSL (Apache licence, named below): Windows 10 knows no ChaCha20, and server/aes.py would work it out in Python, twenty times slower
+    (out / 'WHAT IS THIS.txt').write_text(f'Python {sys.version.split()[0]} from python.org, made smaller: only what Crucible uses. It is not installed anywhere and touches no other Python. Its licence is in LICENSE.txt.\nvcruntime140.dll and vcruntime140_1.dll are Microsoft\'s Visual C++ runtime, which Microsoft lets programs bring along.\nlibcrypto-3.dll is OpenSSL 3, copyright The OpenSSL Project Authors, under the Apache License 2.0 (its text is in LICENSE.txt), unchanged from python.org.\n', encoding='utf-8')
     with zipfile.ZipFile(out / f'{TAG}.zip', 'w') as z:      # not packed: it starts faster, and the big zip packs it anyway
         for m, f in sorted({**got, 'sitecustomize': None}.items()):
             n = m.replace('.', '/') + ('/__init__' if f and f.name == '__init__.py' else ''); z.writestr(zipfile.ZipInfo(n + '.pyc'), code(f.read_bytes() if f else SITE, f'{TAG}/{n}.py'))

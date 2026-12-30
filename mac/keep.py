@@ -104,9 +104,10 @@ class Keep:
     def warn(s, now):
         """`star update 10` (the user, 29 Dec 2026): an update waits for nobody, but a match can be finished. Said when it is here, and once more a minute before."""
         left = s.due - now; k = 2 if left <= 60 else 1
-        if s.warned >= k or s.quiet(): return
+        if s.warned >= k or s.empty(): return
         s.warned = k; n = max(1, round(left / 60)); s.tell(f'Server update to {s.found["version"]} in {n} minute{"s" * (n > 1)}. You will be disconnected. Then restart your game to update it.')
     def quiet(s): return not s.state().get('busy')      # nobody searches or plays; a host that is not up holds up nobody
+    def empty(s): return not s.state().get('people')      # nobody here at all. An announced update goes by this one: on 30 Dec 2026 it came at once, without a word, while somebody was in orbit
     # ---- a newer version
     def bad(s): return read(s.f('update.bad'))
     def ask(s):
@@ -117,7 +118,7 @@ class Keep:
             d = update.newest(s.page, s.plain)
             if update.version(d['version']) <= update.version(have): s.hand and s.say(f'{have} is the newest'); s.hand = False; s.due = 0; return      # what was announced was for this one look: the next release comes by its own rules
             if d['version'] == s.bad() and not s.hand: return
-            update.get(d, s.shelf.dir / 'new.zip', s.page, None, plain=s.plain); s.found = d; s.due = s.due and max(s.due, time.time() + 60 * s.ahead); s.quiet() or s.say(f'{d["version"]} is here and ' + (f'comes at {time.strftime("%H:%M", time.localtime(s.due))}, whoever plays' if s.due else 'waits until nobody is in a match'))
+            update.get(d, s.shelf.dir / 'new.zip', s.page, None, plain=s.plain); s.found = d; s.due = s.due and max(s.due, time.time() + 60 * s.ahead); (s.empty() if s.due else s.quiet()) or s.say(f'{d["version"]} is here and ' + (f'comes at {time.strftime("%H:%M", time.localtime(s.due))}, whoever plays' if s.due else 'waits until nobody is in a match'))
         except (update.No, OSError, ValueError, KeyError) as e: (s.hand or not isinstance(e, update.No)) and s.say(f'no update: {str(e)[:120] or type(e).__name__}'); s.log('asked:', type(e).__name__, str(e)[:120]); s.hand = False; s.due = 0
     def change(s):
         """The old host ends, the new one gets its minute."""
@@ -158,7 +159,7 @@ class Keep:
         if now >= s.look: s.look = now + (60 if s.found else EVERY); s.found or s.ask()
         up = s.up(); s.well = now if up else s.well
         if s.found and s.due: s.warn(now)
-        if s.found and (s.quiet() or s.due and now >= s.due) and (up or now - s.well > 120): s.change()      # one that has only just been started gets its time first: else a bad version would pass for no worse than the one before
+        if s.found and (s.empty() or now >= s.due if s.due else s.quiet()) and (up or now - s.well > 120): s.change()      # one that has only just been started gets its time first: else a bad version would pass for no worse than the one before
         x = dict(pid=os.getpid(), said=s.said, waits=bool(s.found), up=up)
         if x != s.told[0] or now - s.told[1] > 5: s.told = x, now; put(s.f('keep.json'), json.dumps(dict(x, at=now)))
     def run(s):

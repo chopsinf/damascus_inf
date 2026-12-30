@@ -152,6 +152,22 @@ OWN_BOTS = lambda: bool(os.environ.get('D1_OWN_BOTS'))      # .. unless it has s
 def tell(**k): print('@' + json.dumps(k), flush=True)
 def say(*a): print(time.strftime('%H:%M:%S'), *a, flush=True)
 def numbers(x): return tuple(n for y in x.split(',') for a, _, b in [y.partition('-')] for n in range(int(a), int(b or a) + 1))
+def prove(n=300):
+    """Before anything is carried: the quick cipher against the one worked out by hand, over a few hundred packets of every size, made, opened and refused when changed. If one differs the line goes by hand, slower, and the log says so."""
+    global ChaCha20Poly1305
+    import aes; quick, hand = ChaCha20Poly1305, aes.ByHand; what = getattr(aes, 'WITH', 'Windows'); t = time.perf_counter()
+    if quick is hand: return say('CIPHER of the line: ChaCha20 BY HAND, slow: there is no quick one on this computer') or False
+    try:
+        for i in range(n):
+            if i % 25 == 0: k = os.urandom(32); q, h = quick(k), hand(k)
+            c, d, e = os.urandom(12), os.urandom(i if i < 70 else 70 + secrets.randbelow(1400)), os.urandom(16 if i % 3 else i % 17); x = q.encrypt(c, d, e)
+            if x != h.encrypt(c, d, e) or q.decrypt(c, x, e) != d: raise ValueError(f'{len(d)} bytes come out differently')
+            if i % 5 == 0:
+                try: q.decrypt(c, x[:-1] + bytes((x[-1] ^ 1,)), e)
+                except InvalidTag: pass
+                else: raise ValueError('a changed packet is taken')
+    except Exception as e: ChaCha20Poly1305 = hand; return say(f'CIPHER of the line: the quick one ({what}) IS WRONG, {type(e).__name__} {e}: ChaCha20 by hand instead, slow') or False
+    say(f'CIPHER of the line: {what}, {n} packets the same as by hand ({(time.perf_counter() - t) * 1000:.0f} ms)'); return True
 def keys(code, salt): k = hkdf(re.sub('[^A-Z2-9]', '', code.upper()).encode(), 128, salt, b'd1-xb1 bridge 2'); return [ChaCha20Poly1305(k[i:i + 32]) for i in (0, 32, 64, 96)]
 class Wire:
     """One TCP connection to the other PC with keys of its own. first: we called."""
@@ -1060,8 +1076,9 @@ def main():
     if PARTY and a == ['join']: a += [os.environ['D1_AT'], os.environ['D1_CODE']]      # not on the command line, where every program on this PC can read it
     if len(a) == 2 and a[0] == 'invite': return print(invitation(a[1], os.environ['D1_CODE'].strip()))
     if not a or a[0] not in ('host', 'join') or a[0] == 'join' and len(a) < 3: sys.exit(__doc__)
-    if PARTY and a[0] == 'join': return join_party(places(a[1]), a[2], int(os.environ['D1_ME']), Hole(int(o.get('HOLE', 0))))
+    if PARTY and a[0] == 'join': prove(); return join_party(places(a[1]), a[2], int(os.environ['D1_ME']), Hole(int(o.get('HOLE', 0))))
     port = int(o.get('PORT', 31200)); h = a[0] == 'host'; mine, theirs = numbers(o.get('MINE', '1-6' if h else '7')), numbers(o.get('THEIRS', '7-11,26-31' if h else '1-6'))
+    prove()
     try:
         if h:
             code = os.environ.get('D1_CODE') or todays(os.environ.get('D1_CODEFILE')); PARTY or say('CODE for the other PC:', code); host(port, mine, theirs, [x for x in (code, os.environ.get('D1_CODE2')) if x], int(o.get('ALSO', 0)))
