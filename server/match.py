@@ -217,7 +217,7 @@ class Game:
         """What a console reports of the map's things."""
         g = (p[0] << 8 | p[1]) >> 7 & 255                # one bit, then the generation it speaks of
         if g != getattr(host, "gen", 0): host.gen = g; host.seen, host.shown = {}, {}; s.log(f"   seat {host.seat} is in generation {g}")
-        try: new = schema.senses(p, host.seen)
+        try: new = schema.senses(p, host.seen, host.__dict__.setdefault("came", {}) if getattr(s, "WALKS", False) else None)
         except (schema.Unknown, LookupError, ValueError, ArithmeticError, struct.error) as e: new = []; host.seen.get("no") == str(e) or s.log(f"   seat {host.seat}: report not read ({e}), {len(p)} bytes: {p[:40].hex()}"); host.seen["no"] = str(e)
         for k, m in new:
             if k[1] == OBJECT and s.phase == PLAY and k in s.placed and k not in s.coming and k in s.special + s.heavy and host.seat == s.holder and m[4] == 0 and m[0] == s.placed[k] & 255 and k in s.standing:
@@ -320,6 +320,10 @@ class Game:
         # rounds (27 Dec 2026: Clash 8.0 to 9.4 s for a rule of 3.5, Salvage 11.3 to 12.8 for 7). Allowed beforehand to everybody who has been in the match once; the first arrival and the rounds stay as they were.
         if s.phase == PLAY and not s.rule.get("rounds") and n in s.__dict__.get("here", ()): v[0x70] = 1
         return t, v
+    def prize_row(s, v, at, h):
+        """What was won, for the end screen (layout and place: the astra notes of 27 Dec 2026): at most four, each {sort, item object, how many, content}."""
+        for j, (c, item) in enumerate(s.__dict__.get("prizes", {}).get(h.join[0x20:0x28][::-1].hex(), ())):
+            if len(item) == 184: put(v, at + 272, "i", j + 1); q = at + 288 + 224 * j; put(v, q, "I", 0x808019A8); v[q+16:q+200] = item; put(v, q + 200, "ih", 1, c)
     def score(s):
         """The scoreboard: per player and team, and the match clock (needs the host's id to run)."""
         for n, h in s.seats.items():             # a player's record may arrive after the board, which is when the game counts the fallen: once more a little later
@@ -328,8 +332,7 @@ class Game:
         v = bytearray(0x4D50); seats = sorted(s.seats.items()); put(v, 0, "i", len(seats)); rounds = bool(s.rule.get("rounds")); mode = family(s.rule.get("name")); own = {} if rounds else CELLS.get(mode, {}); cells = 47 if rounds else max(40, *(c + 1 for c in own.values())) if own else 40
         for i, (n, h) in enumerate(seats):
             at = 0x10 + 0x4A0 * i; v[at:at+8] = h.join[0x28:0x30][::-1]; put(v, at + 0xC, "i", cells); v[at+8] = s.__dict__.get("row8", n not in s.__dict__.get("down", ()));      # alive, for "last guardian standing"
-            for j, (c, item) in enumerate(s.__dict__.get("prizes", {}).get(h.join[0x20:0x28][::-1].hex(), ())):      # what was won, for the end screen (layout and place: the astra notes of 27 Dec 2026): at most four, each {sort, item object, how many, content}
-                if len(item) == 184: put(v, at + 272, "i", j + 1); q = at + 288 + 224 * j; put(v, q, "I", 0x808019A8); v[q+16:q+200] = item; put(v, q + 200, "ih", 1, c)
+            s.prize_row(v, at, h)
             x = s.stats[n]; b = x.get("before", {})
             y = {**x, "kd_ratio": x["kills"] / max(1, x["deaths"]), "round_kills": x["kills"] - b.get("kills", 0), "round_deaths": x["deaths"] - b.get("deaths", 0), "round_revives": x.get("revives", 0) - b.get("revives", 0)}
             for name, slots in COLUMNS.items():

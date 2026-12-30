@@ -18,7 +18,7 @@ print('BAP self-test: pass')
 import near, objects
 class Me:
     raw, gear, nodes, flags, n = "", {}, {}, [], 0
-    def delivery(s, f): s.n += 1; return bytes(20)
+    def delivery(s, f, **k): s.n += 1; return bytes(20)
     def policy(s): return None
 m = Me(); quiet = lambda *a: None; near.look_of(m, 0, quiet); near.look_of(m, 0, quiet); assert m.n == 1
 objects.SEEDS[1] = "01"; near.look_of(m, 0, quiet); assert m.n == 2, "a changed roll"; m.nodes = {1: "1"}; near.look_of(m, 0, quiet); assert m.n == 3, "a changed perk"; print("look test: pass")

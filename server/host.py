@@ -3,7 +3,7 @@
 Messages from the game come in 0x08, ours go out in 0x09; each has a number (see NAMES) and a body packed by schema.py.
 Offsets and rules from the reference project (ps4/design/activity-host.md, activity-launch.md, crates/d1-activity-host, GPL-2.0-or-later); this is a rewrite."""
 import os, random, struct, threading, time
-import near, schema, match
+import near, schema, match, beyond
 HERE = os.path.dirname(os.path.abspath(__file__)); HOST_ID = near.HOST_ID; EMPTY = 0x811C9DC5   # hash of ""
 REQUEST, JOIN, RESULT, STATE, SLOTS, MEMBERS = 0x808009C5, 0x80800E98, 0x80800A58, 0x80800E76, 0x80800DEF, 0x808009ED
 NAMES = {42: "new generation", 0: "object slots", 1: "activity state", 2: "world clock", 3: "join request", 4: "join result", 5: "match phase", 6: "senses", 11: "members", 12: "reserve a seat", 13: "release a seat", 14: "leaving", 15: "still here", 17: "send the state again",
@@ -47,6 +47,7 @@ class Match:
         log(f"   MATCH: {ACTIVITIES.get(s.mode, {}).get('name')} ({s.mode}) on {a.get('name')} ({s.index}), world {a.get('world')}" + ("" if w else ": WORLD NOT KNOWN") + f", options {s.options}")
         s.region = int(a.get("start_region", "0")) if a.get("start_region", "-").isdigit() else 0
         if str(a.get("world")).startswith("city_tower") and os.environ.get("D1_REGION"): s.region = int(os.environ["D1_REGION"])      # a test: 16 the hangar, 0 Tower North
+        beyond.begin(s, a, w, log)
         if str(a.get("world")).endswith("mercury_social"): s.region = 8      # the landing spot is in the second area; started in the first, nobody ever appears (26 Dec 2026)
     def state(s):
         m = bytearray(schema.SIZE[STATE][0]); w = s.world; m[0] = 1
@@ -55,7 +56,7 @@ class Match:
             for r in w["chosen"].split(","):
                 if r.strip("-"): lo, _, hi = r.partition("-"); m[0x14+int(lo):0x15+int(hi or lo)] = bytes(int(hi or lo) - int(lo) + 1)   # 0 = used
             put(m, 0x5c, "I", int(w["private_checksum"], 16)); name = w["world"].encode(); m[0x688:0x688+len(name)] = name
-        put(m, 0x54, "II", s.region, EMPTY); m[0x5f4:0x680] = s.chosen; put(m, 0x520, "Q", s.born); put(m, 0x680, "Hhi", s.index, s.mode, 0); return m
+        put(m, 0x54, "II", s.region, getattr(s, "spawn", EMPTY)); m[0x5f4:0x680] = s.chosen; put(m, 0x520, "Q", s.born); put(m, 0x680, "Hhi", s.index, s.mode, 0); return m
 CURRENT = globals().get("CURRENT", [None])   # kept when this file is loaded again; the last match asked for
 SLICES, BUNDLES = table("slice-sets.tsv"), table("bundles.tsv"); LIFETIME = 0x10; GO = 3
 def records(world, region):
@@ -74,7 +75,7 @@ def game_for(m, log):
     """The running match, or a new one when nobody is left in the old one."""
     g = GAMES.get(HOST_ID)
     if g is None or not g.seats or g.phase >= match.RESULTS or g.asked is not m:
-        w = m.world; g = GAMES[HOST_ID] = (match.Place if ACTIVITIES.get(getattr(m, "index", m.mode), {}).get("type") == "ACTIVITY_TYPE_SOCIAL" else match.Game)(records(w["world"], m.region), int(w["bubble_count"]), match.rules(ACTIVITIES.get(m.mode, {}).get("name"), m.options), log, w["world"]); g.asked = m; g.hold(getattr(m, "expected", []))
+        w = m.world; g = GAMES[HOST_ID] = (beyond.place(getattr(m, "index", m.mode), ACTIVITIES.get(getattr(m, "index", m.mode), {}), w["world"]) or (match.Place if ACTIVITIES.get(getattr(m, "index", m.mode), {}).get("type") == "ACTIVITY_TYPE_SOCIAL" else match.Game))(records(w["world"], m.region), int(w["bubble_count"]), match.rules(ACTIVITIES.get(m.mode, {}).get("name"), m.options), log, w["world"]); g.asked = m; g.hold(getattr(m, "expected", []))
     return g
 class Host:
     """One game's connection to the host."""
@@ -83,17 +84,21 @@ class Host:
         p = schema.encode(tag, image, lead=lead)
         s.t.log(f"HOST -> {NAMES[kind]} ({kind}), {len(p)} bytes") if kind != 1 or not s.last else None
         s.t.send(struct.pack(">HIBQII", 9, s.n, 1, HOST_ID, kind, len(p)) + p); s.n += 1; s.last = time.time()
-    def tower(s): return ((s.match.world or {}).get("world") or "").startswith("city_tower")
+    def tower(s): return ((s.match.world or {}).get("world") or "").startswith("city_tower") or s.enemies()
+    def enemies(s): return getattr(s.game, "WALKS", False)      # a place with the game's enemies (pve.py): its areas are walked like the Tower's
     key = 1; goal = None      # the number of the area change this console is at, and where it is going
     def walks(s, p):
         """Message 21: only what is new of where a console is (+0xB8) and goes (+0x158 its descriptor, +0x160 the area), the number of the change (+0x1F8) and how far it is (+0x1FA). One bit comes before everything (Project Tiger, d1-activity sensors/client_auth.rs)."""
         r = schema.Reader(p); m = bytearray(schema.SIZE[0x80800C56][0]); no = set()
         try: r.take(1) and schema.walk(0x80800C56, m, 0, r, no)
         except (schema.Unknown, IndexError): return False      # its first one, of the session, says nothing about areas
+        if 0x200 not in no: s.anew_ = (m[0x200], m[0x201]); beyond.ON and s.t.log(f"   seat {s.seat}: a new start, stage {m[0x200]}, number {m[0x201]}")
+        if 0xB8 not in no: s.stands = struct.unpack_from("<i", m, 0xC0)[0]; s.stood = time.time(); beyond.ON and s.t.log(f"   seat {s.seat} stands in area {s.stands}")
         if 0xB8 in no and not any(m[0x158:0x1FB]) and not no & {0x158, 0x1F8, 0x1F9, 0x1FA}: return False      # nothing about areas at all
         key = m[0x1F8] if 0x1F8 not in no and m[0x1F8] else s.key; goal = struct.unpack_from("<i", m, 0x160)[0] if 0x158 not in no else s.goal; new = (key, goal) != (s.key, s.goal); s.key, s.goal = key, goal; return new
     def keys(s):
         """How far from a console's present number the areas are listed. Seven of them fit. Until 27 Dec 2026 they were 1 to 7 for everybody: after the seventh change the way on was shut."""
+        if s.enemies(): return range(0, 7)      # up to 29 areas: the change that is under way comes first
         return range(-1, 6) if min([h.key for h in (s.game.seats.values() if s.game else [s])]) > 1 else range(0, 7)
     def members(s):
         """Everybody in the match, each as they introduced themselves; the console that runs the map's things hosts the fight."""
@@ -105,9 +110,10 @@ class Host:
             j = h.join; at = 8 + 0x250 * n; m[at:at+0x28] = j[0x10:0x38]; m[at+0x28:at+0xe0] = j[0x38:0xf0]; mask |= 1 << n; inside |= h.playing << n
             m[0x2e48+0x38+n] = h.key if s.tower() else 1                                                                    # in this area since their first change
         if s.tower():      # the Tower's other areas: a console goes into one when it finds it here with the number of its own next change (Project Tiger, docs/activity/world-loading.md)
-            for z, (area, off) in enumerate([(a, k) for k in s.keys() for a in (24, 16, 0, 8, 32) if (a, k) != (s.match.region, 0)][:38]):
+            for z, (area, off) in enumerate([(a, k) for k in s.keys() for a in (s.game.ways(s) if s.enemies() else (24, 16, 0, 8, 32)) if (a, k) != (s.match.region, 0)][:38]):
                 at = 0x2e48 + 0xd8 * (z + 1); put(m, at, "i", area); m[at+0x38:at+0x38+20] = bytes((seats[n].key if n in seats else 1) + off & 255 for n in range(20))      # each console has numbers of its own: two people do not walk about equally much
             put(m, 0x2e48 + 0xd8 * (z + 2), "i", -1)
+        if s.game and s.game.__dict__.get("move"): q, a, _ = s.game.move; m[0x5010] = q; put(m, 0x5018, "iI", a, s.game.spawn(a))      # the server sends everybody to another area (mission.py)
         g, w = s.game.__dict__.get("anew", (0, 0)) if s.game else (0, 0); m[0x5008], m[0x5009] = g, w                              # everybody back to the start (exe+4E0030): 1 = go dark and clear up, 4 = bring them back, 0 = nothing
         s.told += 1; put(m, 0, "I", s.told); m[0x5020:0x5028] = seats[first].join[0x10:0x18]; put(m, 0x5028, "III", mask, mask | sum(1 << n for n in held), inside); return m
     def raw(s, kind, p, tell=True):
@@ -120,7 +126,9 @@ class Host:
         if kind == 3:
             s.join, _, _ = schema.decode(JOIN, p); s.t.log(f'   introduces itself: {bytes(s.join[:0x100]).hex()}'); r = bytearray(schema.SIZE[RESULT][0]); r[:0x100] = s.join; put(r, 8, "Q", HOST_ID); sid = b"d1-xb1"; r[0x101:0x101+len(sid)] = sid
             put(r, 0x196, "HH", 10000, 2000);   # patience and "still here" interval, ms
-            if s.match.world: s.game = game_for(s.match, s.t.log); s.game.sit(s)
+            if s.match.world: s.game = game_for(s.match, s.t.log)
+            if most := beyond.full(getattr(s.match, "index", -1), s.game, bytes(s.join[0x20:0x28])): r[0x100] = 1; s.game = None; s.say(4, RESULT, r); s.join = None; return s.t.log(f"   NOT LET IN: activity {s.match.index} is for {most} at most")
+            s.game and s.game.sit(s)
             s.say(4, RESULT, r); s.everything(True); threading.Thread(target=s.beat, daemon=True).start()
         elif kind == 17 and s.join: s.everything(False)
         elif kind == 19 and s.join: s.say(0, SLOTS, s.game.numbers(s, int.from_bytes(p[:4], "big")) if s.game else bytes(0x600))

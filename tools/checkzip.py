@@ -10,7 +10,8 @@ R = Path(os.environ.get('D1_ROOT') or Path(__file__).resolve().parent.parent).re
 # ---- names of files. What is in server/data has to be named here: a new file there stops the packing until somebody has decided
 DATA = set('CREDITS.md activities.tsv bundles.tsv endgame.txt faces.json fields.tsv gates.json gear.json guns.json incidents.tsv items.tsv jobs-base.json locked-dyes.tsv matchmaking.json modes.json names.json options.json ornaments.tsv places.json pools.json presets.json quality.json rewards.json '
            'ground.bin rift.json rolls.json roster.json schemas.tsv scripts.zip slice-sets.tsv steps.tsv tower.tsv trees.tsv worlds.tsv geared unarmed zones paths'.split())
-GAMES = set('catalogue.json flavour.json jobs.json icons.bin icons.json drip.json banners.bin'.split())      # pictures and texts of the game: whoever has the game can make them, nobody gets them from us
+GAMES = set('catalogue.json flavour.json jobs.json icons.bin icons.json drip.json banners.bin '
+            'collected.tsv events.tsv flags.tsv itemfacts.tsv jobs-more-base.json jobs-more.json mission missions.tsv newborn.json partysize.tsv pve shop.tsv'.split())      # pictures and texts of the game: whoever has the game can make them, nobody gets them from us. The second line, all for what lies outside the Crucible: numbers and names read out of the game too, whole folders among them
 PATHS = ('.nav', '.net', '.leap', '.starts', '.bad', '.txt')                                                # of server/data/paths; .you, .lanes and .falls are a person's own ways
 NEVER = {'the game or its pictures and texts': [*GAMES, 'icons-*', 'banner.bin', 'recipes*.bin', 'pipes2-*', 'pipelines-*', '*.pkg', '*.xvd', '*.exe', '*.asm', '*.dis', '*.spv', 'all-items.tsv', 'trees.json', 'items.json', 'perks.tsv', 'content-list.bin'],
          'an account or something a player wrote or did': ['account*', '*player.json', 'own.txt', 'who.json', 'who.txt', 'next.json', 'lately.json', 'more.txt', 'mine.txt', 'start.txt', 'peek.txt*', 'ship.txt', 'standing.txt', 'builder.txt', 'loadouts.txt', 'closet.txt*', 'closet.out*', 'closet.say*', 'dismantled.json', 'deleted.json', 'lineup.txt',
@@ -18,7 +19,7 @@ NEVER = {'the game or its pictures and texts': [*GAMES, 'icons-*', 'banner.bin',
          'a way in, or a name of a PC': ['laptop.json', 'laptop-code*', 'invite*', 'address.txt', 'away.txt', 'last.txt', 'pc-names*', 'playit*', 'playit.pid', 'evening.txt', '*.pem', '*.key', '.env', 'id_rsa*'],
          'a log or a recording': ['*.log', '*.out', '*.rec', '*.trk', '*.track', '*.walked', '*.wav', '*.ogg', '*.mp3', '*.flac', '*.wem', '*.bnk', '*.mp4', '*.mkv', '*.gif', '*.png', '*.jpg', '*.jpeg', '*.bmp', '*.webp', '*.dds', '*.tga'],
          'left over from building': ['*.pyc', '*.pdb', '*.obj', '*.lib', '*.orig', '*.rej', '*.bak', '*.zip', '*.pkl']}
-FOLDERS = {'__pycache__', 'target', 'game', 'run', 'latest', 'laptop', 'playit', 'zip27', 'port', 'shots', 'reports', 'facts'}      # facts: what tools/scriptdata.py reads out of one's own game
+FOLDERS = {'__pycache__', 'target', 'game', 'run', 'latest', 'laptop', 'playit', 'zip27', 'port', 'shots', 'reports', 'facts', 'open', 'pvefacts', 'pveopen', 'flights'}      # facts, open: what tools/scriptdata.py and tools/openworlddata.py read out of one's own game; the last three: the same, laid beside a test flight
 FINE = {'user7/account.json', 'user7/player.json', 'start/account.json', 'start/player.json'}      # made up for whoever unpacks it; looked at in people()
 BOOKS = ('tools/catalogue.py', 'tools/gridbook.py', 'tools/gearbook.py', 'tools/mem.py', 'tools/flavour.py', 'tools/jobwords.py', *(f'tools/ui/{f}.py' for f in ('pkg', 'texts', 'icons', 'banners')), *(f'logs/perks/catalogue/{f}.py' for f in ('build', 'texts', 'pkg')), 'logs/iat.json')      # what tools/kit/books.py needs to make the texts and pictures out of the guest's own game files
 OURS = ('d1shim.dll', 'kernelx.dll', 'd1ntx.dll', 'etwplus.dll', 'acphal.dll')
@@ -77,7 +78,7 @@ def sentences():
     return o
 def owners():
     """{size: [files]} of what is private or the game's, to know it again under another name."""
-    s = {int(k): list(v) for k, v in LIST.get('owners', {}).items()}; l = [*R.glob('user*/*'), *R.glob('user/bots/*'), *R.glob('user/playit/*'), *R.glob('logs/you/*'), *R.glob('logs/laptop/*'), *(R / 'server/data' / f for f in GAMES), *R.glob('user*/facts/*.json'), *R.glob('server/data/paths/*.you'), *R.glob('server/data/paths/*.lanes'), *R.glob('game/mount/*.exe'), *R.glob('game/xvd/windows/system32/*.dll')]
+    s = {int(k): list(v) for k, v in LIST.get('owners', {}).items()}; l = [*R.glob('user*/*'), *R.glob('user/bots/*'), *R.glob('user/playit/*'), *R.glob('logs/you/*'), *R.glob('logs/laptop/*'), *(q for f in GAMES for p in (R / 'server/data' / f,) for q in (p.rglob('*') if p.is_dir() else (p,))), *R.glob('user*/facts/*.json'), *R.glob('server/data/paths/*.you'), *R.glob('server/data/paths/*.lanes'), *R.glob('game/mount/*.exe'), *R.glob('game/xvd/windows/system32/*.dll')]
     known = lambda p: 'laptop' not in p.parts or any(fnmatch.fnmatch(p.name.lower(), x) for v in NEVER.values() for x in v)      # logs/laptop also holds copies of our own programs
     for p in l:
         if p.is_file() and known(p) and (z := p.stat().st_size) > 40: s.setdefault(z, []).append(p)      # an empty file or a single number is nobody's
@@ -137,7 +138,7 @@ def inside(b, P, say_bad):
             for w, k, p, u in P:
                 if p.search(l) or u.search(l) or p.search(i.filename.lower().encode()): say_bad(f'{k} ({len(w)} letters) in {i.filename}')
             if m := re.search(rb'[a-z]:[/\\]+users[/\\]+(?!public\b)[a-z0-9._-]{2,}', l): say_bad(f'a folder of a person in {i.filename}')
-STORY = ('server/data/scripts.zip', 'tools/scriptdata.py')
+STORY = ('server/data/scripts.zip', 'tools/scriptdata.py', *(f'server/{f}.py' for f in ('partysize', 'pve', 'mission', 'strike', 'openworld', 'hall')))      # the last six: NAMES of server/beyond.py, which does without them
 def digest(p): return bytes.fromhex(p) if isinstance(p, str) else hashlib.sha256(p.read_bytes()).digest()
 def make_list(out):
     """All of the above in one file. Of the owner's files only sums, of the account only what people() compares."""
@@ -174,6 +175,7 @@ def check(zipname, words_=None, say=print, programs=None, ours=None):
         if parts[0] == 'mac' or parts[:2] == ['tools', 'mac'] and '/'.join(parts[2:]) not in MAC: bad.append((n, 'a file of mac/ that is not named in MAC of tools/checkzip.py, or not at app/tools/mac'))
         if n.startswith('server/data/'):
             if parts[2] not in DATA | GAMES: bad.append((n, 'a new file of server/data: decide, then name it in DATA or GAMES of tools/checkzip.py'))
+            if parts[2] in GAMES: bad.append((n, 'read out of the game: whoever plays makes it from their own copy'))
             if parts[2] == 'paths' and not n.endswith(PATHS): bad.append((n, 'an unknown kind of path'))
         if n in FINE: bad += [(n, x) for x in people(n, b, W)]
         # what it is

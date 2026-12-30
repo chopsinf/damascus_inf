@@ -2,11 +2,11 @@
 """Matchmaking and the Activity Host: what the game asks after Launch. Layouts from the reference project (ps4/design/activity-host.md,
 crates/d1-bap, GPL-2.0-or-later); this is a rewrite. bap.py loads this file again whenever it changes, so answers can be tried while the game runs."""
 import importlib, json, os, struct, time
-import near, schema, match, host
+import near, schema, match, beyond, host
 import lineup
-for m in (schema, match, host): importlib.reload(m)   # this file is loaded again when it changes, and these with it
+for m in (schema, match, beyond, host): importlib.reload(m)   # this file is loaded again when it changes, and these with it
 for g in host.GAMES.values():                             # a running match goes on with the new code
-    g.__class__ = match.Place if isinstance(g, match.Place) or type(g).__name__ == "Place" else match.Game; g.__dict__.setdefault("roster", 0); g.__dict__.setdefault("spare", 6000); g.__dict__.setdefault("held", {}); g.__dict__.setdefault("gone", {}); g.__dict__.setdefault("holder", min(g.seats, default=None)); g.__dict__.setdefault("down", {n for n, x in g.stats.items() if x["deaths"]} if g.rule.get("rounds") else set())
+    g.__class__ = beyond.kind(g) or (match.Place if isinstance(g, match.Place) or type(g).__name__ == "Place" else match.Game); g.__dict__.setdefault("roster", 0); g.__dict__.setdefault("spare", 6000); g.__dict__.setdefault("held", {}); g.__dict__.setdefault("gone", {}); g.__dict__.setdefault("holder", min(g.seats, default=None)); g.__dict__.setdefault("down", {n for n, x in g.stats.items() if x["deaths"]} if g.rule.get("rounds") else set())
     for h in g.seats.values(): h.__class__ = host.Host; h.seen = getattr(h, "seen", {}); h.shown = getattr(h, "shown", {}); h.knows = getattr(h, "knows", g.roster)
 HERE = os.path.dirname(os.path.abspath(__file__)); HOST_ID = near.HOST_ID; PORT = 3075
 def vi(n):

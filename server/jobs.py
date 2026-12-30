@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Bounties and quests of the Crucible's people in the Tower. What one carries lies in account.json, slot "career", "jobs": [{"c": content, "at": [progress of each goal]}]. The table is server/data/jobs.json (tools/jobs.py).
 Picked up with message 901 (buy: vendor, sale; a bounty costs nothing) or 904 (a question of the vendor's: a quest). A bounty lies in backpack slots 262 to 277, a quest in 290 to 321, progress in the item itself at +0x98 (Project Tiger)."""
-import json, os, re, struct, time
+import json, os, random, re, struct, time
 import objects, career
 ID = 0xD100000000010000; BOUNTY, QUEST = range(262, 278), range(290, 322); FILE = os.path.join(objects.HERE, "data", "jobs.json"); CRUCIBLE = 790; NONE = dict(items={}, sales={}, quests={}, turn={})
 def read():
-    with open(FILE, encoding="utf-8") as f: return json.load(f)
+    """jobs.json; with D1_ESTATE jobs-more.json too."""
+    with open(FILE, encoding="utf-8") as f: b = json.load(f)
+    if objects.ESTATE and os.path.exists(MORE):      # the other vendors' bounties and quests, a table beside the first one, which stays as it is
+        with open(MORE, encoding="utf-8") as f: m = json.load(f)
+        for k in ("items", "sales", "quests", "turn", "gone"): b[k] = {**m.get(k, {}), **b.get(k, {})}
+    return b
+MORE = os.path.join(objects.HERE, "data", "jobs-more.json")
 def book():
     try: return objects.once(FILE, read)
     except (OSError, ValueError): return NONE
@@ -29,7 +35,13 @@ def held(player):
         if talk(j["c"]) and not all(j["at"]): j["at"] = [n for _, n in item(j["c"])["need"]]
         elif asked(j["c"]) and done(j) and not j.get("told"): j["at"] = [0 if g in asked(j["c"]) else n for g, n in enumerate(j["at"])]      # from before 28 Dec 2026, when we had it done from the start: the vendor asks only while his goal stands at 0, and one that was really over would not be carried any more
     return l
-def talk(c): i = item(c); return bool(i and not asked(c) and len(i["need"]) == 1 and re.match(r"(Speak|Return|Go back|Visit)\b", i["text"]))      # ours: what the game's servers counted there is not known
+CROSSED = r"(Speak|Return|Go back|Visit)\b"
+def talk(c):
+    """ours: what the game's servers counted there is not known"""
+    i = item(c)
+    if not i or asked(c) or len(i["need"]) != 1: return False
+    if not objects.ESTATE: return bool(re.match(CROSSED, i["text"]))
+    return int(c) not in waits() and bool(re.match(r"(Speak|Return|Go back|Visit|Talk to|Accept the|Requisition a|Check on the status|Tell Tyra|Take the (Echoes|schematic)|The Speaker would like|Find the New Iron Banner)\b", i["text"]) or i["name"].startswith("Talk to "))
 def seen(player, j):
     """How far it is, with what the match going on has added so far. That part is only shown, never written down: count() does that once, at the end."""
     v = getattr(player, "live", None); return v["at"].get(j["c"], j["at"]) if v and time.time() < v["until"] else j["at"]
@@ -41,6 +53,59 @@ def places(player):
         if room and j.get("s") not in room: j["s"] = next((k for k in room if k not in used), None); used.add(j["s"])
         if room and j["s"]: r.append((j["s"], j["c"], 0xD100000000010000 + j["c"], seen(player, j)))
     return r
+def waits(): return {} if not objects.ESTATE else objects.once(os.path.join(objects.HERE, "data", "events.tsv"), read_waits)
+def read_waits():
+    """{step of a quest: {goal: (what, of what)}}: what moves it outside the Crucible (tools/questevents.py)."""
+    r = {}
+    try:
+        with open(os.path.join(objects.HERE, "data", "events.tsv"), encoding="utf-8") as f:
+            for a in (l.rstrip("\n").split("\t") for l in f):
+                if a[0].isdigit(): r.setdefault(int(a[0]), {})[int(a[1])] = (a[2], a[3])
+    except OSError: pass
+    return r
+# whose reputation a card names -> the track of it: Vanguard, Eris Morn, Gunsmith, House of Judgment, Queen's Wrath, Iron Banner, Cryptarch
+REPUTATION = {796: 133, 2619: 130, 4382: 193, 3627: 191, 3626: 192, 789: 131, 788: 129}
+def reward(player, t, r, picked=None):
+    """What stands on the card of a bounty or of a finished step. -> (Crucible reputation, [what was given])"""
+    k = career.of(player); career.learn(player, sum(n for c, n in t["gives"] if c == 792))
+    if not objects.ESTATE: s = k.setdefault("standing", {}); s["133"] = s.get("133", 0) + sum(n for c, n in t["gives"] if c == 796); more = []
+    else: more = [objects.called(h) for c, n in t["gives"] if c in REPUTATION for h in career.esteem(player, REPUTATION[c], n, r)]
+    fame = sum(n for c, n in t["gives"] if c == CRUCIBLE); before = career.rank(k["fame"]); k["fame"] += fame; got = []
+    for _ in range(career.rank(k["fame"]) - before): c = career.give(player, "crucible", r, source="package"); c and got.append(objects.called(c))
+    return fame, more + got + career.spoils(player, t["name"], t["gives"] if picked is None else [x for x in t["gives"] if x[0] not in (*career.UPGRADE, *LABELS, picked)], r)
+def onward(player, j, log=print, r=random):
+    """A finished step of a quest: what stands on its card, and the next one in its place, which may be finished already (a level that is reached, something one wears)."""
+    l = held(player)
+    if not objects.ESTATE:
+        i = item(j["c"])
+        if done(j) and i["kind"] == 12 and item(i["next"]): player.tell(ID + j["c"], 11); player.tell(ID + i["next"], 4); log(f"   JOBS: next step {item(i['next'])['name']}"); l[l.index(j)] = dict(new(i["next"]), s=j.get("s"))
+        return
+    while (i := item(j["c"])) and i["kind"] == 12 and done(j) and item(i["next"]) and not talk(j["c"]):
+        reward(player, i, r); player.tell(ID + j["c"], 11); player.tell(ID + i["next"], 4); log(f"   JOBS: next step {item(i['next'])['name']}"); n = dict(new(i["next"]), s=j.get("s")); l[l.index(j)] = n; j = n; ready(player, j)
+def ready(player, j):
+    """Goals that are reached before one begins."""
+    import story
+    for k, (what, of) in waits().get(j["c"], {}).items():
+        if k < len(j["at"]) and what == "equip" or what == "level" and (not player.novice() or story.level(player) >= int(of)): j["at"][k] = item(j["c"])["need"][k][1]
+    i = item(j["c"]); x = re.match(r"Fully upgrade the (\w+) subclass", i["text"]); y = re.search(r"Iron Banner Rank (\d)", " ".join(i["goals"]))
+    if x and len(j["at"]) == 1 and (not player.novice() or any(objects.book().get(objects.kind(int(h)), {}).get("name") == x[1] and story.rank(objects.book()[objects.kind(int(h))]["track"], n) >= 28 for h, n in player.slots[player.at].get("skill", {}).items())): j["at"] = [i["need"][0][1]]
+    if y and len(j["at"]) == 1 and story.rank(131, career.of(player).get("standing", {}).get("131", 0)) >= int(y[1]): j["at"] = [i["need"][0][1]]
+def scrapped(player, h):
+    """A gun was taken apart, for a step of the Gunsmith's quests that asks for parts of one sort of gun. How many parts one gives nobody knows: one, a legendary two. OURS."""
+    g = objects.book().get(objects.kind(h), {}); n = {"rare": 1, "legendary": 2}.get(g.get("rarity"), 0)
+    for j in list(held(player)):
+        i = item(j["c"])
+        if n and (x := re.match(r"Dismantle Rare or Legendary ([\w ]+?)s to salvage", i["text"])) and x[1] == g.get("type") and not done(j): j["at"][0] = min(i["need"][0][1], j["at"][0] + n); onward(player, j)
+def event(player, what, of, log=print, r=random):
+    """Something was done outside the Crucible: "activity" and its world, "level" and which. Whoever runs missions, strikes and raids calls story.done, and that comes here. -> True if a quest went on."""
+    if not player.slots: return False
+    with player.lock:
+        hit = False
+        for j in list(held(player)):
+            for k, (a, b) in waits().get(j["c"], {}).items():
+                if a == what and (int(b) <= int(of) if a == "level" else b == of) and k < len(j["at"]) and j["at"][k] < (n := item(j["c"])["need"][k][1]): j["at"][k] = n; hit = True; log(f"   JOBS: {item(j['c'])['name']} {j['at']}")
+            done(j) or ready(player, j); onward(player, j, log, r)
+        hit and player.save(); return hit
 CLASS = {0: 2509, 1: 2487, 2: 2516}      # "a Titan, a Hunter, a Warlock": what the vendors ask for class goods
 def flags(player):
     """What the vendors want to know: the class, and which weekly or daily bounties are done until the shelf is new (each has a flag of its own that hides it, jobs.json "gone")."""
@@ -59,7 +124,7 @@ def take(player, c):
     if not i: raise ValueError(f"{c} is no bounty or quest known here")
     if any(j["c"] == c for j in l): raise ValueError(f"{i['name']} is carried already")
     if sum((item(j["c"]) or {}).get("kind") == i["kind"] for j in l) >= len(BOUNTY if i["kind"] == 4 else QUEST): raise ValueError("no room for more")
-    l.append(new(c)); player.tell(ID + c, 8 if i["kind"] == 4 else 4); player.save(); return f"picked up {i['name']}: {i['text']}"
+    l.append(new(c)); player.tell(ID + c, 8 if i["kind"] == 4 else 4); objects.ESTATE and (ready(player, l[-1]), onward(player, l[-1], lambda *a: None)); player.save(); return f"picked up {i['name']}: {i['text']}"
 def shut(player, now=None):
     """The flags of the bounties handed in that are off the shelf until it is new, the latest last."""
     return [int(f) for f, until in career.of(player).get("shut", {}).items() if until > (now or time.time())] if player.slots else []
@@ -88,7 +153,7 @@ def prize(player, l, pick):
     if unknown(x):
         if len({y[1] for y in l}) > 1: raise ValueError(f"the reward {x[1]}, {x[2]} of it, cannot be kept here yet")      # there is another to choose
         return x      # visit() writes it down as owed
-    have = player.has() | {*player.vault, *player.post()}
+    have = player.all_kinds()
     if x[1] in have and any(y[1] not in have for y in l): raise ValueError(f"{objects.called(x[1])} is there already, a second one cannot be kept here: choose another")
     return x
 def visit(player, e, pick=-1, r=None):
@@ -104,7 +169,7 @@ def visit(player, e, pick=-1, r=None):
         if g < 0 and not over: raise ValueError(f"{i['name']} is not finished, {at}")
         x = prize(player, l, pick); j.update(at=at, told=1); new = ""      # the reward first, then the step's end, which writes both down in one go: whatever stops the server in between, neither is there without the other
         if x and unknown(x): career.of(player).setdefault("owed", []).append([x[1], x[2], c]); new = f", and {x[2]} of {x[1]} is owed"
-        elif x and x[1] not in player.has() | {*player.vault, *player.post()}: new = f", and {objects.called(x[1])}, {career.grant(player, x[1], r or __import__('random'), 8, 'vendor')}"
+        elif x and x[1] not in player.all_kinds(): new = f", and {objects.called(x[1])}, {career.grant(player, x[1], r or __import__('random'), 8, 'vendor')}"
         z = (end(player, ID + c, x and x[1]) if over else f"{i['name']} {at} of {need}") + new
         if over and item(i["next"]): player.tell(ID + c, 11); player.tell(ID + i["next"], 4)
         player.save(); return z
@@ -114,7 +179,10 @@ def answer(player, vendor, question, pick=-1):
     if q in ends(): return visit(player, ends()[q], pick)
     c = book().get("turn", {}).get(q)
     if c is not None:
-        j = next((j for j in held(player) if j["c"] == c), None)
+        j = next((j for j in held(player) if j["c"] == c), None); w = VISITS.get(c, {}).get(vendor) if objects.ESTATE else None
+        if j and w is not None:      # one step, several people to see
+            j["at"][w] = item(c)["need"][w][1]
+            if not done(j): player.save(); return f"{item(c)['name']}: {item(c)['goals'][w]}, done"
         if not j: raise ValueError(f"{(item(c) or {}).get('name', c)} is not carried")
         if not done(j): raise ValueError(f"{item(c)['name']} is not finished, {j['at']}")
         return end(player, ID + c)
@@ -126,6 +194,7 @@ def answer(player, vendor, question, pick=-1):
     if o and any(k.get(str(v)) != 0xFFFFFFFF for v in o[1]): raise ValueError(f"{i['name']} comes after another quest")
     if i and i.get("line") and career.of(player).get("lines", {}).get(str(i["line"][0])) == 0xFFFFFFFF: raise ValueError(f"{i['name']} was finished before")
     return take(player, c)
+VISITS = {8234: {38: 0, 37: 1, 35: 2}}      # "Welcome to the Reef": Variks, Master Ives, Brother Vance
 def values(player):
     """[(value number, how far)] of the quests, for messages 503 and 205: 100 for the first step, 200 for the second ..; the vendors stop offering a quest that is not at 0. A finished one is -1 (Project Tiger, docs/state/vendors.md)."""
     if not player.slots: return []
@@ -144,8 +213,10 @@ SEEN = {"Primary Kills": "0xa0ad4e14", "Special Kills": "0x097bc9f5", "Special W
         "Guardian Kills": "0x73a708f3", "Arc Ability Kills": "0x77679197", "Solar Ability Kills": "0xc4956342", "Void Ability Kills": "0x38c771fb", "Blink Strike Kill": "0xb0dc6519", "Shoulder Charge Kill": "0x1e4a15c7", "Scorch Kill": "0xd6e5b280", "Smoke Kill": "0x290f1f22"}
 # name of a goal -> what the console's report of a kill calls it (match.py tally): the game's own table of kills (tag 0x81656529), its labels found by Project Tiger (d1-oracle incident_defs.rs); checked against 2,946 kills of ours, no contradiction. Fusion rifle, sidearm and sword: not one in our logs yet
 MELEE = ("0x1389b1ca", "0x1de23d6a", "0xfb76245a")      # melee; the throwing knife and Thunderstrike have numbers of their own
+ELSEWHERE, HERE = re.compile(r"\b(Fallen|Hive|Vex|Cabal|Taken|SIVA|Splicers?|[Ss]trikes?|[Pp]atrols?|[Mm]issions?|[Rr]aids?|Prison of Elders|enem(y|ies)|minions?|Dreadnaught|Plaguelands|Archon.s Forge|Court of Oryx)\b"), re.compile(r"Guardian|Crucible|any activity|opponent|PvP|match|Trials|Iron Banner|enemy (Rift|Runner|team|player)|playlist")      # what is said on the cards of the Vanguard's, the Reef's and the Iron Lords' people is not done in a match
 def goal(name, text, m):
     """What one finished match adds to a goal, by its name on the card and the words above it. None: not counted here yet."""
+    if objects.ESTATE and ELSEWHERE.search(text) and not HERE.search(text): return None
     n = plain(name, text, m); return rough(name, text, m) if n is None else n
 SUPER = {"Arc Blade Multikill": "0x9afdf531", "Golden Gun Multikill": "0x3f134b50", "Fist of Havoc Multikill": "0x805960da", "Hammer of Sol Multikill": "0x5b090dce", "Stormtrance Multikill": "0x49bb9cd7", "Nova Bomb Multikill": "0x9a695cc1", "Radiance Multikill": "0x5568fd9d"}
 WORD = {"Throwing Knife Precision Kill": "knife, precise", "Shadowshot Kills": "void super", "Disintegrate Kill": "void melee", "Energy Drain Kill": "void melee", "Sunstrike Kill": "solar melee", "Thunderstrike Kill": "arc melee", "Buffed Kills": "buffed_kill", "Crossfire": "flanked_kill",
@@ -212,7 +283,7 @@ def count(player, m, log=print):
             if g is None: dark.append(name or "a goal without a name"); continue
             j["at"][k] = min(need, max(j["at"][k], g) if once else j["at"][k] + g)
         log(f"   JOBS: {i['name']} {j['at']} of {[n for _, n in i['need']]}{', done' if done(j) else ''}{', not counted yet: ' + ', '.join(dark) if dark else ''}")
-        if done(j) and i["kind"] == 12 and item(i["next"]): player.tell(ID + j["c"], 11); player.tell(ID + i["next"], 4); log(f"   JOBS: next step {item(i['next'])['name']}"); held(player)[held(player).index(j)] = dict(new(i["next"]), s=j.get("s"))
+        onward(player, j, log)
 LIVE = {*SEEN, "Melee Kills", "Heavy Kills in One Life", "Precision Kills in One Life", "Kills", "Kills in One Life", "Strike First", "Payback Kills", "Kills While Leading", "Advantage Kills", "Multikill", "Assists", "Assisted Kills", "Revives", "Zones Captured", "Captures", "Capture Zone B First", "B-Line", *SUPER, *(set(WORD) - {"Relic Salvaged"}), "Relic Salvaged", "Assisted Kill", "Clash Kills", "Rumble Kills", "Skirmish Kills", "Fireteam Kills", "Fireteam Assisted Kills", "Fireteam Revives", "Fireteam Precision Kills", "Fireteam Grenade Kills"}
 LIVE |= {"Kill Credits", "Crests Denied"}
 def live(player, m, log=print):
@@ -230,6 +301,14 @@ def live(player, m, log=print):
     was = old["at"] if old and old["id"] == m["id"] and time.time() < old["until"] else {}; player.live = dict(id=m["id"], at=at, until=time.time() + 45)
     if at != was: log(f"   JOBS so far: {', '.join(item(c)['name'] + ' ' + str(l) for c, l in at.items()) or 'nothing'}")
     return at != was
+# Quests nobody offers: the last step of one -> the first of the next, for characters from the beginning (Project Tiger, server/config/quest-chain.tsv). "A Titan Rises", "Nothing Left but the Fall", "Against the Hive", "Fruit of the Garden"
+AFTER = {7869: 8214, 7861: 8214, 7877: 8214, 8232: 8254}
+FIRST = {130: {"titan": 7863, "hunter": 7855, "warlock": 7871}, 134: 8226}      # after which mission (story.py, its flag) one begins
+def begins(player, flag, log=print):
+    c = FIRST.get(flag); c = c.get(player.cls()) if isinstance(c, dict) else c
+    if c is not None and item(c) and not any(j["c"] == c for j in held(player)):
+        try: log("   JOBS: " + take(player, c))
+        except ValueError as e: log(f"   JOBS: {e}")
 def end(player, i, picked=None):
     """Message 402 for something carried here: handed in if it is finished, given up if not. -> what happened, or None if it is none of ours. picked: what a vendor gave for it."""
     j = next((j for j in held(player) if 0xD100000000010000 + j["c"] == i), None)
@@ -240,15 +319,15 @@ def end(player, i, picked=None):
         if t.get("line") and t["next"] < 0: k.setdefault("lines", {})[str(t["line"][0])] = 0xFFFFFFFF
         v, f = (j.get("from") or [0])[0], book().get("gone", {}).get("%s:%s" % tuple(j.get("from") or (0, 0)))
         if f: k["shut"] = {**{x: u for x, u in k.get("shut", {}).items() if u > time.time()}, str(f): reset(v)}      # off the shelf until it is new
-        if item(t["next"]): held(player).append(new(t["next"]))
+        n = AFTER.get(j["c"], t["next"]); n = n.get(player.cls(), -1) if isinstance(n, dict) else n
+        if not objects.ESTATE: item(t["next"]) and held(player).append(new(t["next"]))
+        elif item(n) and not any(o["c"] == n for o in held(player)) and (n == t["next"] or player.novice()): held(player).append(new(n)); o = held(player)[-1]; ready(player, o); onward(player, o, lambda *a: None)
         for o in list(held(player)):      # some wait for just this
             i = item(o["c"])
             if not i or done(o): continue
             for x, name in enumerate(i["goals"]):
                 if name == "Weekly Bounties Complete" and v == 21 or v == 7 and i["text"].startswith("Complete a bounty given out"): o["at"][x] = min(i["need"][x][1], o["at"][x] + 1)
-            if done(o) and i["kind"] == 12 and item(i["next"]): player.tell(ID + i["next"], 4); held(player)[held(player).index(o)] = dict(new(i["next"]), s=o.get("s"))
-        r = __import__("random"); career.learn(player, sum(n for c, n in t["gives"] if c == 792)); s = k.setdefault("standing", {}); s["133"] = s.get("133", 0) + sum(n for c, n in t["gives"] if c == 796)
-        fame = sum(n for c, n in t["gives"] if c == CRUCIBLE); before = career.rank(k["fame"]); k["fame"] += fame; got = []
-        for _ in range(career.rank(k["fame"]) - before): c = career.give(player, "crucible", r, source="package"); c and got.append(objects.called(c))
-        got += career.spoils(player, t["name"], t["gives"] if picked is None else [x for x in t["gives"] if x[0] not in (*career.UPGRADE, *LABELS, picked)], r)
+            if objects.ESTATE: onward(player, o, lambda *a: None)
+            elif done(o) and i["kind"] == 12 and item(i["next"]): player.tell(ID + i["next"], 4); held(player)[held(player).index(o)] = dict(new(i["next"]), s=o.get("s"))
+        fame, got = reward(player, t, random, picked)
         k["handed"] = k.get("handed", 0) + 1; player.save(); return f"{t['name']} handed in, {fame} reputation, given: {', '.join(got) or 'nothing'}"

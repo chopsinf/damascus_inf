@@ -11,6 +11,7 @@ SIZE = {int(r[0], 16): (int(r[2]), int(r[5] or 0), r[6]) for r in rows("schemas.
 for r in rows("fields.tsv"):
     if r[3] == "1": FIELDS.setdefault(int(r[0], 16), []).append(tuple(int(x) for x in r[4:7] + [r[7], r[8], r[9], r[10]]))
 class Unknown(Exception): pass
+HALF = os.environ.get("D1_FLOATS") == "1"      # a packed float between its ends is the middle of its step: raw N of n bits is (N - 0.5) / (2^n - 2), only 0 and the highest are the ends (Ad Astra, lovingly, Jim, and Project Tiger, each by itself). It touches every such number, in the Crucible too
 ORDERS = (0x80800547, 0x8080047D, 0x80800716, 0x8080040B, 0x80800842, 0x80800335, 0x8080079F, 0x8080051E, 0x80800661, 0x808008D3); ENDS = (0x808007B3, 0x80800453, 0x8080046B)      # snap to, a scripted sequence, sleep, move to, .., 7 set a channel, 8 face, 9 an ability
 WIDE = {2: 1, 3: 1, 4: 2, 5: 4, 6: 8, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4}
 class Reader:
@@ -47,8 +48,8 @@ def walk(tag, m, at, io, absent, count=None):
         elif k in WIDE:
             if k == 11 and 0 < p2 < 32:                      # a float in p2 bits, evenly between `bias` and `bits` (both the pictures of floats): a squad's report has 25 of them
                 lo, hi = (struct.unpack("<f", struct.pack("<I", x & NONE))[0] for x in (bias, bits)); most = (1 << p2) - 1
-                if rd: m[a:a+4] = struct.pack("<f", lo + (hi - lo) * io.take(p2) / most)
-                else: io.put(round((min(max(struct.unpack_from("<f", m, a)[0], lo), hi) - lo) / (hi - lo) * most) if hi > lo else 0, p2)
+                if rd: n = io.take(p2); m[a:a+4] = struct.pack("<f", lo + (hi - lo) * n / most if not HALF or n in (0, most) else lo + (hi - lo) * (n - .5) / (most - 1))
+                else: f = (min(max(struct.unpack_from("<f", m, a)[0], lo), hi) - lo) / (hi - lo) if hi > lo else 0; io.put(round(f * most) if not HALF or f in (0, 1) else min(max(round(f * (most - 1) + .5), 1), most - 1), p2)
                 continue
             w = WIDE[k]; bits = {2: 1, 11: 32}.get(k, bits)
             if rd: m[a:a+w] = ((io.take(bits) - bias) % (1 << 8 * w)).to_bytes(w, "little")
@@ -86,14 +87,16 @@ def fell(b):
         except (Unknown, KeyError): continue
         if (n + 7) // 8 == len(b) and any(m[0x20:0x2C]): return struct.unpack_from("<3f", m, 0x20)
 SENSES = {1: 0x80800357, 2: 0x808005D9, 3: 0x80800830, 4: 0x80800387, 8: 0x80802068, 12: 0x80802C30, 14: 0x80802884, 19: 0x80800F32, 22: 0x80803167, 24: 0x8080048A, 25: 0x808010CB, 26: 0x808029A9, 27: 0x8080077E, 28: 0x808005C3, 37: 0x8080228D, 39: 0x80802B18, 63: 0x8080315E}   # kind of record -> what a console reports of it
-def senses(b, seen):
-    """Message 6: what a console reports of the map's records. seen: {(group, kind, number): image}, updated. -> [(key, image)]; stops at the first kind it cannot read."""
+def senses(b, seen, came=None):
+    """Message 6: what a console reports of the map's records. seen: {(group, kind, number): image}, updated. -> [(key, image)], and in came {key: offsets that were in it}; stops at the first kind it cannot read."""
     r = Reader(b); r.take(10); o = []
     while r.take(1):
         n = bytearray(8); walk(0x808004B1, n, 0, r, set()); key = (int.from_bytes(n[:4], "little"), n[4], int.from_bytes(n[6:8], "little")); t = SENSES.get(key[1])
         if t not in SIZE: raise Unknown(f"report of kind {key[1]}")
         m = bytearray(seen.get(key) or bytes(SIZE[t][0]))
-        if r.take(1): walk(t, m, 0, r, set())
+        no = set(); full = r.take(1)
+        if full: walk(t, m, 0, r, no)
+        if came is not None: came[key] = came.get(key, set()) | ({f[0] for f in FIELDS[t]} - no if full else set())
         r.take(32); seen[key] = m; o.append((key, m))
     return o
 def into(w, tag, m, absent=()): assert len(m) == SIZE[tag][0], (hex(tag), len(m)); walk(tag, m, 0, w, absent)   # add to a bigger message

@@ -20,6 +20,12 @@ project, unchanged: `profile-geared-385-director-c.bin` (here `profile-titan.bin
 - `server/script/host.py`, `server/script/verbs.py`: after `server/crates/d1-bungiescript/src/host` and `src/hks/scheduler.rs` (GPL-2.0-or-later); rewritten in Python.
 - `server/script/sink.py`, `server/script/films.py`, `server/script/__init__.py`: after `server/crates/d1-activity-host/src/script_host` (`sink.rs`, `instance.rs`, `mod.rs`), `raid_runtime.rs`, `lua/convert.rs` and `d1-activity/src/objective_body.rs` (GPL-2.0-or-later); rewritten in Python.
 - `tools/scriptdata.py`: the places of the fields after that project's `bs_bundles.rs` and `sensor_type4_derive.rs` (GPL-2.0-or-later). What it writes comes from the player's own game packages and is in no release.
+- `itemfacts.tsv`, `shop.tsv`, `flags.tsv`, `newborn.json`: numbers read out of the game's own packages by `tools/itemfacts.py`, `tools/shop.py`, `tools/newborn.py`; the places of the fields after Project Tiger (docs/state/vendors.md, grants-and-entitlements.md, native-gear-extract.rs, GPL-2.0-or-later).
+- `collected.tsv`: which flags stand for a found emblem, shader, ship, sparrow, horn or emote, from Project Tiger's server/config/collection-flags.tsv (GPL-2.0-or-later), checked against the packages (`tools/collections_.py`).
+- `pve/plans.json`: where each story mission, strike, patrol and raid begins, from Project Tiger's activity-insertions-0129.tsv (GPL-2.0-or-later); `pve/retail.json`: its public_areas.rs; the other files in `pve/` are made from the game's own packages by tools/pvedata.py.
+- `partysize.tsv`: how many people an activity allows, made from the game's own packages by tools/partysize.py; checked against Project Tiger's fixtures/56578/activities/catalog.json (GPL-2.0-or-later).
+- `missions.tsv`, `events.tsv`: which flag says that a mission is done and which that it is next, which step of a quest waits for which mission: after Project Tiger's docs/catalogs/story-completion-effects.tsv, activity-completion-effects.tsv and quest-objective-events.tsv (GPL-2.0-or-later; `tools/newborn.py`, `tools/questevents.py`).
+- `mission/*.json` and `jobs-more*.json`: the steps of story missions, and the bounties and quests of the other vendors, after Project Tiger (GPL-2.0-or-later; `tools/missiondata.py`, `tools/jobs.py`). None of these tables goes along in a release.
 
 ## Ad Astra
 

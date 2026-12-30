@@ -37,6 +37,7 @@ ACCOUNT = 0xD100000000000001; MINE = ACCOUNT + (OFF << 32)
 MPS = {}                                # console sessions this copy wrote: name -> (properties, itself as a member or "")
 SOUGHT = [0, 0.0]                       # the activity this copy last searched a match for, and when it began to
 OPEN = {"since", "over", "live", "chat", "teams", "few", "sought", "way", "lineup", "mps1", "ads", "who", "look", "standing", "seek", "tale", "now", "seats", "xuid", "ft", "chest"}      # what a server of another PC may ask; the rest is for the game and the tools beside this one
+if os.environ.get("D1_STORY") == "1": OPEN.add("mission")      # mission.py tells everybody's own server
 MOST = 1 << 18                          # more bytes than any honest answer has
 def far(ip):
     """Does this come from another PC? The bridge calls from 127.1.N.N, everything on this PC from 127.0.N.N."""
@@ -246,9 +247,9 @@ def game():
     return next((t for t in reversed(TALKS) if t.home and not t.over and t.player.look), None)
 def look_of(p, fam, log):
     """How this copy's player looks to others, worked out once until something about it changes."""
-    k = repr((fam, p.raw, sorted(p.gear.items()), sorted(p.nodes.items()), clan(), (sorted(mates()), where(), p.policy(), sys.modules['fireteam'].group() if 'fireteam' in sys.modules else ME) if TOGETHER else None, len(p.flags), [sorted(d.items()) for d in (sys.modules['objects'].SEEDS, sys.modules['objects'].ROLLED, sys.modules['objects'].LIGHTS)]))
+    k = repr((fam, p.raw, sorted(p.gear.items()), sorted(p.nodes.items()), clan(), (sorted(mates()), where(), p.policy(), sys.modules['fireteam'].group() if 'fireteam' in sys.modules else ME) if TOGETHER else None, len(p.flags), [sorted(d.items()) for d in (sys.modules['objects'].SEEDS, sys.modules['objects'].ROLLED, sys.modules['objects'].LIGHTS, *((p.slots[p.at].get('skill', {}), {'xp': p.slots[p.at].get('grown', 0)}) if getattr(p, 'slots', None) and p.novice() else ()))]))
     with LOOKING:
-        if k not in LOOKS: d = p.delivery(fam); LOOKS[k] = outward(d) if d else None; log(f"another copy asks for family {fam}: {len(d) if d else 'nothing'}")
+        if k not in LOOKS: d = p.delivery(fam, own=False); LOOKS[k] = outward(d) if d else None; log(f"another copy asks for family {fam}: {len(d) if d else 'nothing'}")
         return LOOKS[k]
 def clan():
     try: return os.stat(os.path.join(os.environ["D1_USER"], "player.json")).st_mtime_ns
@@ -331,7 +332,7 @@ def talks(query, n):
 def answer(path, query, log, body=b"", ip=""):
     """Another server asks. -> bytes, or None for no."""
     if far(ip) and path not in OPEN: turned_away(ip) and log(f"another PC asked for {path[:40]!r}: refused"); return None
-    if far(ip) and path in ("over", "live", "chest") and time.time() - HELD.get(caller(ip), -1e9) > 3600: turned_away(ip) and log("another PC told how a match went that we were not in: refused"); return None      # anybody in the party could have given us wins and losses. An hour: a result may come late
+    if far(ip) and path in ("over", "live", "chest", "mission") and time.time() - HELD.get(caller(ip), -1e9) > 3600: turned_away(ip) and log("another PC told how a match went that we were not in: refused"); return None      # anybody in the party could have given us wins and losses. An hour: a result may come late
     no_game() and watch()
     if path == "seek": return seek().encode()
     if path == "tale": return tale(query)
@@ -348,6 +349,7 @@ def answer(path, query, log, body=b"", ip=""):
     if path == "over": import career; return career.hear(query, log)
     if path == "live": import career; return career.hear(query, log, True)
     if path == "chest": import career; return career.unbox(query, log)      # the host of the Lighthouse: our player opened it
+    if path == "mission" and "mission" in OPEN: import beyond; return beyond.hear(query, log)
     if path == "chat": import chat; return chat.hear(query, log) if not far(ip) or talks(query, caller(ip)) else b"no"
     if path == "standing": return standing().encode()
     if path == "seats": import chat; return json.dumps(chat.seats()).encode()

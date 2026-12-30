@@ -5,7 +5,9 @@
 import sys, os, json, struct; from pathlib import Path
 R = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(R / 'tools/ui')); D = Path(sys.argv[1]).resolve() / 'ps4'; os.chdir(R)
 from pkg import *; import texts
-u = texts.u32; S = Set(); CL = S.tag(0x80a58000); ct = S.tag(u(CL, 0x1d0)); N, f, _ = arr(ct, 8); T = texts.Texts(S, u(CL, 0x370)); WHO = {7, 21, 24, 35}      # the bounty tracker, Shaxx, Arcite 99-40, Brother Vance
+u = texts.u32; S = Set(); CL = S.tag(0x80a58000); ct = S.tag(u(CL, 0x1d0)); N, f, _ = arr(ct, 8); T = texts.Texts(S, u(CL, 0x370)); MORE = os.environ.get('D1_EVERYBODY') == '1'      # everybody in the Tower, the Reef, the Iron Temple and Vestian Outpost who has bounties or quests -> server/data/jobs-more.json and jobs-more-base.json: what they have beside jobs.json, which stays as it is (server/jobs.py reads it with D1_ESTATE=1)
+WHO = {*range(6, 18), *range(20, 31), 35, 37, 38, 39, 120, 121, 122, 123} if MORE else {7, 21, 24, 35}      # the bounty tracker, Shaxx, Arcite 99-40, Brother Vance
+ALONE = {0x79EB42AD, 0x3FE5F79C, 0x0E192786, 0x3E9452A2, 0x5550E80F} if MORE else ()      # Against the Hive, Fruit of the Garden, Legend of the Titan, Hunter, Warlock
 rows = lambda p: [l.rstrip('\n').split('\t') for l in open(p, encoding='utf-8') if l[:1].isdigit()]
 def words(c):
     d = S.tag(u(ct, f + 16 * c + 8)); o = []
@@ -36,6 +38,8 @@ for q, l in steps.items():
     for n, c in l.items(): B[c]['next'] = l.get(n + 1, -1)
 want = set(sales.values()) | {c for c in quests.values() if c > 0} | set(turn.values()); more = set(want)
 while more: more = {B[c]['next'] for c in more if B[c]['next'] in B} - want; want |= more
+for q, l in steps.items() if MORE else ():      # and a quest from its first step on, also those nobody offers: one follows on a mission or on another quest (jobs.py AFTER, FIRST)
+    if q in ALONE or want & set(l.values()): want |= set(l.values())
 turn.update((k, c) for _, k, c in ends if c in want)      # a step of theirs may end with somebody else: Shaxx sends one to the factions
 goals, plain = S.tag(0x80a6000d), S.tag(0x80a5ffeb); n, g0, _ = arr(goals, 8); _, p0, _ = arr(plain, 8); number_of = {u(goals, g0 + 64 * k): k for k in range(n)}      # the goals (64 bytes each, the hash first) and beside them their names on the card (12 bytes each)
 def goal(h):
@@ -57,5 +61,7 @@ for v in WHO:
         if len(o) == 1: gone[f'{v}:{k}'] = o[0]
 for c in items:
     if c in line: items[c]['line'] = line[c]
-json.dump(dict(items=items, sales=sales, quests={k: v for k, v in quests.items() if v > 0}, turn=turn, gone=gone), open('server/data/jobs.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print(len(items), 'items,', len(sales), 'sales,', len(quests), 'questions,', len(turn), 'hand-ins')
-with open('server/data/jobs-base.json', 'w', encoding='utf-8') as f: json.dump(dict(items={c: {k: v for k, v in i.items() if k in ('kind', 'need', 'gives', 'next', 'line')} for c, i in items.items()}, sales=sales, quests={k: v for k, v in quests.items() if v > 0}, turn=turn, gone=gone), f, separators=(',', ':'))      # the same without the game's words: this one goes to friends, whose PC puts in the words of its own game files (jobwords.py)
+quests = {k: v for k, v in quests.items() if v > 0}; NAME = 'jobs-more' if MORE else 'jobs'
+if MORE: old = json.load(open('server/data/jobs.json', encoding='utf-8')); items, sales, quests, turn, gone = ({k: v for k, v in x.items() if str(k) not in old[n]} for n, x in (('items', items), ('sales', sales), ('quests', quests), ('turn', turn), ('gone', gone)))
+json.dump(dict(items=items, sales=sales, quests={k: v for k, v in quests.items() if v > 0}, turn=turn, gone=gone), open(f'server/data/{NAME}.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':')); print(len(items), 'items,', len(sales), 'sales,', len(quests), 'questions,', len(turn), 'hand-ins')
+with open(f'server/data/{NAME}-base.json', 'w', encoding='utf-8') as f: json.dump(dict(items={c: {k: v for k, v in i.items() if k in ('kind', 'need', 'gives', 'next', 'line')} for c, i in items.items()}, sales=sales, quests={k: v for k, v in quests.items() if v > 0}, turn=turn, gone=gone), f, separators=(',', ':'))      # the same without the game's words: this one goes to friends, whose PC puts in the words of its own game files (jobwords.py)

@@ -17,6 +17,10 @@ NAMES = {0x1e: "greeting", 0x19: "login", 0x79: "register for updates", 0x12e: "
 # Never 308 and 3391: both are bans, and closed the Tower and the Lighthouse (Project Tiger's docs/UNLOCK-FLAGS.md; served here until 26 Dec 2026). 305 and 3389 close the patrols, for which there is nothing here.
 # 5810 is Control's place on the Crucible page. The game gives and takes it by itself, a week each in turn with Clash (table 0x80a63adc, new every Tuesday), and every list on our page goes by it (shim/src/director.rs DOOR): so it is always given.
 FLAGS = (98, 5642, 2815, 5810, 2480, 2497, 4998, 2311, 419, 440, 834, 2668, 5021, 5998, 6029, 305, 433, 2539, 2549, 2669, 2670, 3389, 3520, 3527, 3531, 3533, 3534, 3535, 3536, 3544, 3558, 3568, 3587, 3594, 3595)
+if objects.ESTATE: FLAGS = tuple(f for f in FLAGS if f != 2815)      # with the estate a passage to the Trials is there while one is held (career.now); without it everybody has one, always
+if "1" in (os.environ.get("D1_PVE"), os.environ.get("D1_STORY")): FLAGS = (*FLAGS[:2], 435, 2566, *(f for f in FLAGS[2:] if f not in (305, 3389)))      # with the game's enemies (pve.py): 305 and 3389 are what closes the patrols, "activity_failed_to_load_missing_permissions" (seen 28 Dec 2026); 435 and 2566 are asked for by missions, strikes and patrols (read from the running game, 29 Dec 2026, activity 306 refused without them)
+PROLOGUE = os.environ.get("D1_PROLOGUE") == "1"      # tests only: 2838 "the prologue is still to come", without 836 "it was seen" (activity 233 asks for just that). For real it belongs to one character: estate's story.py
+if PROLOGUE: FLAGS = (2838, *FLAGS)
 BASE_503 = "180000000d1000000000000010000000000000000bfffffffffffffffc0000000000000002095806 2f8134f81a3f81b8f8342f8a6cf8d3ff939df976ef978df0220000000100"
 BASE_205 = "1bfffffffffffffffc0000000000000002095806 2f8134f81a3f81b8f8342f8a6cf8d3ff939df976ef978df0220000000100"
 CLOCK = os.environ.get("D1_CLOCK") != "0"      # on for people; tools/env.sh turns it off for copies nobody sits at (the Trials page at weekends gets in the way of their clicks). It needs director.rs of 27 Dec 2026, 07:00: by the clock the playlist above changes, all five are Trials there
@@ -33,7 +37,10 @@ ANSWERS = {104: 0x808018F8, 105: 0x80801702, 305: 0x808016EA, 402: 0x80801953, 4
            701: 0x8080189B, 702: 0x8080194D, 801: 0x80801720, 802: 0x8080183D, 803: 0x80801792, 804: 0x808019EA, 901: 0x80801888, 903: 0x8080183A, 904: 0x808019B8, 905: 0x808019BC, 1201: 0x80801817, 1501: 0x808018A8, 1801: 0x80801042, 1802: 0x80801044, 1803: 0x80801047}   # number -> layout of its reply (reference project, queuez-replication.md)
 def wanted(player):
     """Every flag this character has, the most important first. The first 50 go into messages 503 and 205, the rest into the account's own list (objects.with_money)."""
-    import career, jobs; return list(dict.fromkeys((*FLAGS, *player.flags, *career.flags(player), *jobs.flags(player))))
+    import career, jobs, story
+    if player.beside():      # 503 and 205 are asked for once, before one of the characters is chosen, and stay: what they do not share goes into the account's own list (objects.Player.spare)
+        pages = story.books(); return list(dict.fromkeys((*(f for f in FLAGS if f not in pages), *career.flags(player), *jobs.flags(player))))
+    return [f for f in dict.fromkeys((*FLAGS, *player.flags, *career.flags(player), *jobs.flags(player))) if not PROLOGUE or f != 836]
 def world(n, more=(), values=()):
     """Body of the reply to world server message n, or None when there is no answer yet."""
     if n == 503: return unlocks(BASE_503, 301, sorted(list(dict.fromkeys((*FLAGS, *more)))[:50]), values)
@@ -87,25 +94,36 @@ class Talk:
     def give(s, what, all_=False):
         """The profile again, as a change."""
         s.own((lambda: s.player.delivery(4, False)) if all_ else s.player.change, what)
-    def own(s, make, what):
+    def own(s, make, what, new=False):
         """A delivery about this player: made, numbered and sent in one go. The game throws the player out ("queuez version out of order") if a change does not bear the very next number of its family; a fresh start sets it to 0 (tiger_release_final.exe +649D60).
         So the numbers are counted here, for each family: the player's own (Player.version, plates) also move when somebody else asks how he looks."""
         with s.lock:
-            d = make()
-            if d: f = d[7]; s.vers[f] = 0 if d[20] & 1 else s.vers.get(f, 0) + 1; s.push(d[:16] + struct.pack(">I", s.vers[f]) + d[20:], what)
+            d = make(); f = d[7] if d else None
+            if objects.ESTATE and d and not new and f not in s.vers: s.log(f"   {what}: not sent, the game does not follow family {f} now"); return None
+            if d: s.push(s.number(d), what)
         return d
+    def number(s, d):
+        """The next number of its family on this connection. A fresh start may bear any and is 0; a change that does not follow the last one ends the session."""
+        f = d[7]; s.vers[f] = 0 if d[20] & 1 else s.vers.get(f, 0) + 1; return d[:16] + struct.pack(">I", s.vers[f]) + d[20:]
+    def drop(s, f, root):
+        """Message 0x0e: the game stops following this. Until 28 Dec 2026 it was only said "fine", and everything went on being sent; it asks again (0x0c) and gets a fresh start then."""
+        with s.lock:
+            s.asking.discard((f, root)); s.seen.pop((f, root), None)
+            if root == near.MINE and objects.ESTATE: s.vers.pop(f, None)
     def follow(s, f, root, d):
         """Another player's look, sent again whenever it changes: the game asks only once, and went on showing (and simulating) the old guns and perks."""
         if f not in (0, 6, 7) and not (f == 2 and near.NATIVE): return      # 2: the card a friend's row shows, where they are and whether one can join
-        x = s.seen.get((f, root))
-        if x: x[0] = d
-        else: x = s.seen[f, root] = [d]; threading.Thread(target=s.keep, args=(f, root, x), daemon=True).start()
+        with s.lock:
+            x = s.seen.get((f, root))
+            if x: x[0] = d
+            else: x = s.seen[f, root] = [d]; threading.Thread(target=s.keep, args=(f, root, x), daemon=True).start()
     def keep(s, f, root, x):
         while not s.over:
             time.sleep(2)
             if s.seen.get((f, root)) is not x: return      # the game does not watch it any more
             d = near.delivery(f, root)
-            if d and d != x[0]: x[0] = d; s.push(d, f"family {f} of another player, {root:x}, changed", True)
+            with s.lock:
+                if d and s.seen.get((f, root)) is x and d != x[0]: x[0] = d; s.push(d, f"family {f} of another player, {root:x}, changed", True)
     def watch(s):
         """D1_OWN: hand over the items of that file whenever it changes."""
         s.had = objects.own(), objects.bag()
@@ -136,12 +154,12 @@ class Talk:
                     with open(os.path.join(d, "peek.txt")) as h: q = int(h.read() or 0)
                 except (OSError, ValueError): q = 0
                 if q != peek: peek = q; objects.banner(q or s.player.emblem())
-                if not s.waiting and s.player.gear.get(9) != ship: ship, before = s.player.gear.get(9), ship; before is not None and put("ship.txt", f"{ship}\n")      # gone to the game: the one in orbit is to follow (tryon.rs)
+                if not s.waiting and objects.kind(s.player.gear.get(9)) != ship: ship, before = objects.kind(s.player.gear.get(9)), ship; before is not None and put("ship.txt", f"{ship}\n")      # gone to the game: the one in orbit is to follow (tryon.rs)
                 t = s.player.shelf()
                 if t != told:
                     told = t
                     put("loadouts.txt", t)
-                if s.player.emblem() != worn: worn, before = s.player.emblem(), worn; objects.banner(peek or worn); before is not None and s.own(lambda: s.player.delivery(2, False), "the name plate with another emblem")      # the menu's name card
+                if (w := (s.player.emblem(), *(s.player.stands() if objects.ESTATE else ()))) != worn: worn, before = w, worn; before and before[0] == w[0] or objects.banner(peek or w[0]); before is not None and s.own(lambda: s.player.delivery(2, False), "the name plate with another emblem, level or Light" if objects.ESTATE else "the name plate with another emblem")      # the menu's name card
                 if fireteam.ON and time.time() > crowd_at:      # who is with us changes the card: one row of the roster for all of a fireteam, and how many still have room
                     crowd_at = time.time() + 1; x = fireteam.group(), len(near.mates())
                     if x != crowd: crowd, before = x, crowd; before is not None and s.own(lambda: s.player.delivery(2, False), "the name plate with another fireteam")
@@ -174,7 +192,7 @@ class Talk:
         """The game itself asks again only every 15 seconds, and until then that player is a shimmer without a body: so keep asking for it."""
         for _ in range(120):
             time.sleep(0.5)
-            if s.over: break
+            if s.over or (f, root) not in s.asking: break
             if d := near.delivery(f, root): s.push(d, f"family {f} of another player, {root:x}, late", True); s.follow(f, root, d); break
         s.asking.discard((f, root))
     def run(s):
@@ -199,13 +217,13 @@ class Talk:
             seed, key = os.urandom(12), os.urandom(16); s.send(login_reply(seq, seed, key))
             s.key = aes.AESGCM(key); s.out = Counter(seed); s.inn = Counter(seed[:11] + bytes([seed[11] ^ 1])); s.log("BAP channel is encrypted from here")
         elif kind in (0x79, 0xfa, 0x0e, 0x12e):
+            if kind == 0x0e and len(wire) >= 9 and (objects.ESTATE or fireteam.ON or near.NATIVE): s.drop(*struct.unpack_from(">BQ", wire))
             s.send(reply(kind + 1, seq))
-            if kind == 0x0e and len(wire) >= 9 and (fireteam.ON or near.NATIVE): x = struct.unpack_from(">BQ", wire); s.seen.pop(x, None); s.asking.discard(x)
         elif kind == 0x0c and wire[0] in (6, 7) and (fireteam.ON or near.NATIVE) and struct.unpack_from(">Q", wire, 1)[0] == near.MINE:      # our own fireteam, with everybody's own numbers in it
             s.send(reply(0x0d, seq)); d = fireteam.delivery(wire[0]); d and s.push(d, f"family {wire[0]} of our own", True)
         elif kind == 0x0c:
             f, root = struct.unpack_from(">BQ", wire)
-            s.send(reply(0x0d, seq)); s.home |= f == 4 and root == near.MINE; d = s.own(lambda: s.player.delivery(f), f"family {f}") if root == near.MINE else near.delivery(f, root)
+            s.send(reply(0x0d, seq)); s.home |= f == 4 and root == near.MINE; d = s.own(lambda: s.player.delivery(f), f"family {f}", True) if root == near.MINE else near.delivery(f, root)
             if d and root != near.MINE: s.push(d, f"family {f} of another player, {root:x}", True)
             if d and root != near.MINE: s.follow(f, root, d)
             else:
@@ -220,9 +238,11 @@ class Talk:
             s.log("   " + ", ".join(f"{x.hex()} is {a:#x}" for x, a in zip(ids, who))); s.send(reply(0x18, seq, struct.pack(">HBB", n, b[2], 255) + b[4:4+w*n] + b"".join(struct.pack(">Q", a) for a in who)), True)
         elif kind == 0xab: pass                                          # telemetry takes no reply
         elif kind == 0x0a:
-            other = False; n = struct.unpack_from(">H", b)[0]; import career, jobs; r = world(n, wanted(s.player), jobs.early(s.player)); r and n in (503, 205) and s.log(f"   the date the game gets: {date(r)}")
+            other = sent = False; n = struct.unpack_from(">H", b)[0]; import career, jobs; r = world(n, wanted(s.player), jobs.early(s.player)); r and n in (503, 205) and s.log(f"   the date the game gets: {date(r)}")
             if n == 206:   # fetch family: family + 1 (4 bits), account (64 bits)
-                v = int.from_bytes(wire[2:11], "big"); f, root = (v >> 68) - 1, v >> 4 & (1 << 64) - 1; other = root != near.MINE; d = near.delivery(f, root) if other else s.player.delivery(f)
+                v = int.from_bytes(wire[2:11], "big"); f, root = (v >> 68) - 1, v >> 4 & (1 << 64) - 1; other = root != near.MINE; d = near.delivery(f, root) if other else None if objects.ESTATE else s.player.delivery(f)
+                if not other and objects.ESTATE:      # a delivery like any other: numbered and sent before the next one can be. Its number was not counted until 28 Dec 2026
+                    with s.lock: d = s.player.delivery(f); d = d and s.number(d); s.send(reply(0x0b, seq, b[:2] + objects.fetch_reply(d))); sent = True
                 s.log(f"   wants family {f} of {root:#x}: {'delivered with the reply' if d else 'nothing to give'}"); r = objects.fetch_reply(d)
                 if other and d: s.follow(f, root, d)
             elif n == 501:   # create character: answer with its id; the list and profile follow
@@ -242,7 +262,7 @@ class Talk:
             elif n == 402:      # item action: is it one of a kind? (1 bit), its id (64), its content index (16), which action (32); 1 = dismantle, as in the reference project
                 v = int.from_bytes(b[2:17].ljust(15, b"\0"), "big"); i, a = v >> 55 & (1 << 64) - 1, (v >> 7 & 0xFFFFFFFF) - (1 << 31)
                 import jobs
-                if i == 0xD100000000010000 + career.PASSAGE: career.discard(s.player); s.log("   CARD: thrown away, a new Trials Passage"); s.due = "equip"
+                if i == 0xD100000000010000 + career.PASSAGE: (career.throw if objects.ESTATE else career.discard)(s.player); s.log("   CARD: thrown away, " + ("Brother Vance has a new one" if objects.ESTATE else "a new Trials Passage")); s.due = "equip"
                 elif (z := jobs.end(s.player, i)): s.log(f"   JOB {i:x}, action {a}: {z}"); s.due = "equip"
                 else:
                     try: c = s.player.dismantle(i); s.log(f"   DISMANTLED item {i:x}: content {c}, action {a}"); s.due = "equip"
@@ -272,7 +292,7 @@ class Talk:
                 if near.NATIVE and s.home and now and now != was: s.log(f"   FIRETEAM says the game: free places {now[0]}, who may join {now[2]}, forbidden by {now[3]:#x}, {now[8]} in it"); s.own(lambda: s.player.delivery(2), "the name plate with the fireteam")
             elif n == 701 and s.player.keep_settings(b[2:]): s.log("   settings saved")
             s.log(f"   world server message number {n}:", "NO ANSWER YET" if r is None else f"answered, {len(r)} bytes")
-            if r is not None: s.send(reply(0x0b, seq, b[:2] + r), other)
+            if r is not None and not sent: s.send(reply(0x0b, seq, b[:2] + r), other)
             if s.due == "equip": s.due = None; s.dress("with other gear on")
             if s.due == "gone": s.due = None; s.own(lambda: s.player.delivery(4, False), "the account without the deleted one")      # the list with the cards the game fetches again itself (Project Tiger, publication.rs)
             if s.due == "left": s.due = None; s.again_ = True; s.own(s.player.left, "the account without a character")
