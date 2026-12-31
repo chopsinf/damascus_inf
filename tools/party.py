@@ -18,6 +18,7 @@ import os, sys, time, json, re, socket, struct, subprocess, threading, queue, ha
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault('D1_PARTY', '1'); import bridge, starkeys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PEOPLE = (*range(7, 12), *range(26, 32)); HELP = (*range(2, 7), *range(20, 26)); MOST, CALM = len(HELP), 180; PORT, TUNNEL = 31200, 24454      # where the bridge listens; where the tunnel delivers on this PC
+LOADING = float(os.environ.get('D1_LOADING') or 60)
 PUTTING = threading.Lock()
 def put(f, t):
     """Written whole and replaced: whoever reads it never sees half."""
@@ -150,9 +151,9 @@ class Party:
     def staff(s):
         """The bots who are wanted now: always, also when nobody hosts, except in a friend's game, where the host has some. Until 27 Dec 2026 they came only after HOST A GAME."""
         s.bots = s.number(); c = s.carry()
-        if s.docked and s.state == 'joined' and not s.carrying() and not (c or {}).get('by') and not (c or {}).get('own') and time.time() - s.came < 5: return      # the star is just about to ask for ours: not away and back again
+        if s.docked and s.state == 'joined' and not s.carrying() and not (c or {}).get('by') and not (c or {}).get('own') and time.time() - s.came < LOADING: return      # the star is just about to ask for ours: not away and back again. A minute: until 31 Dec 2026 five seconds, and four bots who had begun to load were ended, for nothing
         n = 0 if s.state in ('joining', 'again') or s.state == 'joined' and not s.carrying() else s.bots      # in a party on a computer without the game one guest brings them, once the host has given that guest their numbers
-        if s.star.key and s.asked is not None and n > s.asked and s.does == 'match': return      # the line to the star broke in a match: ours do not load in the middle of it
+        if s.star.key and s.asked is not None and n > s.asked and s.does == 'match' and not s.carrying(): return      # the line to the star broke in a match: ours do not load in the middle of it. But they do when the star asks for ours: then whoever had brought them has left, and nobody is there to play against (31 Dec 2026: 45 s alone in a Clash, and not one began to load)
         l = tuple((c or {}).get('numbers') or ()) if s.carrying() else ()
         if l != s.dealt and hasattr(s.crew, 'deal'): s.dealt = l; s.crew.deal(l)      # on a star several may bring some: which ones are ours
         if n != s.asked: s.asked = n; s.want(n)

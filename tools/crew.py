@@ -8,7 +8,7 @@ Try it beside a running game, from a terminal: crew.py PERSON=1 BOTS=3 [SECS=900
 import ctypes, json, os, queue, re, subprocess, sys, threading, time, urllib.request; from ctypes import wintypes as w; from pathlib import Path
 FIRST = (2, 3, 4, 5, 6); MORE = (20, 21, 22, 23, 24, 25); MOST = len(FIRST) + len(MORE)      # with one person twelve, a full match of six against six. D1_MORE (tests): five wanted, and six more by themselves for such a list, as in bots.py
 EACH, FREE = 1.1, 3.0                                           # GB counted for a copy (measured 28 Dec 2026 with three in a Clash match: asks for 0.83 to 0.98, in memory 0.9 while loading, 0.13 to 0.25 while playing), and GB that must stay free for the person's game and the PC
-TOOLS = 'crew bots regroup roster people faces together player squad paths memory ground known netpack words team mood wits medic afoot lessons threat bar brain hands'.split()      # the programs this needs, and what of server/data beside the server's own: for the packing of a release, and tools/crewtest.py plays with these alone
+TOOLS = 'crew bots regroup roster people faces together player squad paths memory ground known netpack words team mood wits medic afoot lessons threat bar brain hands wheel'.split()      # the programs this needs, and what of server/data beside the server's own: for the packing of a release, and tools/crewtest.py plays with these alone
 DATA = ('ground.bin', 'zones', 'places.json', 'names.json', 'roster.json', 'faces.json', 'rift.json', 'control.json')
 HIDDEN, LOW = 0x08000000, 0x4000                                # no console window; below normal priority: the person's own game comes first
 KEEP = ('D1_NET', 'D1_HOSTNET', 'D1_MAP', 'D1_MATCH', 'D1_MORE', 'D1_PARTY', 'D1_PARTY_FILE', 'D1_CORES', 'D1_PEOPLE', 'D1_LIVE_BASE', 'D1_WITS', 'D1_LEARNT', 'D1_HANDS', 'D1_HAND', 'D1_START', 'D1_CONTROL', 'D1_PEEK', 'D1_READY_FINGER', 'D1_NOTICE', 'D1_KEEP_GUN', 'D1_LATE_NADE', 'D1_ARRIVE', 'D1_STAND', 'D1_FIT', 'D1_DODGE', 'D1_SCOPE', 'D1_REACT', 'D1_OUTRANGED', 'D1_FAR_HOLD', 'D1_TWO_SHOTS', 'D1_COVERED_WAY', 'D1_SHOOT', 'D1_HOLD_DOOR', 'D1_OTHER_EDGE', 'D1_LANE_SENSE', 'D1_SENSE', 'D1_SAFE_HELP', 'D1_SEEN_NAME', 'D1_BEST_AIM', 'D1_TEAMPLAY', 'D1_CHAT', 'D1_ROAM', 'D1_GROUP', 'D1_CHEAP', 'D1_SCENE', 'D1_AWAIT', 'D1_WAITS')      # the last four: the savings of copies without a picture, to be turned off on somebody's PC without a new version. Everything else D1_.. is the person's own: codes, presses, folders
@@ -56,7 +56,7 @@ class Crew:
         Until 29 Dec 2026 only what Beside had learned: the number came from a setting, and a PC could promise more than it has room for."""
         now = time.monotonic()
         k = len(s.numbers) or MOST; l = [n for n in s.expect() if not s.numbers or n in s.numbers]
-        if s.p and s.wish >= MOST and l and (len(l) < k or k == MOST): s.can = len(l); s.weighed = now      # all that were dealt to us are here: there may be room for more, so it is weighed anew
+        if s.p and s.wish >= MOST and l and (len(l) < k or k == MOST or len(l) > s.can): s.can = len(l); s.weighed = now      # all that were dealt to us are here: there may be room for more, so it is weighed anew. More than was thought: it is known at once (until 31 Dec 2026 one said 1 for a minute while three were there, because the first had been named first)
         elif now - s.weighed > 60: s.can = min(cores(), len(s.copies()) + room(memory(), 0.0, len(s.copies()))); s.weighed = now      # not at every look: other programs take and give memory all the time
         return max(0, min(MOST, s.beside.limit()[0], s.can))
     def there(s): return len(s.copies())
@@ -136,9 +136,9 @@ def real():
     while ok and i + 8 <= n.value and (z := int.from_bytes(b.raw[i + 4:i + 8], 'little')): i += z; k += 1
     return k
 def cores(n=None, r=None):
-    """How many the processor carries. The person's game keeps about five real cores busy, a bot 0.3 to 0.9 of one, its server and head a little (README); the second half of a core is worth about a third of the first. A guess for every PC but the first PC. Until 28 Dec 2026 the halves counted as whole ones: a laptop with 8 real cores was given up to eleven."""
+    """How many the processor carries. The person's game keeps about five real cores busy, a bot 0.3 to 0.9 of one, its server and head a little (README); the second half of a core is worth about a third of the first. A guess for every PC but the first PC. Until 28 Dec 2026 the halves counted as whole ones: a laptop with 8 real cores was given up to eleven. Until 31 Dec 2026 a bot counted as a whole core: a friend's PC with 8 cores and 48 GB free was given five. Measured then, in a match, with its server: 0.1 of a core on the first PC (11 copies), 0.24 on a laptop of 2016; .45 leaves room for loading and the heads."""
     if n is None and os.environ.get('D1_BOTS_MOST', '').isdigit(): return int(os.environ['D1_BOTS_MOST'])
-    n = n or os.cpu_count() or 4; r = r or real() or max(1, n // 2); return max(5 if r >= 6 and n > r else 1, int(r - 5 + .3 * (n - r)))      # six real cores with a second half each carried five before, a very common PC for games: they keep them, and Beside looks after it
+    n = n or os.cpu_count() or 4; r = r or real() or max(1, n // 2); return max(5 if r >= 6 and n > r else 1, min(MOST, int((r - 5 + .3 * (n - r)) / .45)))      # six real cores with a second half each carried five before, a very common PC for games: they keep them, and Beside looks after it
 def shared(r=None):
     """How many beside a game that is drawn by the processor's own graphics: both live on one allowance of power, heat and memory. the second PC (8 real cores, Radeon 860M) had five on 28 Dec 2026: unplayable, and fine at once without. That it carries one is a guess; Beside looks."""
     r = r or real() or (os.cpu_count() or 4) // 2; return 0 if r < 8 else 1 if r < 12 else 3
@@ -259,6 +259,14 @@ class Serve:
     held = [], 0.0      # who waits for room, and when the log was told
     who = ()      # the numbers that are ours, (): all
     STEP = 1.3      # seconds between two starts
+    def fights(s, now):
+        """Is the person in a match? Then one copy loads after another: their pictures count more than the seconds (31 Dec 2026)."""
+        if now - s.__dict__.get('asked_at', 0) > 3:
+            s.asked_at = now
+            try:
+                with urllib.request.urlopen(f"http://127.0.{os.environ.get('D1_NET', '0')}.{s.person}:8090/local/now", timeout=2) as r: s.fight = str(json.loads(r.read(999)).get('doing', '')) == 'match'
+            except (OSError, ValueError, AttributeError): s.fight = False
+        return s.__dict__.get('fight', False)
     def __init__(s, root, person, game=None):
         s.root, s.person, s.standin = root, person, game; s.n = 0; s.copies = {}; s.head = None; s.playing = (); s.changed = 0; s.last = 0; s.said = None; s.words = ''; s.off = 0; s.big = s.small = 0; s.tried = -1e9; s.seated = set(); s.orders = queue.Queue(); s.live = []; s.lock = threading.Lock(); s.spare = 0; s.due = []; s.limit = 99, False, ''
         sys.argv = ['bots.py']; sys.path.insert(0, str(root / 'tools')); os.chdir(root); import bots, regroup, roster, together
@@ -354,7 +362,7 @@ class Serve:
         if fit < len(good): why = 'memory' if left <= most - full else 'processor'
         if why and good[fit:] != s.held[0] and now - s.held[1] > 20: s.held = good[fit:], now; s.say(f"no room yet for {', '.join(map(str, good[fit:]))}: {why}, {free:.1f} GB free, {FREE:.0f} stay free, {owed:.1f} kept for those that load")      # until 30 Dec 2026 the log only showed that nothing happened
         elif not why: s.held = [], s.held[1]
-        if (new or dead) and fit and now - s.last > s.STEP and sum(bool(c.game) and not getattr(c, 'orbit', False) and now - c.began < 80 for c in run) < ONCE: s.last = now; s.begin(dead[0] if dead else Copy(new[0]))
+        if (new or dead) and fit and now - s.last > s.STEP and sum(bool(c.game) and not getattr(c, 'orbit', False) and now - c.began < 80 for c in run) < (1 if s.fights(now) else ONCE): s.last = now; s.begin(dead[0] if dead else Copy(new[0]))
         if not why and len(want) < len(wish) and because != 'wait': why = because
         s.due, s.spare = due, (s.spare or now) if why else 0
         s.words = tight(len(wish), len(due), why, steady(memory())) if why and now - s.spare > 2 else next((f'The bots crash again and again. They are tried once more by themselves. The reason is in app\\logs\\crew.' for c in s.copies.values() if c.fails > 3), '') or s.wrong

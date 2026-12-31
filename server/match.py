@@ -507,6 +507,7 @@ class Game:
             if 0 < s.__dict__.get("recount", 0) < time.time(): s.__dict__["recount"] = 0; s.score()
             s.phase == PLAY and s.bench()
             s.phase == PLAY and s.round()
+            s.phase == PLAY and s.deserted()
             s.phase == PLAY and s.hand()
             s.phase == PLAY and s.dig and s.salvage()
             s.phase == PLAY and s.spark and s.carry()
@@ -889,6 +890,17 @@ class Game:
                 o = [command("wait", y, s.stamp()) if x == "wait" else command("use", EMPTY, 255, -1, int(y)) if x == "use" else command("raw", y) if x == "raw" else command("move", float(y), s.stamp()) for x, y in zip(w[4::2], w[5::2])]; s.place((s.heavy[0][0], OBJECT, int(w[1])), int(w[2]), o, int(w[3]))
             elif w[:1] == ["spark"] and s.spark: s.place([s.spark["flag"], *s.spark["rifts"]][int(w[1])], w[2] == "1", [command("use", EMPTY, 255, -1, 2)] if w[1] == "0" else [command("team", int(w[1]) - 1)])      # spark 0|1|2 1|0: the Spark, team 0's Rift, team 1's: there or not
             elif w[:1] == ["end"]: s.go(RESULTS)
+    def deserted(s):
+        """Two sides without rounds (Clash, Control ..), and everybody of the other one has left for good: the match is over as with rounds, and those who stayed have won. On 31 Dec 2026 somebody stood in a Clash by themselves, after the one with the bots had gone, until they closed the game.
+        Not while an enemy may come back: whose line broke has their seat held as long as ever (leave()), and so has whoever is still on the way (hold()). Only a bot's seat does not count, once it has left: bots follow a search, never into a running match. Who began it alone (to look around, in tests, a private match) stays as long as they like."""
+        if s.rule["teams"] != 2 or s.rule.get("rounds"): return
+        d = s.__dict__; teams = {h.team for h in s.seats.values()}; now = time.time()
+        if len({h.team for h in s.seats.values() if h.playing}) > 1: d["faced"] = True
+        def back(w): g = s.gone.get(w[16:24]); return not g or g["team"] not in teams and copy_of(w[16:24]) not in bot_numbers()
+        if len(teams) != 1 or not d.get("faced") or any(back(w) for w in s.held.values()): d["left_at"] = 0; return
+        if not d.get("left_at"): d["left_at"] = now
+        elif now - d["left_at"] > ALONE:
+            t = min(teams); most = max([p for x, p in s.points.items() if x != t], default=0); s.points[t] = max(s.points.get(t, 0), most + 1); s.log("   GAME: nobody to play against any more, the match is over"); s.tell(GAME_OVER, team=t); s.go(RESULTS)
     def round(s):
         """Modes with rounds (Elimination, Trials). The last team standing gets the round once its enemies have been down for four seconds, then everybody starts again.
         For that the game has a sequence of its own (exe+4E0030), led by two bytes of the members list (host.members): at 1 it goes dark, shows the round's board and waits as many

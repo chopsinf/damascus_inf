@@ -454,6 +454,7 @@ class Link:
         for q in list(s.streams.values()): q.put(None)
 BACK = float(os.environ.get('D1_BACK') or 600)      # whoever handed the bots on gets them back at the earliest after this many seconds, unless nobody else has any: two PCs that both carry fewer than they thought would pass them to and fro
 EMPTY = float(os.environ.get('D1_EMPTY') or 45)      # so long somebody may bring the bots without one of them being there or on the way; then the next one is asked
+QUIET = float(os.environ.get('D1_QUIET') or 60)      # seconds of rest after which somebody new gets some of the bots of the one who carries all (share())
 REST = float(os.environ.get('D1_REST') or 30)      # seconds that nobody may play or search before the bots change hands: up to 0.1.16 a match that loads looks like orbit for some seconds, on a slow PC for longer
 MISSES = 3
 def still(up, before, missed):
@@ -618,7 +619,12 @@ def host(port, mine, guests, codes, also=0):
         few = lambda v, a, b: max(a, min(b, v)) if type(v) is int else a; l = x.get('expect'); w = x.get('names'); k.offer = dict(tells='expect' in x, fits=x.get('fits') is True, deals=x.get('deals') == 'yes', bots=few(x.get('bots'), 0, len(HELPERS)), expect=[n for n in HELPERS if n in (l if isinstance(l, list) else ())], names={n: clean_name(str(w[str(n)]).encode()) or f'Bot {n}' for n in HELPERS if str(n) in w} if isinstance(w, dict) else {}, friend=x.get('friend') if x.get('friend') in ('with', 'against') else 'with', write=x.get('write') == 'yes')
     gave = {}      # number -> when it handed the bots on
     void = {}      # number -> when the bots were taken from it because none came
+    still = [time.time()]      # since when nobody plays, searches or loads
     def none_came(k, sec): return time.time() - void.get(k.theirs[0], -1e9) < sec
+    def busy_(k): return str(states.get(k.theirs[0]) or '').startswith('match')
+    def others(k):
+        """Is there anybody else who could bring them? Only then are they taken from one with whom none came: on 31 Dec 2026 somebody was the only one there and stood without bots for a minute, because none had come once before."""
+        return any(x is not k and x.up and x.offer and x.offer['bots'] > 0 and not none_came(x, BACK) for x in list(links.values()))
     def share(c):
         """Several bring bots together (31 Dec 2026: whoever could carry six made a match for twelve one of three against three). The first, c, gets the front numbers, as many as they promise, the others the rest from the end, so that nobody's change and no number is ever with two. A version that does not know this always begins at 2 (tools/crew.py): it can bring some as long as nobody else has the front."""
         ups = [k for k in list(links.values()) if k.up]; now = time.time()
@@ -627,17 +633,24 @@ def host(port, mine, guests, codes, also=0):
             try:
                 o = k.offer or {}; miss = k.__dict__.setdefault('miss', {}); here_ = set(o.get('expect') or ()) if o.get('tells') else set(k.lent); [miss.pop(n, None) for n in list(miss) if n in here_ or n not in k.lent]; [miss.setdefault(n, now) for n in k.lent if n not in here_]
                 if k is not c and (not k.up or not o.get('bots') or OWN_BOTS()): k.lend(()) if not k.up else give(k, ()); say(f'player {k.theirs[0]} brings no bots any more')      # theirs alone: the others' stay
-                elif k is not c and k.lent and len(miss) == len(k.lent) and min(now - t for t in miss.values()) > EMPTY: void[k.theirs[0]] = now; give(k, ()); say(f'player {k.theirs[0]} promised bots, but none came')
-                elif len(miss) < len(k.lent) and o.get('deals') and (late := {n for n, t in miss.items() if now - t > EMPTY}): k.least = len(k.lent) - len(late), now; give(k, tuple(n for n in k.lent if n not in late)); say(f'player {k.theirs[0]} has room for {k.least[0]} only')
+                elif k is not c and k.lent and len(miss) == len(k.lent) and min(now - t for t in miss.values()) > EMPTY and others(k): busy_(k) or void.__setitem__(k.theirs[0], now); give(k, ()); say(f'player {k.theirs[0]} promised bots, but none came')
+                elif len(miss) < len(k.lent) and o.get('deals') and (late := {n for n, t in miss.items() if now - t > EMPTY}) and others(k): k.least = len(k.lent) - len(late), now; give(k, tuple(n for n in k.lent if n not in late)); say(f'player {k.theirs[0]} has room for {k.least[0]} only')
             except OSError: pass
         if not c or OWN_BOTS(): return
         free_ = lambda: [n for n in HELPERS if n in mine and not any(n in k.lent for k in links.values())]
         def room(k): n, t = k.__dict__.get('least', (99, 0)); return min(k.offer['bots'], n if now - t < BACK else 99) - len(k.lent)
         idle = lambda k: not str(states.get(k.theirs[0]) or '').startswith('match')      # nobody's own match is slowed down by copies that load
         rest = [k for k in ups if k is not c and k.offer and k.offer['bots'] > 0 and k.offer['fits'] and (k.key or not (ring and ring.keys)) and not none_came(k, BACK) and idle(k)]
+        # Nobody brings all of them while another could bring some: whoever brings all may leave, and then the others began from nothing, two minutes without bots (31 Dec 2026). So up to five are for the others; from somebody who has them all already they are only taken after a minute in which nobody plays or searches.
+        kept = min(5, sum(len(k.lent) + max(0, room(k)) for k in rest if k.offer['deals'] and (k.lent or not k.__dict__.get('moved')))) if c.offer['deals'] else 0; most = lambda: len([n for n in HELPERS if n in mine]) - kept
+        if not resting({n: states.get(n) for n, k in list(links.items()) if k.up and n in guests}): still[0] = now
+        if kept and now - still[0] > QUIET and len(c.lent) > most():      # once for each who comes: what was moved stays there until somebody leaves, and at least six are always there
+            try: l = tuple(sorted(c.lent, key=HELPERS.index)[:most()]); say(f'player {c.theirs[0]} leaves some of the bots to others'); give(c, l); [k.__dict__.update(moved=True) for k in rest]
+            except OSError: pass
         for k in [c, *sorted(rest, key=lambda k: (-k.offer['bots'], k.born))]:
             l = free_(); m = room(k) if k is not c or not k.lent or idle(k) else 0
             if not k.offer['deals']: l = [n for i, n in enumerate(HELPERS) if n in l and all(q in l or q in k.lent for q in HELPERS[:i])]      # an unbroken row from the front
+            if k is c and kept: m = min(m, most() - len(k.lent))
             if m <= 0 or not l: continue
             new = l[:m] if k is c or not k.offer['deals'] else l[-m:]
             try: give(k, tuple(n for n in HELPERS if n in k.lent or n in new)); say(f'player {k.theirs[0]} brings the bots {", ".join(map(str, new))}')
@@ -659,8 +672,8 @@ def host(port, mine, guests, codes, also=0):
         if c and good(c):      # a promise is not enough: who has nobody there or on the way keeps the others without bots
             if c.offer['expect'] or not c.offer['tells']: c.__dict__['idle'] = 0
             elif not c.__dict__.get('idle'): c.__dict__['idle'] = time.time()
-            elif time.time() - c.idle > EMPTY:
-                carrier[0] = None; void[c.theirs[0]] = time.time(); c.idle = 0; say(f'player {c.theirs[0]} promised bots, but none came')
+            elif time.time() - c.idle > EMPTY and others(c):      # in a match an older version loads none: no mark against it for that
+                carrier[0] = None; busy_(c) or void.__setitem__(c.theirs[0], time.time()); c.idle = 0; say(f'player {c.theirs[0]} promised bots, but none came')
                 try: give(c, ())
                 except OSError: pass
                 c = None
@@ -668,7 +681,7 @@ def host(port, mine, guests, codes, also=0):
             carrier[0] = None; say(f'player {c.theirs[0]} brings no bots any more')
             try: c.up and give(c, ())
             except OSError: pass
-        l = [k for k in list(links.values()) if good(k)]; l = [k for k in l if not none_came(k, BACK)] or [k for k in l if not none_came(k, 2 * EMPTY)]      # who had none is asked last, and not at once
+        l = [k for k in list(links.values()) if good(k)]; l = [k for k in l if not none_came(k, BACK)] or sorted(l, key=lambda k: void.get(k.theirs[0], 0))[:1]      # who had none is asked last; but if there is nobody else, then at once
         if not carrier[0] and l:
             c = next((k for k in carriers() if k in l), None) or (best if best in l else min(l, key=lambda k: (-k.offer['bots'], k.born)))      # whoever has some already goes on with theirs; otherwise who can bring most: a laptop that carries one must not keep a big PC's eleven out
             c.__dict__['idle'] = 0
@@ -738,6 +751,7 @@ def host(port, mine, guests, codes, also=0):
                 if PARTY and want and n != want: w.send(b'\0' + bytes(8) + bytes((n,)) + b'\0' + (own_name() or 'Host').encode() + stamp()); time.sleep(.5); say(f'somebody has a number that is taken here: they start again as player {n}'); return w.close()
                 if n in links: links.pop(n).close(); time.sleep(.3)                            # the same PC, started again
                 others = tuple(x for x in (*mine, *guests) if x != n); w.send(b'\0' + bytes(8) + bytes((n, *others)) + (b'\0' + (own_name() or 'Host').encode() + stamp() if person or speaks else b''));      # the name only for those who sent one: an older kit would take it for numbers
+                void.pop(n, None)      # their program is a new one: that none came belongs to the one before
                 links[n] = k = Link(w, False, others, (n,), getattr(c, 'udp', u), a, name, awake); k.person = person; k.key, k.client = w.key, client; teams and (teams.here(n, who), setattr(k, 'team', lambda x: isinstance(x, dict) and teams.order(n, x.get('do'), x.get('n')))); k.way = way(c, a); k.meets = meet if PARTY else None; k.logs = (lambda d: inbox.came(n, d, lambda b: k.frame(LOGS, 0, b))) if PARTY else None; k.carry = (lambda x: offered(k, x)) if NOGAME else None; k.born
         except OSError: return w.close()
         say(f'the other PC is here: player {n}'); (kit != KIT or not speaks) and say(f'   player {n} has {"the kit " + kit if kit else "an older kit"}, the newest here is {KIT or "not known"}: it may work, but better send them the new friend-kit.zip'); friends.seen(who, person, True)

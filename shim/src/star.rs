@@ -41,17 +41,26 @@ pub fn news(old: &Party, new: &Party) -> Vec<String> {
 }
 // ---- an invitation has come ----
 type When = std::time::Instant; static ANSWERED: Mutex<Vec<(u32, When)>> = Mutex::new(Vec::new());
-/// Everybody whose invitation waits for an answer: number, name, since when.
-static CALL: Mutex<Vec<(u32, String, When)>> = Mutex::new(Vec::new());
+/// Everybody whose invitation waits for an answer: number, name, since when, and whether the game's message has named them.
+static CALL: Mutex<Vec<(u32, String, When, bool)>> = Mutex::new(Vec::new());
 /// Has it stood there long enough for a press on the page to be meant for it? It pushes the page down when it comes.
 fn ripe(n: u32) -> bool { CALL.lock().is_ok_and(|s| s.iter().any(|x| x.0 == n && x.2.elapsed().as_millis() >= 1000)) }
 /// Eight times a second, from the thread that reads party.txt. Who it is, the game's own toast says at once, wherever one is; the question comes in orbit (ask.rs).
 pub fn listen() {
     let p = now().unwrap_or_default(); let l = p.open(); let Ok(mut c) = CALL.lock() else { return }; c.retain(|x| l.iter().any(|y| y.0 == x.0));
-    for x in l { if !c.iter().any(|y| y.0 == x.0) { l!("FRIENDS an invitation has come"); tell_who(&x.1); c.push((x.0, x.1.clone(), std::time::Instant::now())); } }
+    for x in l { if !c.iter().any(|y| y.0 == x.0) { l!("FRIENDS an invitation has come"); c.push((x.0, x.1.clone(), std::time::Instant::now(), false)); } }
+    // The game's question names nobody, so the last name said has to be the one it is about. Where it can come, the others are named when it is their turn: with two at once a Join under the second name went to the first (31 Dec 2026)
+    let turns = ask::turns(); for (i, x) in c.iter_mut().enumerate() { if !x.3 && (i == 0 || !turns) { x.3 = true; tell_who(x.0, &x.1); } }
 }
-pub fn tell_who(name: &str) { ask::say("Fireteam Status", &format!("{} invites you to a Fireteam.", guest(name))); }
-pub fn told_long_ago(n: u32) -> bool { CALL.lock().is_ok_and(|c| c.iter().any(|x| x.0 == n && x.2.elapsed().as_secs() >= 8)) }
+/// Whose name the game's messages say last, from when, and until when one of them stands there (ms of GetTickCount64). They come one after another, five seconds each.
+static NAMED: Mutex<Option<(u32, u64, u64)>> = Mutex::new(None); const STANDS: u64 = 5300;
+fn named(last: Option<(u32, u64, u64)>, n: u32, now: u64) -> (u32, u64, u64) { let from = last.map_or(now, |x| x.2.max(now)); (n, from, from + STANDS) }
+/// May the question about n come now, and is the name to be said again with it? Not while another name stands there or is still to come before it.
+fn turn(last: Option<(u32, u64, u64)>, n: u32, now: u64) -> (bool, bool) { match last { None => (true, true), Some((w, from, _)) if w == n => (now >= from, now >= from + 8000), Some((_, _, to)) => (now >= to, true) } }
+/// Does the invitation still wait for an answer?
+pub fn invites(n: u32) -> bool { CALL.lock().map_or(true, |c| c.iter().any(|x| x.0 == n)) }
+pub fn may_ask(n: u32) -> (bool, bool) { turn(NAMED.lock().ok().and_then(|l| *l), n, unsafe { GetTickCount64() }) }
+pub fn tell_who(n: u32, name: &str) { if let Ok(mut l) = NAMED.lock() { *l = Some(named(*l, n, unsafe { GetTickCount64() })); } ask::say("Fireteam Status", &format!("{} invites you to a Fireteam.", guest(name))); }
 /// Whose question is next, their name, and whether we lead others, who could come along.
 pub fn caller() -> Option<(u32, String, bool)> { let (n, name) = CALL.lock().ok()?.first().map(|x| (x.0, x.1.clone()))?; let p = now()?; Some((n, name, p.team() > 0 && p.brings && p.team() == p.me as u32 && !p.mates().is_empty())) }
 pub fn with_others() -> bool { now().is_some_and(|p| !p.mates().is_empty()) }
@@ -166,7 +175,7 @@ pub fn pretend(p: &mut Party, t: &str) {
 #[cfg(test)] pub static ONE: Mutex<()> = Mutex::new(());      // tests that answer made-up invitations take turns
 pub fn told(t: &str) -> String {
     let k = t.trim(); if k == "off" { if let Ok(mut t) = TRY.lock() { *t = None; } touch(); return "the real state again".into() } let Some(p) = sample(k) else { return format!("party star {} | off", KINDS.join(" | ")) };
-    if let Ok(mut t) = TRY.lock() { *t = Some((std::time::Instant::now(), Arc::new(p))); } if let Ok(mut c) = CALL.lock() { c.clear(); } if let Ok(mut a) = ANSWERED.lock() { a.clear(); } if let Ok(mut a) = SENT.lock() { a.clear(); } PICKED.store(0, Relaxed); FIRST.store(0, Relaxed); say(""); format!("{k}, made up, for two minutes; no order leaves until then or `party star off`")
+    if let Ok(mut t) = TRY.lock() { *t = Some((std::time::Instant::now(), Arc::new(p))); } if let Ok(mut c) = CALL.lock() { c.clear(); } if let Ok(mut l) = NAMED.lock() { *l = None; } if let Ok(mut a) = ANSWERED.lock() { a.clear(); } if let Ok(mut a) = SENT.lock() { a.clear(); } PICKED.store(0, Relaxed); FIRST.store(0, Relaxed); say(""); format!("{k}, made up, for two minutes; no order leaves until then or `party star off`")
 }
 #[cfg(test)] mod tests { use super::*;
     const TEXT: &str = "state\tjoined\nme\t9\nperson\t9\nhost\t1\nstar\tconnected\tMini\t\nperson\t9\tMe\torbit\t-\t-\t\nperson\t7\tAnna\tmatch Iron Banner\t7\t31\tFOX\nperson\t8\tBo\toffline\t-\t-\t-\ninvited\t7\tAnna\n";
@@ -184,8 +193,12 @@ pub fn told(t: &str) -> String {
     #[test] fn knows_a_key() { assert_eq!(found("your key: D1S-ABCD\nenjoy").as_deref(), Some("D1S-ABCD\nenjoy")); assert!(key("d1s-abc") && !key("D1J-ABC") && !key("ДЕ")); }
     #[test] fn a_key_is_not_logged() { for t in ["star D1S-ABCD", "join D1J-ABCD", "star d1s-abcd", "join a.example:1 AAAAA-BBBBB-CCCCC-DDDDD"] { let l = plain(t); assert!(!l.to_uppercase().contains("ABCD") && !l.contains("example"), "{l}"); } assert_eq!(plain("star leave"), "star leave"); assert_eq!(plain("join 7"), "join 7"); }
     #[test] fn an_invitation_waits_for_an_answer() { let _one = ONE.lock();
-        assert!(told("invited").starts_with("invited")); listen(); let c = caller().unwrap(); assert_eq!((c.0, c.1.as_str(), c.2), (7, "Anna", false)); assert!(!ripe(7), "nobody has read it yet"); assert!(!told_long_ago(7)); listen(); assert_eq!(caller().unwrap().0, 7, "nothing pressed: it still waits"); assert_eq!(now().unwrap().invited.len(), 2);
+        assert!(told("invited").starts_with("invited")); listen(); let c = caller().unwrap(); assert_eq!((c.0, c.1.as_str(), c.2), (7, "Anna", false)); assert!(!ripe(7), "nobody has read it yet"); assert_eq!((may_ask(7), may_ask(8)), ((false, true), (false, false)), "in a match both are named at once, one after the other"); listen(); assert_eq!(caller().unwrap().0, 7, "nothing pressed: it still waits"); assert_eq!(now().unwrap().invited.len(), 2);
         answer(7, ask::Said::No); assert_eq!((now().unwrap().invited.len(), now().unwrap().team()), (1, 0)); listen(); assert_eq!(caller().unwrap().0, 8, "then the next one"); answer(8, ask::Said::Join); assert_eq!(now().unwrap().team(), 8); listen(); assert!(caller().is_none()); assert!(told("off").starts_with("the real")); listen(); ANSWERED.lock().unwrap().clear(); }
+    #[test] fn the_question_is_about_the_name_that_stands_there() {
+        assert_eq!(turn(None, 7, 0), (true, true)); let a = named(None, 7, 1000); assert_eq!(a, (7, 1000, 6300)); assert_eq!(turn(Some(a), 7, 1000), (true, false), "one alone is asked about at once, as before"); assert_eq!(turn(Some(a), 7, 9000), (true, true), "long ago: said again");
+        assert_eq!(turn(Some(a), 8, 3000), (false, true), "the first was answered, but the name still stands there"); let b = named(Some(a), 8, 3000); assert_eq!(b, (8, 6300, 11600)); assert_eq!((turn(Some(b), 8, 6299).0, turn(Some(b), 8, 6300)), (false, (true, false)), "the next one's own message comes first");
+        assert_eq!((turn(Some(b), 7, 11599).0, turn(Some(b), 7, 11600)), (false, (true, true)), "both were named in a match: in orbit the first is named again"); }
     #[test] fn an_older_star_is_not_asked_to_bring() { assert!(!read(TEXT).brings); assert!(read(&format!("{TEXT}can\tbring\n")).brings); assert!(!read(&format!("{TEXT}can\tfly\n")).brings); }
     #[test] fn made_up_buttons_work() {
         let mut p = sample("invited").unwrap(); pretend(&mut p, "accept 7"); assert_eq!((p.invited.len(), p.team(), p.mates().len()), (1, 7, 1)); pretend(&mut p, "decline 8"); assert!(p.invited.is_empty()); pretend(&mut p, "invite 11"); assert_eq!(p.mates().len(), 2); pretend(&mut p, "fireteam leave"); assert!(p.mates().is_empty()); pretend(&mut p, "star leave"); assert!(!p.star.is()); }

@@ -27,6 +27,8 @@ struct Asked { whose: u32, dialog: u32, window: usize, owner: [usize; 2] } stati
 static TOASTS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 /// Does the question stand there? The buttons are its own then.
 pub fn asking() -> bool { ASKED_.lock().is_ok_and(|a| a.is_some()) }
+/// Can a question come where we are, or does one stand there? Then only the one it is about is named (star::listen).
+static TURNS: AtomicBool = AtomicBool::new(false); pub fn turns() -> bool { TURNS.load(Relaxed) }
 /// A line in the game's own toast. From any thread; it is shown with the next reading of the input.
 pub fn say(head: &str, t: &str) { if let Ok(mut l) = TOASTS.lock() { if l.len() < 8 { l.push((head.into(), t.into())); } } }
 pub fn sent() { say("Invite Sent", "An invitation to join your game has been sent."); }      // with the words: asked for by its number alone the game showed its bar empty (the user's picture, 31 Dec 2026)
@@ -61,7 +63,7 @@ pub unsafe fn tick(held: bool) {
     let line = TOASTS.lock().ok().and_then(|mut t| if t.is_empty() { None } else { Some(t.remove(0)) }); if let Some((h, t)) = line { l!("ASK a toast of the game's"); toast(b, &h, &t); }
     let place = if l.starts_with("setup:orbit ") { gamelog::entered("setup:orbit").map_or(Place::Between, |f| Place::Orbit((kmd::frames() as u64).saturating_sub(f) * 1000 / pace::rate().max(1) as u64)) } else if l.starts_with("activity:in_world") { Place::World { roster: AT.load(Relaxed) == ROSTER && mouse::pointing(), leads: !star::follows() } } else { Place::Between };
     if let Ok(mut w) = LATER.lock() { if let Some((n, s, t)) = *w { if matches!(place, Place::Orbit(x) if x >= 500) { *w = None; drop(w); return star::answer(n, s) } if t.elapsed().as_secs() < 60 { return } l!("ASK it never came to orbit"); *w = None; } }
-    let Ok(mut a) = ASKED_.lock() else { return };
+    let Ok(mut a) = ASKED_.lock() else { return }; TURNS.store(a.is_some() || matches!(place, Place::Orbit(_) | Place::World { roster: true, leads: true }), Relaxed);
     if let Some(i) = a.as_mut().and_then(|w| answer(b, w)) {
         let Some(w) = a.take() else { return }; let (whose, said) = (w.whose, meant(w.dialog, i)); l!("ASK the game's question {:08x} was answered with button {i}: {said:?}", w.dialog); over(b, w, false); drop(a); let Some(s) = said else { AGAIN.store(now + 5000, Relaxed); return };
         if s != Said::No && matches!(place, Place::World { .. }) { if !search::home(b) { AGAIN.store(now + 5000, Relaxed); return } if let Ok(mut l) = LATER.lock() { *l = Some((whose, s, std::time::Instant::now())); } return }
@@ -71,11 +73,12 @@ pub unsafe fn tick(held: bool) {
     if let Some(w) = a.take() {
         if !stands(b, &w) { l!("ASK the game has taken the question away"); over(b, w, false); AGAIN.store(now + 2000, Relaxed); return }
         if place == Place::Between { l!("ASK gone on without an answer: the question is closed"); return over(b, w, true) }
+        if !star::invites(w.whose) { l!("ASK whoever it was invites no more: the question is closed"); return over(b, w, true) }
         *a = Some(w); return
     }
     let Some((whose, name, lead)) = star::caller() else { return }; if now < AGAIN.load(Relaxed) { return }
     let Some(d) = which(place, now - LAST.load(Relaxed), !open() && !chat::typing(), lead) else { return };
-    let tell = star::told_long_ago(whose); *a = show(b, d, whose); if a.is_some() { l!("ASK the game asks: {d:08x}"); if tell { star::tell_who(&name); } } else { AGAIN.store(now + 2000, Relaxed); }
+    let (may, tell) = star::may_ask(whose); if !may { return } *a = show(b, d, whose); if a.is_some() { l!("ASK the game asks: {d:08x}"); if tell { star::tell_who(whose, &name); } } else { AGAIN.store(now + 2000, Relaxed); }
 }
 // ---- Y in orbit ----
 /// "Invite Friends" there asked the console for its list of people. The list there is here is the game's own, in its roster: the menu is opened and turned to it, by its own buttons.
