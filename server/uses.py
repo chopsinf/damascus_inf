@@ -5,6 +5,7 @@ Whether it may be used here the game itself decides, by flag 1618, "Combat Zone"
 import os, struct
 import objects, resets
 SYNTHS = {716: 2, 718: 3, 714: 1}      # Ammo, Special Ammo, Heavy Ammo Synthesis: the effect
+MOTE, WORTH = 889, 1000      # a Mote of Light: that much for each thing one wears (Project Tiger, xp-rules.yaml, measured; GPL-2.0-or-later)
 SPARK, BOOST = 6471, 6472      # Spark of Light, the one of Rise of Iron, and Subclass Boost (the user, 30 Dec 2026). The older ones, 4955 and 4956, belong to level 25
 NAMES = {716: "Ammo Synthesis", 718: "Special Ammo Synthesis", 714: "Heavy Ammo Synthesis", SPARK: "Spark of Light", BOOST: "Subclass Boost"}
 WAIT, LASTS, SHARED = 300, 10, 0
@@ -62,6 +63,11 @@ def use(player, c):
     """-> what to say; ValueError with the reason, and then nothing has changed."""
     import bap, career
     if c in (SPARK, BOOST): return boost(player, c)
+    if c == MOTE and objects.gearxp():
+        with player.lock:
+            if not player.slots or not career.amount(player, c): raise ValueError("no Mote of Light")
+            if not any((e := objects.earned(h)) is not None and e < objects.top_of(h) for h in player.gear.values()): raise ValueError("nothing you wear can learn any more")
+            player.feed(WORTH, (6, 7, 8)); career.add(player, c, -1); player.save(); return f"Mote of Light: {WORTH} experience for everything worn"
     if c not in SYNTHS: raise ValueError(f"{objects.called(c)} is something to use, not to throw away: nothing here answers that yet")
     if not bap.CLOCK: raise ValueError("the game has no clock here, so nothing can run out")
     with player.lock:

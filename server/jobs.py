@@ -80,8 +80,9 @@ def onward(player, j, log=print, r=random):
         i = item(j["c"])
         if done(j) and i["kind"] == 12 and item(i["next"]): player.tell(ID + j["c"], 11); player.tell(ID + i["next"], 4); log(f"   JOBS: next step {item(i['next'])['name']}"); l[l.index(j)] = dict(new(i["next"]), s=j.get("s"))
         return
+    import queststeps
     while (i := item(j["c"])) and i["kind"] == 12 and done(j) and item(i["next"]) and not talk(j["c"]):
-        reward(player, i, r); player.tell(ID + j["c"], 11); player.tell(ID + i["next"], 4); log(f"   JOBS: next step {item(i['next'])['name']}"); n = dict(new(i["next"]), s=j.get("s")); l[l.index(j)] = n; j = n; ready(player, j)
+        queststeps.pay(player, j["c"], log=log); reward(player, i, r); player.tell(ID + j["c"], 11); player.tell(ID + i["next"], 4); log(f"   JOBS: next step {item(i['next'])['name']}"); n = dict(new(i["next"]), s=j.get("s")); l[l.index(j)] = n; j = n; ready(player, j)
 def ready(player, j):
     """Goals that are reached before one begins."""
     import story
@@ -103,7 +104,7 @@ def event(player, what, of, log=print, r=random):
         hit = False
         for j in list(held(player)):
             for k, (a, b) in waits().get(j["c"], {}).items():
-                if a == what and (int(b) <= int(of) if a == "level" else b == of) and k < len(j["at"]) and j["at"][k] < (n := item(j["c"])["need"][k][1]): j["at"][k] = n; hit = True; log(f"   JOBS: {item(j['c'])['name']} {j['at']}")
+                if a == what and (int(b) <= int(of) if a == "level" else b == of) and k < len(j["at"]) and j["at"][k] < (n := item(j["c"])["need"][k][1]): j["at"][k] = n; hit = True; log(f"   JOBS: {item(j['c'])['name']} {j['at']}"); __import__("queststeps").pay(player, j["c"], k, log)
             done(j) or ready(player, j); onward(player, j, log, r)
         hit and player.save(); return hit
 CLASS = {0: 2509, 1: 2487, 2: 2516}      # "a Titan, a Hunter, a Warlock": what the vendors ask for class goods
@@ -132,8 +133,9 @@ def buy(player, vendor, sale):
     c = book()["sales"].get(f"{vendor}:{sale}")
     if c is None: return None
     f = book().get("gone", {}).get(f"{vendor}:{sale}")
+    if c in __import__("shelf").cards(): raise ValueError(f"{item(c)['name']} is not offered: nothing here can count it yet")
     if f in shut(player): raise ValueError(f"{item(c)['name']} was handed in already, the shelf is not new yet")      # the game may go on showing it until the next sign-in
-    z = take(player, c); j = held(player)[-1]; j["from"] = [vendor, sale]
+    __import__("career").offered(player, vendor, sale); z = take(player, c); j = held(player)[-1]; j["from"] = [vendor, sale]
     if "Weekly Bounties Complete" in item(c)["goals"]: j["at"] = [min(n, sum(book()["gone"].get(k) in shut(player) for k in book()["sales"] if k.startswith("21:"))) for _, n in item(c)["need"]]      # those of this week that are done already count
     player.save(); return z
 LABELS = {756, 757, 761, 762, 766, 769, 770, 774, 775, 778, 3629}      # "Legendary Weapon", "Armor Upgrade" .. on a card whose vendor lets one choose: they announce just that thing, it is not a second one
@@ -228,7 +230,8 @@ def goal(name, text, m):
     if objects.ESTATE and ELSEWHERE.search(text) and not HERE.search(text): return None
     n = plain(name, text, m); return rough(name, text, m) if n is None else n
 SUPER = {"Arc Blade Multikill": "0x9afdf531", "Golden Gun Multikill": "0x3f134b50", "Fist of Havoc Multikill": "0x805960da", "Hammer of Sol Multikill": "0x5b090dce", "Stormtrance Multikill": "0x49bb9cd7", "Nova Bomb Multikill": "0x9a695cc1", "Radiance Multikill": "0x5568fd9d"}
-WORD = {"Throwing Knife Precision Kill": "knife, precise", "Shadowshot Kills": "void super", "Disintegrate Kill": "void melee", "Energy Drain Kill": "void melee", "Sunstrike Kill": "solar melee", "Thunderstrike Kill": "arc melee", "Buffed Kills": "buffed_kill", "Crossfire": "flanked_kill",
+SUPER.update({n: SUPER[o] for n, o in {"Arc Blade Multikills": "Arc Blade Multikill", "Golden Gun Multikills": "Golden Gun Multikill", "Fist of Havoc Multikills": "Fist of Havoc Multikill", "Hammer Multikills": "Hammer of Sol Multikill", "Stormtrance Multikills": "Stormtrance Multikill", "Nova Bomb Multikills": "Nova Bomb Multikill", "Get Radiance Multikills": "Radiance Multikill"}.items()})      # as the quests of the subclasses write it
+WORD = {"Throwing Knife Precision Kill": "knife, precise", "Shadowshot Kills": "void super", "Disintegrate Kill": "void melee", "Energy Drain Kill": "void melee", "Sunstrike Kill": "solar melee", "Thunderstrike Kill": "arc melee", "Disintegrate Kills": "void melee", "Energy Drain Kills": "void melee", "Sunstrike Kills": "solar melee", "Scorch Kills": "solar melee", "Thunderstrike Kills": "arc melee", "Storm Fist Kills": "arc melee", "Blink Strike Kills": "arc melee", "Throwing Knife Kills": "0x1de23d6a", "Arc Grenade Kills": "arc grenade", "Solar Grenade Kills": "solar grenade", "Void Grenade Kills": "void grenade", "Buffed Kills": "buffed_kill", "Crossfire": "flanked_kill",
         "Kills with Teammates Alive": "all up", "Proximity Kills": "one up", "Relic Salvaged": "relic", "Probes Deployed": "probe", "Probe Disabled": "disabled", "Kills with 2+ Control Zones": "two zones", "Rift Ignited": "rift", "Runner Stopped": "runner stopped", "Runner Defense Kill": "own runner", "Kills with Active Runner": "own runner"}
 def rough(name, text, m):
     """The goals plain() leaves out, most of them read as Project Tiger reads them (server/config/bounty-rules-vanilla.tsv, GPL-2.0-or-later): their own reading, not the real servers'. A fireteam is whoever is in one's team, two or more; who carries the Spark and who stands near whom nobody tells us."""
@@ -336,8 +339,8 @@ def end(player, i, picked=None):
             i = item(o["c"])
             if not i or done(o): continue
             for x, name in enumerate(i["goals"]):
-                if name == "Weekly Bounties Complete" and v == 21 or v == 7 and i["text"].startswith("Complete a bounty given out"): o["at"][x] = min(i["need"][x][1], o["at"][x] + 1)
+                if name == "Bounties Completed" and i["text"].endswith(" Vanguard bounties.") and t.get("sort") == "Vanguard Bounty" and __import__("prey").on() or name == "Weekly Bounties Complete" and v == 21 or v == 7 and i["text"].startswith("Complete a bounty given out"): o["at"][x] = min(i["need"][x][1], o["at"][x] + 1)
             if objects.ESTATE: onward(player, o, lambda *a: None)
             elif done(o) and i["kind"] == 12 and item(i["next"]): player.tell(ID + i["next"], 4); held(player)[held(player).index(o)] = dict(new(i["next"]), s=o.get("s"))
-        fame, got = reward(player, t, random, picked)
+        __import__("queststeps").pay(player, j["c"]); fame, got = reward(player, t, random, picked); player.feed(sum(n for c, n in t["gives"] if c == 792) // 5, (6, 7, 8))      # a fifth of its experience to each thing one wears, all three guns too (measured, Project Tiger, xp-rules.yaml; a step of a quest gives gear none)
         k["handed"] = k.get("handed", 0) + 1; player.save(); return f"{t['name']} handed in, {fame} reputation, given: {', '.join(got) or 'nothing'}"

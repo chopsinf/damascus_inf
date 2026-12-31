@@ -728,6 +728,7 @@ class Game:
         T = s.__dict__.setdefault("tallies", {}); new = lambda: dict(all={}, life={}, most={}, by=None); k, v = T.setdefault(killer, new()), T.setdefault(victim, new()); mine, own = s.seats[killer].team, s.points.get(s.seats[killer].team, 0)
         w = [n for n in names if n.startswith("0x") or n.startswith("pvp_") or n in ("buffed_kill", "flanked_kill")] + ["kill"]; mates = [n for n, h in s.seats.items() if h.team == mine and n != killer] if s.rule["teams"] else []; up = [n for n in mates if n not in s.__dict__.get("down", ())]
         w += [x + " melee" for x, e in (("arc", "0x77679197"), ("solar", "0xc4956342"), ("void", "0x38c771fb")) if e in names and ("0x1389b1ca" in names or "0xfb76245a" in names)]      # Thunderstrike, Sunstrike, Disintegrate and Energy Drain: the melee of one's element
+        w += [x + " grenade" for x, e in (("arc", "0x77679197"), ("solar", "0xc4956342"), ("void", "0x38c771fb")) if e in names and "0xe8a01496" in names]      # the element comes with abilities only: 1356 grenades of our flights had one, no gun ever did (31 Dec 2026)
         w += __import__("fieldtests").names(names)
         if "0x1de23d6a" in names and "0xd05b479a" in names: w.append("knife, precise")
         if "0x7225dcf5" in names and "0xad42647a" in names: w.append("void super")

@@ -1,18 +1,29 @@
-**Repair for 0.1.58: a broken connection is back after a few seconds.**
+**You earn it now: experience, upgrades, bounties and quests outside the Crucible.**
 
-**Repaired**
-- In 0.1.58 a connection that dropped, for instance when the Wi-Fi was gone for a moment, was only noticed after a minute. Now it takes 4 seconds again. Please update, everybody.
-- The Fireteam page could break the connection after a search. It no longer does.
+**Leveling and gear**
+- Kills of enemies give experience in missions and strikes.
+- Guns and armor you find from now on start without their upgrades. You earn them by playing and pay for them with materials. What you already have stays as it is, and what the Enclave makes comes complete.
+- Upgrade materials: harvest them on patrol, buy 20 for 10 marks from the vendors, take gear apart, or buy 5 Weapon Parts or Armor Materials for 250 Glimmer.
+- Finishing a step of a quest gives experience.
+- Missions give no Glimmer any more, as in the original.
 
-**Bots**
-- When your bots are switched off, the page says so while you search, and where to turn them on.
-- When you still have somebody to play against, new bots load one after another, so your match stays smooth.
+**Bounties and quests**
+- Bounties and many quest steps outside the Crucible count now: kills of enemies and strikes. The bars move while you play.
+- SIVA bounties count medals from SIVA Crisis Strikes.
+- The bounty board only offers bounties that can be finished. The others come back when they work. What you carry stays with you.
+
+**Missions and strikes**
+- A new Guardian starts the first mission without a gun and finds the rifle and the second gun there, as in the original.
+- The score page of the SIVA Crisis Strikes and of the Nightfalls of Rise of Iron showed 0 kills. It should show yours now.
+
+**New and little played yet:** experience on patrol, whole SIVA strikes and those score pages were only simulated or tried in part. Tell us when a number looks wrong.
 
 **Known**
-- Bounties and quest steps outside the Crucible mostly don't count yet: kills of enemies, patrols and strikes. You can pick them up, but they stay at 0. Bounties for the Crucible do count.
-- New drops come fully leveled. Leveling gear by playing is being built.
+- Some quests still stop at a step that isn't built yet, most often those from Tyra Karn, Cayde-6, Banshee-44, Zavala and Eris Morn. A few bounties you already carry may stay at 0 too.
+- The team score of SIVA Crisis Strikes stays at 0.
+- Some first-year gear needs Ascendant Shards or Energy, which can't be earned here yet. It still comes complete.
+- A small + on an upgrade only means you haven't looked at it since starting the game. Blue means it's yours.
 - When the one whose search made a match quits, the match ends for everybody.
-- The first story mission: some of its first steps are still missing.
 - Patrols: the Walker public event does not come. The game could crash beside one.
 - On some PCs a lamp shines through walls.
 - Memory grows with every match. After a long evening, start the game again.

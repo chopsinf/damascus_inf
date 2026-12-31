@@ -50,7 +50,7 @@ def begin():
 class Mission(pve.Pve):
     """One mission. s.at: the next step; s.stood: when the last one came."""
     def __init__(s, recs, areas, rule, log, world="", index=0):
-        pve.Pve.__init__(s, recs, areas, rule, log, world); s.rule = dict(s.rule, teams=1); d = data(index) or dict(steps=[]); x = scripted(world); s.run = x.open(world, log=log, saved=s.begins()) if x else None; kind = __import__("host").ACTIVITIES.get(index, {}).get("type", ""); s.run and setattr(s.run.h, "tale", "STORY" in kind or kind.startswith(("QUEST", "CREDITS"))); s.resumes = bool(s.begins()); s.people, s.stood_in, s.up, s.phase_ = None, {}, {}, None; s.index, s.steps = index, d["steps"]; s.events = {int(k) if k.isdigit() else k: v for k, v in d.get("events", {}).items()}; s.waits = [When(x["when"]) for x in s.steps]; s.spawns = {int(k): int(v, 0) for k, v in d.get("spawns", {}).items()}
+        pve.Pve.__init__(s, recs, areas, rule, log, world); s.rule = dict(s.rule, teams=1); d = data(index) or dict(steps=[]); x = scripted(world); s.run = x.open(world, log=log, saved=s.begins()) if x else None; kind = __import__("host").ACTIVITIES.get(index, {}).get("type", ""); s.run and setattr(s.run.h, "tale", "STORY" in kind or kind.startswith(("QUEST", "CREDITS"))); s.resumes = bool(s.begins()); s.people, s.stood_in, s.up, s.phase_ = None, {}, {}, None; s.index, s.steps = index, d["steps"]; s.events = gifts(d); s.waits = [When(x["when"]) for x in s.steps]; s.spawns = {int(k): int(v, 0) for k, v in d.get("spawns", {}).items()}
         s.plan = dict(s.plan, back=0, steps=[dict(name="-", when=[], do=[])]); s.at, s.stood, s.told_, s.crossed, s.move, s.arrival = 0, None, [], [], None, None      # nothing comes by itself, nothing comes back
         s.ground = [*dict.fromkeys(a for x in s.steps for a in ([x["area"]] if "area" in x else []) + ([int(x["when"][1:].split("|")[0])] if x["when"][0] == "%" else []))]; s.first_area = None
         s.run and s.ground.extend(int(x["slice_set"]) for x in __import__("host").SLICES if x["world"] == world and int(x["slice_set"]) not in s.ground)
@@ -191,7 +191,7 @@ class Mission(pve.Pve):
             if sp: s.spawns[a] = sp
             s.go_to(a)
         if (a := w.pop("portal", None)) is not None and any(getattr(h, "stands", None) != a for h in here): s.go_to(a)      # a gateway goes by where people stand, not by the last area they were sent to: they may have walked away from it since
-        if (w.get("ended") or (w.get("complete") or s.OVER == match.POSTGAME) and (w.get("state") or 0) >= 5) and not s.__dict__.get("over_"): s.over_ = 1; s.home_at = now + (6 if s.index in CHAINED or r.only_films else 30); x = next((x["complete"] for x in s.steps if x.get("complete")), None); s.clock(); s.complete(x or s.named())      # a strike says no "complete", only the phase; until 30 Dec 2026 it was over for us when its page had come already, and what was won came too late for it
+        if (w.get("ended") or (w.get("complete") or s.OVER == match.POSTGAME) and (w.get("state") or 0) >= 5) and not s.__dict__.get("over_"): s.over_ = 1; s.home_at = now + (6 if s.index in CHAINED or r.only_films else 30); x = next((x["complete"] for x in s.steps if x.get("complete")), None); s.clock(); s.complete(x or s.named()); __import__("kills").ended(s)      # a strike says no "complete", only the phase; until 30 Dec 2026 it was over for us when its page had come already, and what was won came too late for it
     rules_, told_kills, scored, due_score, score_at = {}, (), None, 0, 0      # rules the activity adds to the game's own (strike.py); of the scoreboard: the last kills told, whose rows it had, when something new came, when it went out
     OVER = property(lambda s: match.OVER if not s.run or s.run.only_films or s.index in CHAINED else match.POSTGAME)      # the last phase. The real servers told 6, 30 s later 7, and no 8, in all nine recorded strikes and in The Dark Within: 7 is the page with the results, 8 sends everybody away before it is seen. 8 only after films
     # ---- the page after it: who did what (phase 7 shows the last scoreboard that came before it, and nothing else; without one it waits for ever)
@@ -199,9 +199,9 @@ class Mission(pve.Pve):
         """The scoreboard's record: a row for everybody, with the 23 numbers that the game's lists for missions and strikes have (statdefs 0x80aa3d95 and 0x80aa3d96); which of them the page shows, the lists say themselves. Raids and arenas have other lists: left out. The rules (one row for everybody from the start, the last one before phase 7, a new one at most each second): Project Tiger, story_scoreboard.rs."""
         import host; kind = (host.ACTIVITIES.get(s.index, {}).get("type") or "").upper()
         if not s.board or "RAID" in kind or "ARENA" in kind or s.__dict__.get("over_") and not s.__dict__.get("home_at"): return
-        v = bytearray(0x4D50); l = sorted(s.seats.items()); match.put(v, 0, "i", len(l)); match.put(v, 0x4D3C, "I", match.EMPTY)
+        n_, at_ = __import__("kills").columns(s.index) or (23, None); v = bytearray(0x4D50); l = sorted(s.seats.items()); match.put(v, 0, "i", len(l)); match.put(v, 0x4D3C, "I", match.EMPTY)      # some strikes have a list of their own
         for i, (n, h) in enumerate(l):
-            at = 0x10 + 0x4A0 * i; v[at:at+8] = h.join[0x28:0x30][::-1]; v[at+8] = bool(s.alive(h)); x = s.__dict__.get("did_", {}).get(bytes(h.join[0x20:0x28]), {}); match.put(v, at + 0xC, "i", 23); [match.put(v, at + 0x10 + 4 * c, "f", y) for c, y in x.items()]; s.prize_row(v, at, h)
+            at = 0x10 + 0x4A0 * i; v[at:at+8] = h.join[0x28:0x30][::-1]; v[at+8] = bool(s.alive(h)); x = s.__dict__.get("did_", {}).get(bytes(h.join[0x20:0x28]), {}); match.put(v, at + 0xC, "i", n_); [match.put(v, at + 0x10 + 4 * c, "f", y) for c, y in (((c, x.get(k, 0)) for c, k in at_.items()) if at_ else ((c, y) for c, y in x.items() if c < 23))]; s.prize_row(v, at, h)
         s.set(s.board, (0x808008D0, v))
     def tally(s, host, names, b):
         """A kill or a death, out of its event: who did it, who helped, how. Two consoles may tell the same one: it counts once."""
@@ -247,8 +247,8 @@ class Mission(pve.Pve):
         """By his own console's report: +9 has appeared, and stays 1 while he lies dead; +10 is down (seen in our own log of 28 Dec 2026, and on an original PS3: 0 to 1 at a death, back at the return). Until 28 Dec 2026 only +9 was read, and no script ever heard of a death."""
         m = getattr(h, "said", None); return bool(m and m[9] and not m[10])
     def brief(s, r):
-        """For tests, "films N" in mission.txt: the films that are over after N seconds. Only those that take the picture and so have an area of their own; one that plays in the world while everybody goes on walking stays whole: the Ketch over the Divide comes some 8 s after its film began, which lasts 110 (recorded first mission: Ad Astra, lovingly, Jim)."""
-        return {k for k in r.sink.sent_films() if r.facts.films.get((k[0], k[2]))}
+        """For tests, "films N" in mission.txt: the films that are over after N seconds. Only those that take the picture and so have a state of an area to themselves (script/films.py); one that plays in the world while everybody goes on walking stays whole: the Ketch over the Divide comes some 8 s after its film began, which lasts 110 (recorded first mission: Ad Astra, lovingly, Jim)."""
+        return {k for k in r.sink.sent_films() if r.films.area(k) is not None}
     def off(s, k):
         """A film that was begun, off under a new number, as in Project Tiger's flown list. Only while its area is still there: left running it goes on in the dark for ever, and the picture stays black (seen 28 Dec 2026)."""
         v = s.values.get(k)
@@ -301,7 +301,7 @@ def visit(i, act, begins=False):
         VISIT.update(at=at, id=i, act=act, done=False, were=(VISIT["were"] if VISIT.get("at") == at else set()) | {act})
     return VISIT["id"] == i and VISIT["act"] == act
 STAY = {}      # the same for what comes many times in one visit: "at", "host", "act", and for each sort [how many may come now, since when, how many came]
-MOST = dict(goal=(2, 45, 60), event=(1, 240, 12), found=(6, 5, 300), fell=(4, 5, 300), chest=(2, 60, 12), point=(2, 20, 16))      # at once, seconds until there is one more, in one visit: our own numbers, wider than anybody plays, only so that a host who makes things up gets little for it
+MOST = dict(goal=(2, 45, 60), event=(1, 240, 12), found=(6, 5, 300), fell=(4, 5, 300), felled=(12, .5, 9000), chest=(2, 60, 12), point=(2, 20, 16))      # at once, seconds until there is one more, in one visit: our own numbers, wider than anybody plays, only so that a host who makes things up gets little for it
 def stay(i, act, what):
     """May this still be counted? Only from the host of the place our own game is in, for the activity that place is, and no more than MOST. Until 30 Dec 2026 the sender chose the number each was counted by, and 20 made-up goals and events were 86,000 experience."""
     import host
@@ -312,7 +312,7 @@ def stay(i, act, what):
     elif VISIT.get("at") == at: return False
     if STAY.get("at") != at: STAY.clear(); STAY.update(at=at, host=who.split("-")[0], act=act, n={}, ids=set())
     elif STAY["host"] != who.split("-")[0] or STAY["act"] != act and VISIT.get("at") != at: return False
-    if what in ("goal", "event", "found", "fell") and i in STAY["ids"]: return False      # told twice
+    if what in ("goal", "event", "found", "fell", "felled") and i in STAY["ids"]: return False      # told twice
     STAY["act"] = act; most, every, all_ = MOST[what]; n = STAY["n"].setdefault(what, [most, now, 0]); n[0], n[1] = min(most, n[0] + max(0, now - n[1]) / every), now
     if n[0] < 1 or n[2] >= all_: return False
     n[0] -= 1; n[2] += 1; STAY["ids"].add(i); return True
@@ -325,10 +325,11 @@ def hear(q, log):
     if not me or not t or t.over or not t.player.chosen or not on() or not 0 < act < 0xFFFF: return b"not here"
     if what == "end" and i in WON: return WON[i]      # told again: the same answer, nothing is given twice
     p = t.player; again = VISIT.get("id") == i and VISIT.get("at") == max(near.HELD.values(), default=None)
-    if what in ("goal", "event", "fell", "found") and not stay(i, act, what): log(f"   MISSION: {what} of {act} refused: not where our game is, or more than can be"); return b"not here"
+    if what in ("goal", "event", "fell", "felled", "found") and not stay(i, act, what): log(f"   MISSION: {what} of {act} refused: not where our game is, or more than can be"); return b"not here"
     if what in ("goal", "event"):      # on patrol (payout.py, SMALL)
-        import payout; payout.small(t, what, i, log); return b"seen"
+        import payout; payout.small(t, what, i, log, str((__import__("host").ACTIVITIES.get(act) or {}).get("world", ""))); return b"seen"
     if what == "fell": import engrams; engrams.fell(t, m, i, log); return b"seen"      # an enemy of ours left an engram
+    if what == "felled": import kills; kills.felled(t, m, i, log); return b"seen"      # experience for enemies (kills.py)
     if what in ("begin", "give", "end", "booked") and not visit(i, act, what == "begin"): log(f"   MISSION: {what} of {act} refused: our game is in another activity"); return b"not here"
     if what == "begin" and again: return b"seen"      # told again because somebody else came
     if what == "begin":
@@ -357,10 +358,26 @@ def hear(q, log):
         threading.Timer(stays, rest).start()
         if won: import objects; WON[i] = b"won " + json.dumps(dict(who=f"{near.MINE:016x}", got=[(objects.kind(c), objects.one(c).hex()) for c in won[:4]])).encode(); return WON[i]
     return b"seen"
+def gifts(d):
+    """What the mission hands out, by the event a console tells: {number, or "group:class:number" of a place one goes through: guns}. The chest in the Wall was waited for as 1764 (Project Tiger's flight card), which never came: opened, it tells
+    gather_material and 1131, tutorial_weapon_special, and stayed empty for whoever had no special weapon (Razer, 30 Dec 2026, 23:40)."""
+    g = {int(k) if k.isdigit() else k: v for k, v in d.get("events", {}).items()}; 1764 in g and g.setdefault(1131, g[1764]); return g
+CHEST = {3606: (3605, 3606, 3605)}      # the chest in the Wall: the Preacher Mk. 20 for a Titan and a Warlock, the Calcutta-LR2 for a Hunter. NOT out of a recording (nobody opens it there): it rests on the code of Project Tiger (instance.rs, rises_cache_open) and two films, a Warlock with the Preacher (youtube.com/watch?v=mGAvb6xhbXQ, 4:54) and somebody with the sniper (N_pR9SLiKYo, 15:05)
+WAITS = 3.5      # seconds from the message to the gun in the hand, and a little
+FILLS = {6: 2, 7: 3}      # by the gun's place: the effect of an Ammo Synthesis, of a Special Ammo Synthesis (uses.SYNTHS)
+def fill(t, pl, log):
+    """In the live game the rifle came with 25 rounds and well over a hundred more, the chest's gun with 17 or 18 (youtube.com/watch?v=mGAvb6xhbXQ, 3:32 and 5:02); here both were empty, and the Wall is full of Fallen (Razer, 31 Dec 2026). That was the mission's own doing
+    and in no message of the recordings; the game's own way we have is what a synthesis does. None is used up, and the next one has not to wait. Once the gun is there: before that nothing is there to fill."""
+    import bap, objects, uses; p = t.player
+    if pl not in FILLS or not objects.ESTATE or not bap.CLOCK or not p.slots: return
+    with p.lock: uses.kept(p).update(effect=FILLS[pl], until=uses.clock() + uses.LASTS)
+    t.dress("with ammunition for it"); log(f"   MISSION: ammunition for the gun in place {pl}")
 def give(t, c, log):
     """A gun of the mission, for a character who has none for that place yet (D1_STORY_GIVE=1, tests: for everybody); worn at once."""
-    import career, objects, random
+    import career, objects, random, story
+    if story.BARE(): c = CHEST.get(c, (c,) * 3)[t.player.look.cls]
     if c not in objects.item_table() or c in t.player.has(): return
     pl = objects.item_table()[c].get("place")
     if t.player.gear.get(pl) is not None and os.environ.get("D1_STORY_GIVE") != "1": return
-    w = career.grant(t.player, c, random.Random()); w, h = w if isinstance(w, tuple) else (w, c); t.player.gear[pl] = h; t.player.save(); t.dress("with the mission's gun"); log(f"   MISSION: {objects.called(c)} {w}, worn")
+    w = career.grant(t.player, c, random.Random()); w, h = w if isinstance(w, tuple) else (w, c); t.player.gear[pl] = h; story.BARE() and t.player.novice() and objects.LIGHTS.__setitem__(h, story.light_at(1)); t.player.save(); t.dress("with the mission's gun"); log(f"   MISSION: {objects.called(c)} {w}, worn")
+    if story.BARE() and t.player.novice(): import threading; x = threading.Timer(WAITS, fill, (t, pl, log)); x.daemon = True; x.start()

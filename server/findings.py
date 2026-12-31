@@ -50,7 +50,8 @@ def got(t, token, world, i, log, r=random):
     with p.lock:
         said = golden(p, token, r) if token in GOLDEN else plain(p, token, world)
         if said: p.save()
-    if said: t.dress("with something found"); log(f"   FOUND: {said}")
+        went = token in PLANT and "node" or (token in CHEST or token in GOLDEN) and "chest"; went = bool(went) and __import__("prey").did(p, went, world, log)      # bounties that ask for it; a chest counts also where it holds nothing
+    if said or went: t.dress("with something found"); said and log(f"   FOUND: {said}")
 def stack(p, c, n):
     import career
     k = career.add(p, c, n)

@@ -19,7 +19,7 @@ def taken(player, vendor, c):
     if vendor != orders.GUNSMITH or c not in table(): return
     import career
     if career.of(player).get("shut", {}).get(str(table()[c][2]), 0) > time.time(): raise ValueError(f"{objects.called(c)} was tested already, his shelf is new on Wednesday")
-    if c in player.all_kinds(): raise ValueError(f"{objects.called(c)} is there already")
+    if not objects.ones() and c in player.all_kinds(): raise ValueError(f"{objects.called(c)} is there already")
     going(player)[str(c)] = 0
 def match(player, m, log=print):
     """A match in the Crucible is over."""

@@ -8,7 +8,8 @@ What counts: a death by one's own hand, by the map or by a teammate is a death, 
 Somebody who leaves keeps the kills and deaths they had by then, and the match counts as one that was not won. A match whose host was gone in the middle keeps its kills too, but was neither won nor lost."""
 import base64, json, os, re, sys, threading, time
 import near
-KINDS = (("Super", "0x7225dcf5"), ("Grenade", "0x2454d47c"), ("Melee", "0x1389b1ca", "0x1de23d6a", "0xfb76245a"), ("Auto Rifle", "0xd0945716"), ("Hand Cannon", "0x2d48c7c1"), ("Pulse Rifle", "0x4fc93b16"), ("Scout Rifle", "0x10657965"), ("Shotgun", "0x461f4620"), ("Sniper Rifle", "0xf56f6e6e"), ("Fusion Rifle", "0x421ef1ad"), ("Sidearm", "0xcc4f434d"), ("Heavy weapon", "0xe73c1b15"))      # what the console's report of a kill calls it (jobs.py SEEN, MELEE). New ones only at the end: the file has their numbers
+KINDS = (("Super", "0x7225dcf5"), ("Grenade", "0x2454d47c"), ("Melee", "0x1389b1ca", "0x1de23d6a", "0xfb76245a"), ("Auto Rifle", "0xd0945716"), ("Hand Cannon", "0x2d48c7c1"), ("Pulse Rifle", "0x4fc93b16"), ("Scout Rifle", "0x10657965"), ("Shotgun", "0x461f4620"), ("Sniper Rifle", "0xf56f6e6e"), ("Fusion Rifle", "0x421ef1ad"), ("Sidearm", "0xcc4f434d"), ("Heavy weapon", "0xe73c1b15"))
+GUNS = {n: e for n, *l in KINDS[3:] for e in l}      # what the console's report of a kill calls it (jobs.py SEEN, MELEE). New ones only at the end: the file has their numbers
 EMPTY = dict(pk=0, pd=0, pa=0, bk=0, bd=0, ba=0, s=0, ps=0, bs=0)      # kills, deaths, assists with people and with bots on the other side; the most kills in one life: all, of people, of bots
 QUIET, SHORT, MOST = 150, 20, 60      # seconds without a word from the host until a match is over for us (it tells every 15, and the result for two minutes); a match shorter than this has no result (match.py go()); seconds between a match's end in the log and our result
 # ---- the host of a match

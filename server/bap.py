@@ -41,9 +41,10 @@ ANSWERS = {104: 0x808018F8, 105: 0x80801702, 305: 0x808016EA, 402: 0x80801953, 4
 def wanted(player):
     """Every flag this character has, the most important first. The first 50 go into messages 503 and 205, the rest into the account's own list (objects.with_money)."""
     import beyond, career, jobs, story, strikelist; FLAGS = (*globals()["FLAGS"], *(f for l in strikelist.flags() for f in l))      # with the week's modifiers: 15 at most, so that all are among the first 50
+    low = __import__("shelf").flags()      # last: if there is no room for all, a card one cannot take is seen, and nothing else is missing
     if player.beside():      # 503 and 205 are asked for once, before one of the characters is chosen, and stay: what they do not share goes into the account's own list (objects.Player.spare)
-        pages = story.books(); return list(dict.fromkeys((*(f for f in FLAGS if f not in pages and f != GROWN), *career.flags(player), *jobs.flags(player), *beyond.flags(player), *strikelist.stories(), *LATE)))
-    return [f for f in dict.fromkeys((*FLAGS, *player.flags, *career.flags(player), *jobs.flags(player), *beyond.flags(player), *strikelist.stories(), *LATE)) if not PROLOGUE or f != 836]
+        pages = story.books(); return list(dict.fromkeys((*(f for f in FLAGS if f not in pages and f != GROWN), *career.flags(player), *jobs.flags(player), *beyond.flags(player), *strikelist.stories(), *LATE, *low)))
+    return [f for f in dict.fromkeys((*FLAGS, *player.flags, *career.flags(player), *jobs.flags(player), *beyond.flags(player), *strikelist.stories(), *LATE, *low)) if not PROLOGUE or f != 836]
 def world(n, more=(), values=()):
     """Body of the reply to world server message n, or None when there is no answer yet."""
     FLAGS = [f for f in globals()["FLAGS"] if not more or f in more]      # what wanted() leaves out goes by the character and stays out: level 40, and the pages of the Director (story.flags). Until 31 Dec 2026 they were all put back here, and the Moon, Venus and Mars were open to a level 1 character
@@ -53,6 +54,13 @@ def world(n, more=(), values=()):
         import schema
         return schema.encode(ANSWERS[n], bytearray(schema.SIZE[ANSWERS[n]][0]), set())      # "fine", everything else empty
 
+FIRST = (402, 403, 405, 406, 601, 801, 802, 804, 901, 903, 904, 905)      # what a character has is another after these. The real servers sent the change first and then the answer, which names the change (all of more than 200 in recordings of 2026, Ad Astra; the same in Project Tiger's, investment_ops.rs, GPL-2.0-or-later).
+# Until 30 Dec 2026 the answer came first: the game took its next order against the old backpack, and ten quick clicks on one emblem were ten orders, of which nine were refused without a word
+def named(n, r, version):
+    """The answer with the number of the change it stands for; 402's says 0. One that was refused looks the same with the number the game has already: it completes any answer of this sort without looking into it, and one with an error in it would only fail the request (Project Tiger, docs/state/vendors.md). What it cannot buy it greys out by itself, out of what it has."""
+    if n not in ANSWERS or n in (402, 601): return r
+    import schema
+    m = bytearray(schema.SIZE[ANSWERS[n]][0]); struct.pack_into("<i", m, 4, version); return schema.encode(ANSWERS[n], m, set())
 def date(p):
     """What clock stands in a 503 or 205 as it goes out, read back from it, for the log: "Tue 2027-01-05 09:05", the game's own time (its day begins at 9:00)."""
     v = int.from_bytes(p, "big"); n = len(p) * 8; k = 301 - 71 if p[:1] == bytes.fromhex(BASE_503[:2]) else 141 - 71; t = v >> n - k - 64 & (1 << 64) - 1; return time.strftime("%a %Y-%m-%d %H:%M", time.gmtime(t)) if t else "none"
@@ -137,7 +145,7 @@ class Talk:
     had, due_at, waiting, back = None, 0.0, False, False
     def dress(s, why):
         """The profile and the look after a change of gear, once (watch() must not send the same again)."""
-        s.had = objects.own(), objects.bag(); s.due_at = time.time() + 1.2; s.waiting = False; s.give(f"the profile {why}"); s.own(lambda: s.player.delivery(0), f"the look {why}")
+        s.had = objects.own(), objects.bag(); s.due_at = time.time() + 1.2; s.waiting = False; s.own(lambda: s.player.delivery(0), f"the look {why}"); s.give(f"the profile {why}")      # the look first: so did the real servers in all but one of some 90 recorded cases where both changed (Ad Astra, lovingly, Jim)
         if s.plate != objects.clan_of(): s.plate = objects.clan_of(); s.own(lambda: s.player.delivery(2), f"the name plate {why}")      # the clan stands on the plate too: without this a new one was not seen before the next start (the user, 27 Dec 2026)
     def closet(s):
         """closet.txt beside the account: orders for loadouts and vault, one a line (Player.order), from tools/closet.py. The last answer goes to closet.out."""
@@ -261,11 +269,11 @@ class Talk:
                 i = s.player.create(b[2:]); s.log(f"   NEW CHARACTER: {s.player.look}; message {b.hex()}" if i else "   no room for a fourth character"); r = objects.Bits().raw(OK_RESULT[:4]).put(0, 4).put(i or objects.CHARACTER, 64).out(); s.due = "new"
             elif n == 105: a = struct.unpack_from(">H", b, 2)[0] - 0x8000; s.log(f"   watched cinematic {a}: flag {s.player.watched(a)}")
             elif n == 403: i = int.from_bytes(b[2:10], "big"); c = s.player.equip(i); s.log(f"   EQUIP item {i:x}: " + ("no such item" if c is None else f"content {c}")); c is not None and __import__("steps").look(s.player, log=s.log); s.due = "equip" if c is not None else None
-            elif n == 801:      # a node bought: the boons of the Trials Passage; anything else is not for sale here yet
+            elif n == 801:      # a node bought: the boons of the Trials Passage, and what gear and subclasses have learned
                 i, k = int.from_bytes(b[2:10], "big"), b[10] - 0x80
                 try:
-                    if i != 0xD100000000010000 + career.PASSAGE: raise ValueError("only the Passage's boons are bought so far")
-                    s.log(f"   BOON {career.buy(s.player, k)} bought (node {k}), {career.of(s.player)['coins']} coins left"); s.due = "equip"
+                    if i != 0xD100000000010000 + career.PASSAGE: s.log(f"   NODE bought: {s.player.node_bought(i, k)}"); s.due = "equip"
+                    else: s.log(f"   BOON {career.buy(s.player, k)} bought (node {k}), {career.of(s.player)['coins']} coins left"); s.due = "equip"
                 except ValueError as e: s.log(f"   node {k} of item {i:x} not bought: {e}")
             elif n == 802: i, k = int.from_bytes(b[2:10], "big"), b[10] - 0x80; z = s.player.choose(i, k); s.log(f"   PERK node {k} of item {i:x}: {z or 'not known'}"); s.due = "equip" if z else None
             elif n == 502: i = int.from_bytes(b[2:10], "big"); z = s.player.delete(i); s.log(f"   delete character {i:x}: {z or 'no such character, nothing deleted'}; message {b.hex()}"); s.due = "gone" if z else None
@@ -311,6 +319,9 @@ class Talk:
                 if near.NATIVE and s.home and now and now != was: s.log(f"   FIRETEAM says the game: free places {now[0]}, who may join {now[2]}, forbidden by {now[3]:#x}, {now[8]} in it"); s.own(lambda: s.player.delivery(2), "the name plate with the fireteam")
             elif n == 701 and s.player.keep_settings(b[2:]): s.log("   settings saved")
             s.log(f"   world server message number {n}:", "NO ANSWER YET" if r is None else f"answered, {len(r)} bytes")
+            if n in FIRST and s.home and r is not None:
+                if s.due == "equip": s.due = None; s.dress("with other gear on")
+                r = named(n, r, s.vers.get(4, 0))
             if r is not None and not sent: s.send(reply(0x0b, seq, b[:2] + r), other)
             if s.due == "equip": s.due = None; s.dress("with other gear on")
             if s.due == "gone": s.due = None; s.own(lambda: s.player.delivery(4, False), "the account without the deleted one")      # the list with the cards the game fetches again itself (Project Tiger, publication.rs)

@@ -424,6 +424,7 @@ def read_rolls():
     with open(f, encoding="utf-8") as h: return {int(k): v for k, v in json.load(h).items()}
 SAVING = threading.RLock(); SEEDS, ROLLED = {}, {}      # the active character's own rolls: item -> seed bytes (hex); item -> [intellect, discipline, strength]
 LIGHTS = {}      # item -> its Light, written down when it comes (light.py). One without is from before 28 Dec 2026, when everything had 400, and keeps that
+EARNED = {}      # item -> the experience it has earned, written down as 0 when it is given out (career.grant). One without such a note, or with one that cannot be read, is complete: everything from before 31 Dec 2026, and what the Enclave makes
 LAID = {}      # rolls of what lies in the vault: item -> {seeds, stats, light, nodes}. They used to stay with the character who put it there, and another one who took it out got the plain roll
 def seeds_of(c):
     """The eight bytes of its roll. Those that say how good intellect, discipline and strength are (highest value 255) stood at 0 in what we hand out and in the test players: the game's own screens worked with the worst roll, the match with the best.
@@ -467,7 +468,7 @@ def turns(c, now):
     if not it or ROLLED.get(c) or item_table().get(kind(c), {}).get("place") not in SHARE: return r
     w = [j for j, x in enumerate(it["nodes"]) if any(o.get("weights") for t in x["steps"] for o in t["options"])]; two = [j for j in w if it["nodes"][j]["group"] != NOBODY]; on = [it["nodes"][j]["group"] for j in two if now[j:j+1] not in ("", "0")]
     if not w or two and not on: return r
-    states = [now] + [x for j in two if it["nodes"][j]["group"] in on for x in [switch(it["nodes"], now, j)] if x != now]; r += [(False, q, x) for x in states[1:]]; k = it["nodes"][w[0]]["seed"]
+    states = [now] + [x for j in two if it["nodes"][j]["group"] in on and within(c, now, j) for x in [switch(it["nodes"], now, j)] if x != now]; r += [(False, q, x) for x in states[1:]]; k = it["nodes"][w[0]]["seed"]
     if k >= 8 or len(q) < 8: return r
     rest = lambda q: [q[k] % len(several(x) or x["steps"][0]["options"]) for j, x in enumerate(it["nodes"]) if x["seed"] == k and j not in w and x["steps"]]      # one byte can hold two perks at once
     part = lambda q, x: sum(lo + (hi - lo) * q[by] / 255 if by < len(q) else lo for o in active(it, x, q) for _, lo, hi, by in o.get("weights", []))      # some rolls put it all into one stat, and a few of those have more or less of it in all than the others (artifacts, helmets, gloves, an exotic chest): only those with as much
@@ -502,7 +503,51 @@ def with_stats(b, chosen={}):
     if not v: return b
     import schema
     m, absent, _ = schema.decode(ITEM_LAYOUT, b); struct.pack_into("<8h", m, 0x88, *([5, 6, 7] + [-1] * 5)); struct.pack_into("<8i", m, 0x98, *(list(v) + [0] * 5)); return schema.encode(ITEM_LAYOUT, m, absent)
-def starts(c): return bare(c, begins(c))
+def starts(c): return bare(c, begins(c) if earned(c) is None else fresh(c))
+NOWHERE_ = {1605, 1606}      # Ascendant Shards and Energy: here they are only changed for each other, so nobody ever gets the first one. What asks for them (273 and 96 things of the first year, prizes of the Trials and the Crucible among them) stays complete as before: its last nodes could never be bought
+def gearxp():
+    """What each level of a piece of gear takes and what its nodes cost (tools/gearxp.py, out of the game's packages); {} where that is not there or switched off: then everything is complete, as it was."""
+    return once(os.path.join(HERE, "data", "gearxp.json"), read_gearxp) if ESTATE and os.environ.get("D1_GEARXP") == "1" else {}
+def read_gearxp():
+    try:
+        with open(os.path.join(HERE, "data", "gearxp.json"), encoding="utf-8") as f: x = json.load(f); x["closed"] = {t for t, l in x["costs"].items() if any(m in NOWHERE_ for q in l.values() for r in q for m, _ in r)}; return x if x["tracks"] and x["costs"] else {}
+    except (OSError, ValueError, KeyError, TypeError): return {}
+def noted(d):
+    """The notes out of an account file; one that is no number is none, and that thing is complete."""
+    return {int(k): v for k, v in d.items() if str(k).isdigit() and type(v) is int and v >= 0} if type(d) is dict else {}
+def grows(c):
+    """Does this sort begin with nothing earned? Gear with nodes and a track of its own; a subclass goes by its character (story.py)."""
+    i = book().get(kind(c), {}); return bool(i.get("nodes")) and i.get("slot") in SLOT and i["slot"] != "subclass" and str(i.get("track")) in gearxp().get("tracks", {}) and str(i.get("tree")) not in gearxp()["closed"]
+def earned(h):
+    """The experience of this very thing; None: it is complete. What lies in the vault has its note there."""
+    e = EARNED.get(h)
+    if e is None and h not in EXTRA and h not in WEARS: e = LAID.get(str(h), {}).get("earned")
+    return e % MARK if type(e) is int and e >= 0 and grows(h) else None
+def takes(c, level):
+    """How much experience a thing of this sort needs for that level. The last step of most tracks repeats (Project Tiger, gen_item_xp.py)."""
+    on, *l = gearxp()["tracks"][str(book()[kind(c)]["track"])]; return sum(l[:level]) + (l[-1] * max(0, level - len(l)) if on else 0)
+MARK, WHICH = 1 << 28, 1      # above the experience the same note says which of the four prices of a node counts for this thing, from 1 on; without it the second, which everything had until 31 Dec 2026
+def which(h):
+    """Which of the four prices of a node, 0 to 3: they differ in the planet of the material. The real servers wrote a number of its own into each new thing, two of one kind had two (52 of 626 things in recordings of 2026, Ad Astra; lovingly, Jim). The game reads it at +0x86 and shows that price (Project Tiger, talents.rs)."""
+    if earned(h) is None: return WHICH
+    e = EARNED.get(h, LAID.get(str(h), {}).get("earned", 0) if h not in EXTRA and h not in WEARS else 0); return (e // MARK - 1) % 4 if e >= MARK else WHICH
+def price(h, n, k=0):
+    """[(content, how many)] for a node of this thing at this step, as its page shows it."""
+    l = gearxp()["costs"].get(str(book()[kind(h)]["tree"]), {}).get(f"{n}.{k}", [[]]); return l[which(h)] if len(l) > 1 else l[0]
+def needs(x): return x["steps"][0]["level"] if x["steps"] else 1 << 30
+def top_of(c): return takes(c, max((needs(x) for x in book()[kind(c)]["nodes"] if x["steps"]), default=0))      # nothing left to reach: there it stops
+def fresh(c):
+    """The nodes of a new thing: those that ask for no level, one of each group. So stood all 57 new ones in recordings of the real servers, common to rare (Ad Astra; lovingly, Jim); a legendary one could not be read there and goes by the same rule and its own nodes."""
+    r, seen = "", set()
+    for x in book()[kind(c)]["nodes"]: ok = needs(x) == 0 and (x["group"] == NOBODY or x["group"] not in seen); ok and seen.add(x["group"]); r += "1" if ok else "0"
+    return r
+def within(h, now, n):
+    """May this one have node n on, by what it has earned and without paying? A node beside one of the same group that is on: changing is free (all four times in recordings), and only the level counts."""
+    e = earned(h); l = book()[kind(h)]["nodes"]
+    return e is None or n in sockets(h) or 0 <= n < len(l) and takes(h, needs(l[n]) if l[n]["steps"] else 0) <= e and bool(l[n]["steps"]) and (now[n:n+1] not in ("", "0") or l[n]["group"] != NOBODY and any(now[j:j+1] not in ("", "0") for j, x in enumerate(l) if x["group"] == l[n]["group"]))
+def lawful(h, now, states):
+    """These states, or those it has if they would light what it has not earned (a loadout from another thing of its sort)."""
+    return states if earned(h) is None or all(v == "0" or within(h, now, j) for j, v in enumerate(states)) else now
 def begins(c):
     """The nodes that are on at first: the roll's, otherwise the first of each group."""
     c = kind(c)
@@ -527,11 +572,12 @@ def grow(b, t, chosen={}):
     crash the game. An item whose nodes are not known stays without a tree."""
     import schema
     m, absent, _ = schema.decode(ITEM_LAYOUT, b); h = mark_of(b); c = kind(h)
-    it = book().get(c, {}); full = lambda: struct.pack_into("<iiiH", m, 0x38, *((GROWN.get(h, 0), 0, 0) if NOVICE[0] and it.get("slot") == "subclass" else xp(c)), it["track"]) if it.get("nodes") else None   # experience on the tree's own track: every node may be chosen
-    skills(m, it, chosen.get(h) or starts(c))
-    if c in KIT_NODES: m[TREE_AT:TREE_AT+2] = (t[c][0] if c in t else struct.unpack_from("<H", m, TREE_AT)[0]).to_bytes(2, "little"); full(); m[NODES_AT:NODES_AT+36] = bytes(int(x) for x in (chosen.get(h) or KIT_NODES[c]).ljust(36, "0")[:36]); return schema.encode(ITEM_LAYOUT, m, absent)
+    it = book().get(c, {}); full = lambda: struct.pack_into("<iiiH", m, 0x38, *((GROWN.get(h, 0), 0, 0) if NOVICE[0] and it.get("slot") == "subclass" else (earned(h), 0, 0) if earned(h) is not None else xp(c)), it["track"]) if it.get("nodes") else None   # experience on the tree's own track: every node may be chosen
+    skills(m, it, chosen.get(h) or starts(h))
+    if earned(h) is not None: m[0x86] = which(h)
+    if c in KIT_NODES: m[TREE_AT:TREE_AT+2] = (t[c][0] if c in t else struct.unpack_from("<H", m, TREE_AT)[0]).to_bytes(2, "little"); full(); m[NODES_AT:NODES_AT+36] = bytes(int(x) for x in (chosen.get(h) or (KIT_NODES[c] if earned(h) is None else starts(h))).ljust(36, "0")[:36]); return schema.encode(ITEM_LAYOUT, m, absent)
     if c not in t or not t[c][1] or int.from_bytes(m[TREE_AT:TREE_AT+2], "little") != 0xFFFF: return schema.encode(ITEM_LAYOUT, m, absent)
-    full(); m[TREE_AT:TREE_AT+2] = t[c][0].to_bytes(2, "little"); n = (chosen.get(h) or t[c][1]).ljust(36, "0")[:36]; z = ornament(c, n); m[0x26:0x28] = (z["content"] if z else 0xFFFF).to_bytes(2, "little");      # the ornament it carries: from there the game dresses the own figure (Project Tiger, talent_node.py)
+    full(); m[TREE_AT:TREE_AT+2] = t[c][0].to_bytes(2, "little"); n = (chosen.get(h) or (t[c][1] if earned(h) is None else starts(h))).ljust(36, "0")[:36]; z = ornament(c, n); m[0x26:0x28] = (z["content"] if z else 0xFFFF).to_bytes(2, "little");      # the ornament it carries: from there the game dresses the own figure (Project Tiger, talent_node.py)
     q = seeds_of(h); m[NODES_AT:NODES_AT+36] = bytes(int(x, 36) if x == "0" or j >= len(it.get("nodes", [])) or len(it["nodes"][j]["steps"]) < 2 else step(it["nodes"][j], x, q) + 1 for j, x in enumerate(n)); m[SEEDS_AT:SEEDS_AT+len(q)] = q
     return schema.encode(ITEM_LAYOUT, m, absent)
 def card(b, state):
@@ -548,6 +594,7 @@ def purse(p, l):
     for k in range(340):      # everything else is there once. It said 0 times until 27 Dec 2026, and what one has 0 of the vault does not take
         if m[0x38+32*k:0x3A+32*k] != b"\xff\xff" and not any(m[0x48+32*k:0x4C+32*k]): struct.pack_into("<i", m, 0x48 + 32 * k, 1)
     absent.discard(0x30); stamp(m, 0x38, 340, 0x30, REVS); return schema.encode(0x80801714, m, absent)
+RISEN = os.environ.get("D1_RISEN") == "1"      # Player.risen
 POST = range(189, 209)      # the Postmaster's Lost Items, 20 places (Project Tiger, docs/state/postmaster.md). From 250 on settle() puts what finds no place among its own kind
 def news(p, ring, track=None, latch=None):
     """The list of what is new (profile +0x2AB8: next place, next number, 16 rows of 12 bytes {number, the item's revision, why}): the reward screen shows only things that stand in it. why: 3 a reward, 8 from a vendor, 4 a new step of a quest, 11 one done
@@ -555,7 +602,7 @@ def news(p, ring, track=None, latch=None):
     if not ring and track is None: return p
     import schema
     m, absent, _ = schema.decode(0x80801714, p)
-    for n, i, why in ring[-16:]: struct.pack_into("<H2xIB", m, 0x2ABC + 12 * (n % 16), n, REVS.get(handle(i, i), 0), why)
+    for n, i, why in ring[-16:]: struct.pack_into("<H2xIH", m, 0x2ABC + 12 * (n % 16), n, REVS.get(handle(i, i), 0), why)      # why + 0x200: see Player.risen
     if ring: n = ring[-1][0] + 1; struct.pack_into("<hH", m, 0x2AB8, n % 16, n); absent.discard(0x2AB8)
     if track is not None: struct.pack_into("<H", m, 0x2C20, track); absent.discard(0x2C20)
     if ESTATE and track is not None: struct.pack_into("<Hi", m, 0x2C22, 0xFFFF, 0 if track == 0xFFFF else -1); absent -= {0x2C22, 0x2C24}      # the list it was started from and its number there: none. As the real servers wrote it (recordings); a 0 is a Tower here too
@@ -587,6 +634,12 @@ def read_facts():
                 elif r[0][:1] == "b" and r[0][1:].isdigit(): b[int(r[0][1:])] = int(r[1]), int(r[2])
     except OSError: pass
     return t, b
+def ones(): return once(os.path.join(HERE, "data", "itemfacts.tsv"), read_ones)
+def read_ones():
+    """{item: (the number it shares with whatever counts as the same, or None: any number of them; is each one a thing of its own?)}, item definition +0x80 and +0x8b. A list from before 30 Dec 2026 does not have it: then nothing is said about it."""
+    try:
+        with open(os.path.join(HERE, "data", "itemfacts.tsv"), encoding="utf-8") as f: return {int(r[0]): (None if r[5] == "-" else r[5], r[6] == "1") for r in (l.rstrip("\n").split("\t") for l in f) if r[0].isdigit() and len(r) > 6}
+    except OSError: return {}
 def button(c):
     """What the button on this item does (message 402 is sent for every one of them): D it goes away, U it is used or opened, - something else."""
     return facts()[0].get(c, (0, 1, "D"))[2]
@@ -746,7 +799,7 @@ NOVICE, GROWN = [False], {}      # the active character began from the beginning
 ADOPTED = [False]      # the active character owns its ready-made outfit piece by piece (Player.adopt)
 OUTFIT = (0, 1, 2, 3, 4, 5, 6, 7, 8, 16)
 def ownall(): return NOVICE[0] or ADOPTED[0]
-def most(pl): return 3 if pl == 0 else 10 if ownall() and (NOVICE[0] or pl in OUTFIT) else 9      # as many of a kind as the game has places for, the worn one too
+def most(pl): return 3 if pl == 0 else 10 if pl in LOOKS or ownall() and (NOVICE[0] or pl in OUTFIT) else 9      # as many of a kind as the game has places for, the worn one too
 EXTRA = []       # what the active character owns beside the usual, from its slot
 GONE = set()     # what this character put away or dismantled: also things everybody is handed out (BAG)
 WEARS = []       # what it wears without owning it: handed out all the same. A Stormcaller without the subclass among the items lost the whole super at once (26 Dec 2026)
@@ -782,7 +835,7 @@ def made(i, b, t, chosen):
     """One finished item object, kept until something it is made from changes. Every purchase, every swap built all of them again, up to three times over: 1.1 s before the answer went out with 180 things, and the clicks piled up behind it (the user, 30 Dec 2026)."""
     of = [t, book(), rolls(), ornaments(), once(os.path.join(HERE, "data", "quality.json"), read_quality)]
     if len(MADE_OF) != len(of) or any(x is not y for x, y in zip(MADE_OF, of)) or len(MADE) > 3000: MADE.clear(); MADE_OF[:] = of
-    h = handle(i, item_content(b)); s = ROLLED.get(h); key = (bytes(b), h, chosen.get(h), SEEDS.get(h), LAID.get(str(h), {}).get("seeds"), tuple(s) if s else None, light_of(h), NOVICE[0], GROWN.get(h, 0), *map(os.environ.get, ("D1_ITEM_LEVEL", "D1_ME", "D1_XP"))); at = i, chosen.get(h); k = MADE.get(at)
+    h = handle(i, item_content(b)); s = ROLLED.get(h); key = (bytes(b), h, chosen.get(h), SEEDS.get(h), LAID.get(str(h), {}).get("seeds"), tuple(s) if s else None, light_of(h), earned(h), which(h), NOVICE[0], GROWN.get(h, 0), *map(os.environ.get, ("D1_ITEM_LEVEL", "D1_ME", "D1_XP"))); at = i, chosen.get(h); k = MADE.get(at)
     if not k or k[0] != key: k = MADE[at] = key, lit(with_stats(grow(b, t, chosen), chosen))
     return k[1]
 def items(chosen={}):
@@ -821,10 +874,11 @@ class Player:
     look, raw, gear, nodes and flags are always the active one's; they also stand at the top of the file, where the tools for test players read and write them."""
     MOST = 3
     def __init__(s, key, path=None):
-        s.key, s.path, s.look, s.raw, s.settings, s.chosen, s.version, s.flags, s.gear, s.nodes = key, path, None, "", "", False, 0, [], {}, {}
+        s.key, s.path, s.look, s.raw, s.settings, s.chosen, s.version, s.flags, s.gear, s.nodes = key, path, None, "", "", False, 0, [], {}, {}; s.fresh = False      # fresh: the first character made here begins at the beginning (tools/main.py account)
         s.slots, s.at, s.vault, s.loadouts, s.lock = [], 0, [], {}, threading.RLock(); s.place = 0xFFFF; s.rolls, s.ring, s.track, s.lying, s.serial, s.given, s.money, s.found = {}, [], None, {}, 0, {}, {}, []
         if path and os.path.exists(path):
             with open(path, encoding="utf-8") as f: d = json.load(f)
+            s.fresh = bool(d.get("fresh"))
             if ESTATE and "serial" not in d: s.before(path)
             s.serial = d.get("serial", 0); s.money = dict(d.get("money", {})); s.found = list(d.get("found", [])); s.vault = list(d.get("vault", [])); s.rolls = dict(d.get("rolls", {})); s.settings = d.get("settings", ""); top = {k: d.get(k) or e for k, e in (("character", ""), ("gear", {}), ("nodes", {}), ("flags", []), ("own", []))}
             s.slots = [dict(x) for x in d.get("slots", [])]; s.at = min(max(0, d.get("active", 0)), max(0, len(s.slots) - 1))
@@ -847,7 +901,7 @@ class Player:
         for c, i in l:
             if c in EXTRA: continue
             if c in s.post():      # one of its sort waits at the Postmaster under the same number: that one gets a number of its own, with its roll
-                h = s.another(c); s.post()[s.post().index(c)] = h; c in s.lying and s.lying.__setitem__(h, s.lying.pop(c)); [d.__setitem__(h, d.pop(c)) for d in (SEEDS, ROLLED, LIGHTS, s.nodes) if c in d]
+                h = s.another(c); s.post()[s.post().index(c)] = h; c in s.lying and s.lying.__setitem__(h, s.lying.pop(c)); [d.__setitem__(h, d.pop(c)) for d in (SEEDS, ROLLED, LIGHTS, EARNED, s.nodes) if c in d]
             s.gain(c); f"{i:x}" in old and old.__setitem__(f"{THING + c:x}", old.pop(f"{i:x}"))
         s.apart(); s.save()
     def before(s, path):
@@ -878,7 +932,7 @@ class Player:
             for d in (s.rolls, LAID): str(c) in d and d.__setitem__(str(h), d.pop(str(c)))
     def recall_as(s, old, h):
         """A thing gets another handle, because there is one with its own where it goes: its roll and the loadouts of this character go along."""
-        for d in (SEEDS, ROLLED, LIGHTS, s.nodes):
+        for d in (SEEDS, ROLLED, LIGHTS, EARNED, s.nodes):
             if old in d: d[h] = d.pop(old)
         m = s.marks(); f = m.pop(f"{THING + old:x}", None)
         if f: m[f"{THING + h:x}"] = f
@@ -889,16 +943,16 @@ class Player:
     def load(s):
         """The active slot becomes the character."""
         x = s.slots[s.at] if s.slots else {}; s.raw = x.get("character", ""); s.look = Look(bytes.fromhex(s.raw)) if s.raw else None
-        s.gear = Gear({int(k): v for k, v in x.get("gear", {}).items()}); ADOPTED[0] = bool(x.get("adopted")); REVS.clear(); REVS.update(kept(x.get("revs", {}))); s.nodes = {int(k): v for k, v in x.get("nodes", {}).items()}; s.flags = list(x.get("flags", [])); s.loadouts = {k: dict(v) for k, v in x.get("loadouts", {}).items()}; EXTRA[:] = x.get("own", []); NOVICE[0] = bool(x.get("novice")); GROWN.clear(); GROWN.update({int(k): v for k, v in x.get("skill", {}).items()}); sit_again(x.get("id"), x.get("seats")); GONE.clear(); GONE.update(x.get("gone", [])); SEEDS.clear(); SEEDS.update({int(k): v for k, v in x.get("seeds", {}).items()}); ROLLED.clear(); ROLLED.update({int(k): v for k, v in x.get("stats", {}).items()}); LIGHTS.clear(); LIGHTS.update({int(k): v for k, v in x.get("lights", {}).items()}); LAID.clear(); LAID.update({k: v for k, v in s.rolls.items() if int(k) in s.vault}); wears(s.gear); [s.gain(c) for c in list(WEARS)]      # what it wears is its own from here on: it was gone after the next start with something else on
+        s.gear = Gear({int(k): v for k, v in x.get("gear", {}).items()}); ADOPTED[0] = bool(x.get("adopted")); REVS.clear(); REVS.update(kept(x.get("revs", {}))); s.nodes = {int(k): v for k, v in x.get("nodes", {}).items()}; s.flags = list(x.get("flags", [])); s.loadouts = {k: dict(v) for k, v in x.get("loadouts", {}).items()}; EXTRA[:] = x.get("own", []); NOVICE[0] = bool(x.get("novice")); GROWN.clear(); GROWN.update({int(k): v for k, v in x.get("skill", {}).items()}); sit_again(x.get("id"), x.get("seats")); GONE.clear(); GONE.update(x.get("gone", [])); SEEDS.clear(); SEEDS.update({int(k): v for k, v in x.get("seeds", {}).items()}); ROLLED.clear(); ROLLED.update({int(k): v for k, v in x.get("stats", {}).items()}); LIGHTS.clear(); LIGHTS.update({int(k): v for k, v in x.get("lights", {}).items()}); EARNED.clear(); EARNED.update(noted(x.get("earned"))); LAID.clear(); LAID.update({k: v for k, v in s.rolls.items() if int(k) in s.vault}); wears(s.gear); [s.gain(c) for c in list(WEARS)]      # what it wears is its own from here on: it was gone after the next start with something else on
     def store(s):
-        if s.slots: s.slots[s.at].update(character=s.raw, gear={str(k): v for k, v in s.gear.items()}, nodes={str(k): v for k, v in s.nodes.items()}, flags=s.flags, own=list(EXTRA), revs={str(k): v for k, v in REVS.items()}, seats={str(k): v for k, v in SEATS.items()}, gone=sorted(GONE), loadouts=s.loadouts, seeds={str(k): v for k, v in SEEDS.items()}, stats={str(k): v for k, v in ROLLED.items()}, **({"lights": {str(k): v for k, v in LIGHTS.items()}} if LIGHTS or "lights" in s.slots[s.at] else {}))
+        if s.slots: s.slots[s.at].update(character=s.raw, gear={str(k): v for k, v in s.gear.items()}, nodes={str(k): v for k, v in s.nodes.items()}, flags=s.flags, own=list(EXTRA), revs={str(k): v for k, v in REVS.items()}, seats={str(k): v for k, v in SEATS.items()}, gone=sorted(GONE), loadouts=s.loadouts, seeds={str(k): v for k, v in SEEDS.items()}, stats={str(k): v for k, v in ROLLED.items()}, **({"lights": {str(k): v for k, v in LIGHTS.items()}} if LIGHTS or "lights" in s.slots[s.at] else {}), **({"earned": {str(k): v for k, v in EARNED.items()}} if EARNED or "earned" in s.slots[s.at] else {}))
     def save(s):
         with SAVING: s.write()      # the closet's thread and the game's connection saved at the same moment: one took the other's file away, FileNotFoundError ended the connection and the game had to sign in anew, 40 s (flown 31 Dec 2026)
     def write(s):
         s.store()
         if not s.path: return
         t = s.path + ".new"; top = s.slots[s.at] if s.slots else {}
-        with open(t, "w", encoding="utf-8") as f: json.dump({"character": s.raw, "settings": s.settings, "flags": s.flags, "gear": s.gear, "nodes": s.nodes, "own": top.get("own", []), "vault": s.vault, "rolls": s.rolls, **({"serial": s.serial, "money": s.money, "found": s.found} if ESTATE or s.serial or s.money or s.found else {}), "revs": {str(k): v for k, v in VREVS.items()}, "active": s.at, "slots": s.slots, "ornaments": 1, "saved": time.strftime("%Y-%m-%d %H:%M:%S")}, f, indent=1)
+        with open(t, "w", encoding="utf-8") as f: json.dump({"character": s.raw, "settings": s.settings, "flags": s.flags, "gear": s.gear, "nodes": s.nodes, "own": top.get("own", []), "vault": s.vault, "rolls": s.rolls, **({"serial": s.serial, "money": s.money, "found": s.found} if ESTATE or s.serial or s.money or s.found else {}), "revs": {str(k): v for k, v in VREVS.items()}, "active": s.at, "slots": s.slots, **({"fresh": 1} if s.fresh else {}), "ornaments": 1, "saved": time.strftime("%Y-%m-%d %H:%M:%S")}, f, indent=1)
         for n in range(20):      # never leaves a half-written file
             try: os.replace(t, s.path); break
             except PermissionError:      # somebody has it open at this very moment: seen once in a test on 27 Dec 2026
@@ -908,7 +962,11 @@ class Player:
         """The character with this id is played from now on. False: there is none."""
         n = next((n for n, x in enumerate(s.slots) if x["id"] == i), None)
         if n is None: return False
-        s.store(); s.at = n; s.load(); s.apart(); s.chosen = True; s.ring, s.track, s.lying = [], None, {}; s.__dict__.pop("rec", None); s.__dict__.pop("undo", None); s.save(); return True
+        s.store(); s.at = n; s.load(); s.apart(); s.afresh(); s.chosen = True; s.ring, s.track, s.lying = [], None, {}; s.__dict__.pop("rec", None); s.__dict__.pop("undo", None); s.save(); return True
+    def afresh(s):
+        """Whoever left the first mission halfway is sent into it again, films and all, whenever he is chosen: the recordings show it four times (Ad Astra, 28 May 2026, 23:48 to 00:57; 2838 stays on until the mission is done). For the game 836 says that all of it is over; here it comes with the opening film (WATCHED)."""
+        import story
+        if story.prologue(s) and 836 in s.flags: s.flags.remove(836)
     def leave(s):
         """Back to the character choice; everything stays saved."""
         s.save(); s.chosen = False
@@ -932,7 +990,11 @@ class Player:
         free = next((CHARACTER + n for n in range(s.MOST) if all(x["id"] != CHARACTER + n for x in s.slots)), None)
         if free is None: return None
         Look(raw); s.store(); seen = [f for f in s.WATCHED.values() if any(f in x.get("flags", []) for x in s.slots)]      # the opening film belongs to the first one
-        s.slots.append(dict(id=free, character=raw[:50].hex(), gear={}, nodes={}, flags=seen, own=[], **begun())); s.at = len(s.slots) - 1; s.load(); s.basics(); s.outfit(); s.chosen = True; s.save(); return free
+        s.slots.append(dict(id=free, character=raw[:50].hex(), gear={}, nodes={}, flags=seen, own=[], **begun())); s.at = len(s.slots) - 1; s.load(); s.basics(); s.outfit(); s.chosen = True
+        if s.fresh:      # chosen in the start window already; where the tables for it are missing the page in the game asks, as for every other one
+            import story; s.fresh = False
+            if story.ON() and story.outfit(s): story.start(s)
+        s.save(); return free
     def basics(s):
         """What everybody is handed out has the Light of a beginner on a new character; on the ones from before it stays at 400."""
         for c in s.has(): s.handed(c, rules.START)
@@ -1031,7 +1093,7 @@ class Player:
         [s.spot(pl) for pl, c in g.items() if c not in have]      # all of it is asked before anything is fetched
         for pl, c in g.items():      # out of the vault
             if c not in have: c in s.vault and s.lift(c); s.gain(c)
-        s.gear.update(g); s.nodes.update({int(k): v for k, v in l.get("nodes", {}).items()}); SEEDS.update({int(k): v for k, v in l.get("seeds", {}).items()}); s.save(); return g
+        s.gear.update(g); s.nodes.update({int(k): lawful(int(k), s.nodes.get(int(k)) or starts(int(k)), v) for k, v in l.get("nodes", {}).items()}); SEEDS.update({int(k): v for k, v in l.get("seeds", {}).items()}); s.save(); return g
     def name_loadout(s, old, new):
         """Another name, the same place in the list."""
         new = " ".join(str(new).split())[:32]
@@ -1042,6 +1104,25 @@ class Player:
     def spot(s, pl):
         """Is there a place for one more of this kind? If not, the player decides what goes: nothing is put away by itself."""
         if sum(item_table().get(kind(x), {}).get("place") == pl for x in EXTRA) + __import__("orders").lying(s, pl) >= most(pl): raise ValueError("no room for this kind: put one in the vault or dismantle one first")
+    def rows(s):
+        """What lies in the 340 places of the backpack as the game has it: [(content or -1, how many)]."""
+        import schema
+        m = schema.decode(0x80801714, s.profile_())[0]; return [(-1 if c == 0xFFFF else c, n) for c, n in ((struct.unpack_from("<H", m, 0x38 + 32 * k)[0], struct.unpack_from("<i", m, 0x48 + 32 * k)[0]) for k in range(340))]
+    def refuses(s, c, many=1, costs=()):
+        """Why the game itself would not let this be bought, or "". Its own check (exe+ffe270, asked by exe+104f110 before message 901 goes out and for the greyed out sale): only one of what is the same can be on the character, the vault does not count, and there has to be a place among its kind,
+        unless a thing of that kind is part of the price. So the server says no only where the game does, and whoever clicks quicker than the change comes back pays nothing."""
+        kinds, homes = facts(); one = ones()
+        if c not in kinds or c not in one or not s.slots or not s.look or os.path.basename(KIT) != "geared": return ""
+        bucket, top, _ = kinds[c]; same, thing = one[c]
+        if bucket not in homes or bucket in (31, 32, 33, 34, 35): return ""      # the currencies lie in the account's list
+        l = s.rows()
+        if same:
+            for x, n in l:
+                if x >= 0 and one.get(x, (None,))[0] == same and (x != c or thing or n + many > kinds[x][1]): return f"only one {called(c)} can be on a character" if thing or x != c else f"no more than {top} of {called(c)}"
+        first, wide = homes[bucket]; l = l[first:first + wide]
+        if any(x < 0 for x, _ in l) or not thing and sum(max(0, top - n) for x, n in l if x == c) >= many: return ""
+        if top == 1 and any(kinds.get(x, (0, 0))[:2] == (bucket, 1) for x in costs): return ""      # what is paid with makes the place (exe+104f2c6..104f340): an engram at the Cryptarch
+        return "no room for this kind: put one in the vault or dismantle one first"
     def shelf(s):
         """The loadouts as lines: name, worn now?, its guns and subclass as far as their names are known."""
         with s.lock:
@@ -1081,19 +1162,21 @@ class Player:
         """Into the vault, with its roll: whoever of the account takes it out gets it as it was. -> its handle: another one if the vault has one of that number from somebody else."""
         if c in s.vault: c = s.recall_as(c, s.another(c))
         s.vault.append(c); r = dict(seeds=SEEDS.get(c), stats=ROLLED.get(c), light=light_of(c) if item_table().get(kind(c), {}).get("place") in LIT else None, nodes=s.nodes.get(c)); r = {k: v for k, v in r.items() if v}; s.rolls.pop(str(c), None); LAID.pop(str(c), None); LIGHTS.pop(c, None)
+        if (e := EARNED.pop(c, None)) is not None: r["earned"] = e      # 0 counts too
         if r: s.rolls[str(c)] = LAID[str(c)] = r
         return c
     def lift(s, c, own=True):
         """Out of the vault, with its Light. own: also with the roll it was put there with. What was put there before 27 Dec 2026 has none written down; its owner still has it."""
         s.vault.remove(c); r = s.rolls.pop(str(c), None); LAID.pop(str(c), None)
         if r and "light" in r: LIGHTS[c] = r["light"]
+        EARNED.pop(c, None); r and "earned" in r and EARNED.update(noted({c: r["earned"]}))
         if r and own:
             for k, d in (("seeds", SEEDS), ("stats", ROLLED), ("nodes", s.nodes)): d.pop(c, None); k in r and d.__setitem__(c, r[k])
     def fetch(s, c):
         """Out of the vault and onto this character. -> its handle: another one if the character has one of that number."""
         if not ESTATE or c not in s.has(): s.lift(c); s.gain(c); return c      # without D1_ESTATE every thing keeps its number, also one the kit has too (28 Dec 2026)
         h = s.another(c); r = s.rolls.pop(str(c), None); LAID.pop(str(c), None); s.vault.remove(c)
-        for k, d in (("seeds", SEEDS), ("stats", ROLLED), ("light", LIGHTS), ("nodes", s.nodes)): r and k in r and d.__setitem__(h, r[k])
+        for k, d in (("seeds", SEEDS), ("stats", ROLLED), ("light", LIGHTS), ("earned", EARNED), ("nodes", s.nodes)): r and k in r and d.__setitem__(h, r[k])
         s.gain(h); return h
     def post(s): return s.slots[s.at].get("post", []) if s.slots else []
     def hand(s, c):
@@ -1104,15 +1187,18 @@ class Player:
     def mail(s, c):
         """To the Postmaster. Full, the oldest thing there is gone for it, as in the live game. -> what to say"""
         l = s.slots[s.at].setdefault("post", []); lost = []
-        while len(l) >= len(POST): h = l.pop(0); lost.append(called(h)); [d.pop(h, None) for d in (SEEDS, ROLLED, LIGHTS, s.nodes)]; s.lying.pop(h, None)
+        while len(l) >= len(POST): h = l.pop(0); lost.append(called(h)); [d.pop(h, None) for d in (SEEDS, ROLLED, LIGHTS, EARNED, s.nodes)]; s.lying.pop(h, None)
         l.append(c); return "at the Postmaster" + (f", which was full: {', '.join(lost)} is lost" if lost else "")
     def tell(s, i, why):
         """This item is news (news()): a number of its own, and its row counts as just changed."""
         REVS.pop(handle(i, i), None); s.ring = [*s.ring, (s.ring[-1][0] + 1 if s.ring else 0, i, why)][-16:]
+    def risen(s, i):
+        """Something carried has a new level with something to choose on it: kind 4 with the mark 2 in the row's next byte (+9), and its row in the backpack keeps the number it had. In the recordings of the real servers it stands in the very change that brings the experience, at every one of 13 new levels of a subclass that have a node, and never at another gain (Ad Astra's captures, June and July 2026); Project Tiger names the mark "talent progress notice" (postgame-and-tracking.md)."""
+        if RISEN: s.ring = [*s.ring, (s.ring[-1][0] + 1 if s.ring else 0, i, 4 | 2 << 8)][-16:]
     def spare(s):
         """The flags for which the messages have no room, and those that come while one plays: the way to the Lighthouse and the bounties handed in. 503 and 205 bring them at the next sign-in only (28 Dec 2026: a card
         filled without a loss, both 205 after it carried the three, and Mercury was not on the director until the account had them)."""
-        import bap, beyond, career, jobs, story; l = bap.wanted(s); return list(dict.fromkeys((*career.flags(s), *career.now(s), *beyond.flags(s), *((*s.flags, *(story.flags(s) if s.novice() else story.books())) if s.beside() else ()), *l[50:], *jobs.shut(s))))[:64]
+        import bap, beyond, career, jobs, story; l = bap.wanted(s); low = __import__("shelf").flags(); return list(dict.fromkeys((*career.flags(s), *career.now(s), *beyond.flags(s), *((*s.flags, *(story.flags(s) if s.novice() else story.books())) if s.beside() else ()), *(f for f in l[50:] if f not in low or f in jobs.shut(s)), *jobs.shut(s), *(f for f in low if f in l[50:]))))[:64]
     def quests(s): import jobs; return jobs.values(s)
     def planes(s):
         """{kind: places} of the flags this account and character have for good: what the collections show. Everything, for a character with the ready-made outfit."""
@@ -1153,7 +1239,7 @@ class Player:
         if not it or not offered(it, s.cls()) or any("column" not in x for x in it["nodes"]): raise ValueError(f"{called(c)} cannot be built by this character")
         q, top, n = bytes.fromhex(seeds), it["slots"], it["nodes"]
         if len(q) != 8 or any(a > b for a, b in zip(q, list(top) + [0] * 8)): raise ValueError("no such roll")
-        states = fold(it, states); first = starts(c); el = elements(it); own = sockets(c); keep = "".join(states[j:j+1] if pickable(x) or j in own or el[1] and j == el[0] and states[j:j+1] > "0" else first[j] for j, x in enumerate(n)); seen = set()
+        states = fold(it, states); first = bare(c, begins(c)); el = elements(it); own = sockets(c); keep = "".join(states[j:j+1] if pickable(x) or j in own or el[1] and j == el[0] and states[j:j+1] > "0" else first[j] for j, x in enumerate(n)); seen = set()
         if any(v not in "01" and (j, int(v, 36) <= el[1]) != (el[0], True) for j, v in enumerate(keep)) or len(keep) != len(n): raise ValueError("no such choice of perks")
         for x, v in zip(n, keep):
             if v != "0" and x["group"] != NOBODY:
@@ -1168,6 +1254,7 @@ class Player:
             s.gain(h)
         c = h
         if light: LIGHTS[c] = light
+        EARNED.pop(c, None)      # what the Enclave makes comes with all its experience (the user, 31 Dec 2026)
         if it["slot"] != "subclass": SEEDS[c] = q.hex(); ROLLED.pop(c, None)      # a subclass has no roll
         s.nodes[c] = keep
         if wear: s.gear[pl] = c; s.gear.update(g)
@@ -1188,7 +1275,7 @@ class Player:
         return {**r, **s.gear}
     def state(s):
         """Everything mine() goes by, cheap enough to ask for all the time."""
-        with s.lock: return repr((s.at, s.raw[:200], s.gear, s.nodes, SEEDS, LIGHTS, LAID, s.vault, s.post(), s.marks(), own(), bag()))
+        with s.lock: return repr((s.at, s.raw[:200], s.gear, s.nodes, SEEDS, LIGHTS, EARNED, LAID, s.vault, s.post(), s.marks(), own(), bag()))
     def mine(s):
         """What this character has, for the builder: item, seeds, node states, 1 for what is worn, which comes first, 1 for locked or 2 for in the vault, the three stats, its Light. The last line is no item: what Light a new one can have (page: Rule). Of several that look and roll the same the list knows one: a worn one goes by that one's number."""
         with s.lock:
@@ -1212,7 +1299,7 @@ class Player:
         i = i or l.get(c, 0)      # asked for by what it is (closet.txt): its lock was not looked at
         if s.marks().get(f"{i:x}", 0) & 1: raise ValueError("it is locked")
         if ESTATE and button(kind(c)) == "U": raise ValueError(f"{called(c)} is something to use, not to throw away: nothing here answers that yet")      # until 28 Dec 2026 it was gone
-        was = light_of(c); s.part(c); career.scrap(s, c); LIGHTS.pop(c, None); s.save()
+        was = light_of(c); s.part(c); career.scrap(s, c); LIGHTS.pop(c, None); EARNED.pop(c, None); s.save()
         if s.path:
             with open(os.path.join(os.path.dirname(s.path) or ".", "dismantled.json"), "a", encoding="utf-8") as f: f.write(json.dumps(dict(item=kind(c), **({"handle": c} if c > 65535 else {}), character=s.slots[s.at]["id"], nodes=s.nodes.get(c), light=was, when=time.strftime("%Y-%m-%d %H:%M:%S"))) + "\n")
         return c
@@ -1278,7 +1365,7 @@ class Player:
                     if bad: raise ValueError(f"in the wrong place: {bad}")
                     with open(os.environ.get("D1_OWN") or os.path.join(d, "own.txt"), "w") as h: h.write(" ".join(str(c) for c in q["own"]))
                     if face: s.raw, s.look = q["character"], face      # race, gender and face as well (tools/faces.py)
-                    s.gear = Gear(g); s.nodes = {int(k): v for k, v in q.get("nodes", {}).items()}; SEEDS.clear(); SEEDS.update({int(k): v for k, v in q.get("seeds", {}).items()}); ROLLED.clear(); LIGHTS.clear(); f = os.path.join(d, "player.json")
+                    s.gear = Gear(g); s.nodes = {int(k): v for k, v in q.get("nodes", {}).items()}; SEEDS.clear(); SEEDS.update({int(k): v for k, v in q.get("seeds", {}).items()}); ROLLED.clear(); LIGHTS.clear(); EARNED.clear(); f = os.path.join(d, "player.json")
                     with open(f + ".new", "w", encoding="utf-8") as h: json.dump(q["player"], h, indent=1)
                     os.replace(f + ".new", f); wears(s.gear); s.meet(); s.save(); say = q["player"]["name"]
                 elif w == "you":      # name, clan, clan tag, from the page in the game; the emblem stays
@@ -1300,11 +1387,12 @@ class Player:
         r = switch(it["nodes"], now, n) if it else None
         import story
         if r and s.novice() and kind(c) in book() and book()[kind(c)].get("slot") == "subclass" and not story.reached(s, c, n): return None      # not learned yet
+        if r and not within(c, now, n): return None      # not earned yet, or the first of its group, which is bought (node_bought)
         if r: s.nodes[c] = r; s.save()
         return r
     def splits(s):
         """Every set of tiers the worn pieces can come to, each with the fewest changes: as few new pairs as can be, then as few nodes: {(intellect, discipline, strength): {thing: (new pair?, seeds, states)}}; and the tiers now."""
-        l = s.on(list(numbers())); l = [(c, s.nodes.get(c) or starts(c)) for c in (l.get(pl) for pl in SHARE) if c is not None]; key = repr([(c, on, seeds_of(c), ROLLED.get(c), light_of(c)) for c, on in l]); was = s.__dict__.get("could")
+        l = s.on(list(numbers())); l = [(c, s.nodes.get(c) or starts(c)) for c in (l.get(pl) for pl in SHARE) if c is not None]; key = repr([(c, on, seeds_of(c), ROLLED.get(c), light_of(c), earned(c)) for c, on in l]); was = s.__dict__.get("could")
         if was and was[0] == key: return was[1]
         # the three sums in one number, ten bits each; beside each what it costs (new pairs times 8, nodes) and, four bits a piece, which way: the smaller number is the better one
         sums, every, now = {0: 0}, [], 0
@@ -1339,6 +1427,35 @@ class Player:
         for c, v in old.items():
             for d, x in zip((SEEDS, s.nodes), v): d.pop(c, None) if x is None else d.__setitem__(c, x)
         s.save(); return "as it was before"
+    def node_bought(s, i, n):
+        """Message 801: the first node of a group, or one that stands alone. Its price is the one the page shows (price). ValueError with the reason, and then nothing has changed."""
+        import career
+        with s.lock:
+            c = by_id(i); it = book().get(kind(c), {}) if c is not None else {}
+            if it.get("slot") == "subclass":      # costs nothing (three times in recordings); what is learned decides
+                r = s.choose(i, n)
+                if not r: raise ValueError("not learned yet")
+                return f"{called(c)}: {r}"
+            if c is None or earned(c) is None: raise ValueError("only the Passage's boons are bought, and what a thing has not earned yet")
+            now = s.nodes.get(c) or starts(c); l = it["nodes"]; g = l[n]["group"] if 0 <= n < len(l) else None
+            if g is None or not l[n]["steps"]: raise ValueError("no such node")
+            if any(now[j:j+1] not in ("", "0") for j, x in enumerate(l) if j == n or g != NOBODY and x["group"] == g): raise ValueError("it is on, or another one of its group is")
+            if earned(c) < takes(c, needs(l[n])): raise ValueError(f"it needs {takes(c, needs(l[n]))} experience, {called(c)} has {earned(c)}")
+            step_ = step(l[n], "1", seeds_of(c)) if len(l[n]["steps"]) > 1 else 0; p = price(c, n, step_)
+            career.pay(s, {a: k for a, k in p})
+            s.nodes[c] = "".join("1" if j == n else now[j:j+1] or "0" for j in range(len(l))); s.save(); return f"{called(c)}, node {n} for {', '.join(f'{k} of {called(a)}' for a, k in p) or 'nothing'}"
+    def feed_gun(s, n, guns): return s.feed(n, guns, ())
+    def feed(s, n, guns=(), rest=(1, 2, 3, 4, 5, 11, 16)):
+        """Experience for what one wears: armour, class item, Ghost and artifact, and of the three guns those in these places. -> [(thing, its level before, and now)] where it reached a new one."""
+        r = []
+        for pl in (*rest, *guns):
+            c = s.gear.get(pl); e = earned(c) if c is not None else None
+            if e is None or n <= 0: continue
+            now = max(e, min(top_of(c), e + int(n))); EARNED[c] = now + EARNED.get(c, 0) // MARK * MARK; a, b = (sum(takes(c, k) <= v for k in sorted({needs(x) for x in book()[kind(c)]["nodes"] if x["steps"]})) for v in (e, now)); a != b and r.append((c, a, b))
+        return r
+    def gun_of(s, type_):
+        """In which place the worn gun of this type is (stats.KINDS: a kill says no more), or ()."""
+        return (8,) if type_ == "Heavy weapon" else next(((pl,) for pl in (6, 7, 8) if book().get(kind(s.gear.get(pl, -1)), {}).get("type") == type_), ())
     def worn(s):
         have = numbers()
         return {pl: (c, have[c]) for pl, c in s.gear.items() if c in have}
@@ -1350,7 +1467,13 @@ class Player:
         import schema, story
         m, absent, _ = schema.decode(CARD, card); w = s.worn(); l, z = story.level(s), story.light(s)
         for k in range(20):
-            if k not in w: m[0x218+64*k:0x258+64*k] = m[0x218+64*18:0x258+64*18]
+            if k not in w: m[0x218+64*k:0x258+64*k] = m[0x218+64*18:0x258+64*18]; m[0x222+64*k:0x224+64*k] = b"\xff\xff"      # no object: 0, as it stands in the kit's own empty places, is one (real servers: -1), and the button for the other gun reached for it: the hand stayed empty for good (Razer, 31 Dec 2026)
+        for k, (stats, perks) in GUNS.items():      # an empty gun place has no perks and no numbers either, as on the real servers (Ad Astra, 28 May 2026, 07:01:06 and 07:04:03). The kit's stood there
+            if k in w: continue
+            less = sum(struct.unpack_from("<i", m, stats + 8 * i + 4)[0] for i in range(16) if m[stats + 8 * i] == 28); m[perks:perks+32] = b"\xff" * 32; m[stats:stats+128] = (b"\xff" + bytes(7)) * 16
+            for i in range(16):      # the sum of the sights of all three
+                at = 0x838 + 8 * i
+                if m[at] == 28: n = struct.unpack_from("<i", m, at + 4)[0] - less; struct.pack_into("<i", m, at + 4, n); n > 0 or m.__setitem__(slice(at, at + 8), b"\xff" + bytes(7))
         struct.pack_into("<i3f", m, 0x30, l, l, max(l, z / 5 if z <= 200 else 20 + z / 10), z); return schema.encode(CARD, m, absent)
     def stands(s):
         """Level and Light as the plate shows them (+0x10, +0x14; 40 and 385 stood there for everybody). Only looked at, never reckoned with."""
@@ -1396,7 +1519,7 @@ class Player:
         q = s.lying; [q.pop(c) for c in list(q) if c not in s.post()]; [q.__setitem__(c, next(k for k in POST if k not in q.values())) for c in s.post()[:len(POST)] if c not in q]; more = [(k, c, THING + c, ()) for c, k in q.items() if c not in s.vault]      # who lies where stays
         if NOVICE[0]:
             import story; own_ = {*s.planes()[3]} | {place for f in (*story.gone(s), *story.crests(s)) for k, place in [story.places().get(f, (0, 0))] if k == 3}
-            return __import__("engrams").on_ground(s, news(purse(__import__("record").shown(s, s.marked(s.recall(level_40(plain_profile(p, s.worn(), jobs.places(s) + more, career.held(s), (*story.LOCKS, *career.weekly(s), *own_)), career.tracks(s))))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
+            return __import__("engrams").on_ground(s, news(purse(__import__("record").shown(s, s.marked(s.recall(level_40(plain_profile(p, s.worn(), jobs.places(s) + more, career.held(s), (*story.unlocked(s), *career.weekly(s), *own_)), career.tracks(s))))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
         return __import__("engrams").on_ground(s, news(purse(__import__("record").shown(s, s.marked(s.recall(level_40(open_slots(dress_profile(p, s.worn(), jobs.places(s) + more, career.held(s)), (*SLOTS, *DONE, *career.weekly(s), *s.planes()[3])), career.tracks(s))))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
     def marks(s): return s.slots[s.at].setdefault("marks", {}) if s.slots else {}
     def fixed(s):

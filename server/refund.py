@@ -28,4 +28,4 @@ def back(player, i, c=None):
         if player.marks().get(f"{i:x}", 0) & 1: raise ValueError(f"{objects.called(h)} is locked")
         full = [c for c, n in p if (a := career.amount(player, c)) is not None and a + n > career.most(c)]
         if full: raise ValueError(f"no room for what was paid: {objects.called(full[0])}")
-        name = objects.called(h); player.part(h); objects.LIGHTS.pop(h, None); del l[str(h)]; [career.add(player, c, n) for c, n in p]; [player.tell(c, 8) for c, _ in p]; player.save(); return f"{name}, and back came {', '.join(f'{n} of {objects.called(c)}' for c, n in p) or 'nothing, it was free'}"
+        name = objects.called(h); player.part(h); objects.LIGHTS.pop(h, None); objects.EARNED.pop(h, None); del l[str(h)]; [career.add(player, c, n) for c, n in p]; [player.tell(c, 8) for c, _ in p]; player.save(); return f"{name}, and back came {', '.join(f'{n} of {objects.called(c)}' for c, n in p) or 'nothing, it was free'}"

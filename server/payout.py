@@ -97,10 +97,10 @@ def tell(place, seats, what):
     import base64, json, threading, mission, near
     COUNT[0] += 1; who = [h.join[0x20:0x28][::-1].hex() for n, h in place.seats.items() if n in seats]; q = base64.urlsafe_b64encode(json.dumps(dict(what=what, act=getattr(place, "index", 0) or 8, id=f"{near.ME}-{place.start:.0f}-{COUNT[0]}", who=who)).encode()).decode()
     who and threading.Thread(target=lambda: (mission.hear(q, place.log), list(near.others(f"mission?{q}"))), daemon=True).start()
-def small(t, what, i, log):
+def small(t, what, i, log, world=""):
     """t: one's own game. Once for each number."""
     p = t.player
     if i in TOLD or not p.slots or not objects.ESTATE or not lists(): return
     import random; TOLD.add(i); xp, n = SMALL[what]
-    with p.lock: career.learn(p, xp); n and career.esteem(p, VANGUARD, n, random.Random()); __import__("engrams").found(p, what, random.Random(), log); p.save()
+    with p.lock: career.learn(p, xp); n and career.esteem(p, VANGUARD, n, random.Random()); __import__("engrams").found(p, what, random.Random(), log); p.save(); world and __import__("prey").did(p, {"goal": "patrol"}.get(what, what), world, log)
     t.dress("with a patrol goal done" if what == "goal" else "with a public event won"); log(f"   REWARD: {what}: {xp} experience, {n} reputation with the Vanguard")

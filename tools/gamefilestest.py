@@ -25,6 +25,9 @@ t = D / 'broken'; one(t); f = t / 'Destiny (Game)/mount/tiger_release_final.exe.
 try: g.make(g.Found(t), D / 'broken made'); ok('a damaged change is noticed', False)
 except g.Wrong: ok('a damaged change is noticed', not (D / 'broken made/mount/tiger_release_final.exe').exists())
 t, o = case('begun and stopped', one); put(o / 'mount/packages/a.pkg.new', b'half'); (o / 'mount/packages/b.pkg').unlink(); g.make(g.Found(t), o); ok('a second go completes it', {k: v for k, v in result(o).items() if not k.endswith('.new')} == RIGHT)
+import ctypes; look = lambda t: {p: (p.stat().st_file_attributes, p.stat().st_size, p.stat().st_mtime_ns, p.read_bytes()) for p in t.rglob('*') if p.is_file()}
+def marked(t): one(t); [ctypes.windll.kernel32.SetFileAttributesW(str(p), 0x80) for p in t.rglob('*') if p.is_file()]
+t = D / 'marks'; marked(t); was = look(t); n = g.make(g.Found(t), D / 'marks made'); ok(f'a file that gets a link keeps its mark, date and contents: {n}', n[0] > 0 and {x[0] for x in was.values()} == {0x80} and look(t) == was)
 real = os.link
 def no(*a): raise OSError('no links here')
 os.link = no; case('no links possible', one); os.link = real

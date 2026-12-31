@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# What a fallen enemy is worth to somebody of its own level: Project Tiger, server/config/xp-rules.yaml (read off retail Destiny by one of its players), GPL-2.0-or-later.
+# "live": the same amount is also paid for kills in recordings of the real servers (May to July 2026, on the PS3 servers, whose version stands at July 2016, build 51539; Ad Astra; lovingly, Jim), which do not name the enemy. "retail": Tiger's reading only. "stand-in", "design": its own choice, no reading.
+# kind: a name out of killunits.tsv, a combatant's number, or a rank ("major", a yellow bar, and "ultra", a boss, are worth at least that). whole: 1 = not cut for somebody far above it.
+kind	xp	whole	source
+dreg	20	0	live
+shank	20	0	live
+servitor	30	0	live
+vandal	35	0	live
+invisible	70	0	retail
+captain	55	0	live
+thrall	15	0	live
+trooper	20	0	live
+knight	55	0	live
+wizard	55	0	live
+ogre	100	0	retail
+nightmask	0	0	retail
+goblin	20	0	live
+harpy	25	0	live
+hobgoblin	35	0	live
+minotaur	55	0	live
+titan	100	0	retail
+psion	20	0	retail
+legionary	25	0	live
+phalanx	35	0	live
+centurion	55	0	live
+gladiator	70	0	retail
+pike	0	0	retail
+interceptor	0	0	retail
+goliath	0	0	retail
+sparrow	0	0	retail
+vehicle	0	0	retail
+enemy	20	0	stand-in
+major	55	0	retail
+ultra	250	0	live
+r1_s1_strike_cosmo1_ultra0	250	0	retail
+0xd7b4adea	200	1	retail
+0x0933d6a6	305	0	retail
+0x4a7bc317	100	0	retail

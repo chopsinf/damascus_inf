@@ -95,14 +95,21 @@ def won(player, c, r, source="match"):
     except ValueError as e: SAY[0](f"   PRIZE LOST: {objects.called(c)} ({c}) from {source}: {e}"); return None
 def grant(player, c, r, why=3, source="match"):
     """One of this sort, with a roll of its own. Where: Player.hand. -> (where, its handle)"""
-    sort = c; c = player.new(c); it = objects.book().get(sort, {}); objects.ROLLED.pop(c, None); objects.LIGHTS.pop(c, None); player.nodes.pop(c, None); c != sort and objects.SEEDS.pop(c, None)
+    sort = c; c = player.new(c); it = objects.book().get(sort, {}); objects.ROLLED.pop(c, None); objects.LIGHTS.pop(c, None); objects.EARNED.pop(c, None); player.nodes.pop(c, None); c != sort and objects.SEEDS.pop(c, None)
     if (l := it.get("slots") or (pool("wear") or {}).get(str(sort), [0, []])[1]): objects.SEEDS[c] = bytes(r.randint(0, v) if 0 < v < 255 else v if v == 255 else 0 for v in (list(l) + [0] * 8)[:8]).hex()
     if objects.item_table().get(sort, {}).get("place") in objects.LIT:
         if player.novice(): import story; objects.LIGHTS[c] = story.worth(player, r)
         else: objects.LIGHTS[c] = light.won(sort, source, player.light(), r, it.get("rarity", ""))
+    if objects.grows(sort): objects.EARNED[c] = objects.MARK * random.randint(1, 4)      # as on live: nothing earned yet, and a planet of its own for the material its nodes ask for (each as likely as the others: assumed, nobody knows how the real servers chose)
     try: w = player.hand(c)
-    except ValueError: [d.pop(c, None) for d in (objects.SEEDS, objects.LIGHTS)]; raise
+    except ValueError: [d.pop(c, None) for d in (objects.SEEDS, objects.LIGHTS, objects.EARNED)]; raise
     player.tell(objects.THING + c, why); return w, c
+def gear(player, m):
+    """What one wears learns from the kills of a match, by the measured rule for enemies: the whole of each to the armour, and to the gun that made it. How much gear got in the Crucible nobody has measured, Project Tiger says so too and gives none there; so this carries its rule over, and the end of the match gives gear nothing, as everywhere."""
+    import stats
+    did = m.get("all") or {}; player.feed(XP_KILL * m.get("kills", 0))
+    for name, e in stats.GUNS.items():
+        if (n := did.get(e, 0)) and (g := player.gun_of(name)): player.feed_gun(XP_KILL * n, g)
 def learn(player, n):
     """Experience. Every 25,000 a Mote of Light."""
     __import__("record").earned(player, n)
@@ -172,25 +179,32 @@ def scraps(it, r):
     """What a piece gives: [(what, how many)]."""
     k, slot = it.get("rarity"), it.get("slot")
     if k in ("common", "uncommon"): g, m = r.choice(WHITE if k == "common" else GREEN) if slot != "ghost" else (0, 0); return [(869, g), (STUFF.get(slot, 4556), m)]
-    return [*zip((869, 1604), SCRAP[k])] if k in SCRAP else []
+    return [*zip((869, STUFF.get(slot, 4556)), SCRAP[k])] if k in SCRAP else []      # the same material as the recorded green ones: armour's nodes are paid with it
 def scrap(player, h):
-    """Somebody from the beginning gets something for what it takes apart; the others have both without end."""
+    """Somebody from the beginning gets something for what it takes apart; the others have most of it without end (FREE), but not the Armor Materials that nodes cost: add() leaves the endless ones alone."""
     if not objects.ESTATE: return
     import jobs; jobs.scrapped(player, h)
-    if player.novice(): [add(player, c, n) for c, n in scraps(objects.book().get(objects.kind(h), {}), __import__("random")) if n]
-def pay(player, costs):
-    """All of it or nothing. ValueError says what is missing."""
+    if player.novice() or objects.gearxp(): [add(player, c, n) for c, n in scraps(objects.book().get(objects.kind(h), {}), __import__("random")) if n]
+def afford(player, costs):
+    """ValueError says what is missing."""
     for c, n in costs.items():
         if (h := amount(player, c)) is not None and h < n: raise ValueError(f"it costs {n} of {objects.called(c)}, there are {h}")
+def pay(player, costs):
+    """All of it or nothing."""
+    afford(player, costs)
     for c, n in costs.items(): add(player, c, -n)
+def offered(player, vendor, n):
+    """Would the game itself sell this now? ValueError with the reason if not, before anything is paid or handed out."""
+    x = wares().get((vendor, n)) if objects.ESTATE else None; why = player.refuses(*x) if x else ""
+    if why: raise ValueError(why)
 def shop(player, vendor, n, r):
     """Message 901 for anything a vendor sells. -> what to say, None if there is no such sale; ValueError with the reason if it cannot be done. The price is the game's own."""
     if (x := wares().get((vendor, n))) is None or vendor in SHUT: return None
     c, many, costs = x; bucket, top, _ = objects.facts()[0].get(c, (0, 1, "")); it = objects.item_table().get(c)
     if it and it["place"] in range(20):
-        if c in objects.drips() and c in player.all_kinds(): raise ValueError(f"{objects.called(c)} is there already")      # one more gun or helmet of a sort has a roll of its own; one more emblem is only in the way
         if c not in objects.drips() and c not in __import__("fieldtests").table() and not fit(c, player.cls()): raise ValueError(f"{objects.called(c)} is nothing for this character")
-        player.spot(player.fits(c))      # no place among its kind: no sale, and nothing is paid. It is not put anywhere else (the user, 30 Dec 2026)
+        if not objects.ones(): player.spot(player.fits(c))      # otherwise Player.refuses was asked (offered): no place among its kind, no sale, and nothing is paid. It is not put anywhere else (the user, 30 Dec 2026)
+        afford(player, costs)
         __import__("fieldtests").taken(player, vendor, c); pay(player, costs)
         try: w, h = grant(player, c, r, 8, "vendor")
         except ValueError: [add(player, a, b) for a, b in costs.items()]; raise
@@ -215,7 +229,7 @@ def sale(player, vendor, n, r=random):
     """Message 901 for something that is no bounty: Brother Vance's coins, boons and cards; everything else in shop(). -> what to say, None if it is not known; ValueError with the reason if not."""
     with player.lock:
         if not player.slots: raise ValueError("no character")
-        k = of(player)
+        offered(player, vendor, n); k = of(player)
         if vendor == 35 and n in BOONS: return f"{buy(player, BOONS[n])} for {PRICE} coins"
         if vendor == 35 and n in (31, 32, 33):
             if held(player) and k["wins"] < FULL and k["losses"] < END: raise ValueError("there is a card already, and it is not over")
@@ -269,7 +283,7 @@ def finish(player, m, log=print, r=random):
         for _ in range(rank(k["fame"]) - before): prize("crucible", "package")
         if r.random() < float(os.environ.get("D1_CHANCE") or CHANCE["won" if m["won"] else "lost"]): gold and m["won"] and prize("year3", "trials") or prize(*(("trials", "trials") if m["mode"].startswith("Trials") else ("crucible", "match")))
         if player.novice(): add(player, 869, 150 if m["won"] else 100); add(player, 871, 3 if m["won"] else 2)      # Glimmer and Crucible Marks: a guess, what a match paid is not known
-        learn(player, XP + XP_KILL * m.get("kills", 0)); import jobs; jobs.count(player, m, log)
+        learn(player, XP + XP_KILL * m.get("kills", 0)); gear(player, m); import jobs; jobs.count(player, m, log)
         player.save(); log(f"   CAREER: {m['mode']} {'won' if m['won'] else 'lost'}, card {k['wins']}:{k['losses']}, coins {k['coins']}, reputation {k['fame']}, given: {', '.join(objects.called(c) for c in got) or 'nothing'}"); return got
 def opened(player, log=print, r=random):
     """The chest of the Lighthouse, once a week and character, only for a card without a loss. A card filled before 28 Dec 2026 had its Adept gun with the ninth win: then the rest is in it. -> what was in it, None if it is not for this player or was emptied before."""
