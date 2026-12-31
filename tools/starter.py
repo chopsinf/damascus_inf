@@ -7,14 +7,15 @@ WHO = (('sunbreaker', 'Iron Regalia', "Queen's Guard", (6375, 6314, 6323), (5077
        ('nightstalker', 'Raku Vindicator', 'Vermilion Stripe 1.0', (5078, 5263, 7366), (6322, 5269, 6314, 6323), 17, 71),
        ('sunsinger', 'Talion Grace', 'Astrolord', (5043, 5086, 5084), (6313, 5085, 2156, 5268), 30, 104))
 OTHER = {'sunbreaker': (710, 711), 'nightstalker': (709, 708), 'sunsinger': (713, 4326)}
+ARTIFACT = {'nightstalker': 4263, 'sunsinger': 4300}, 'ffff020000000000'      # Hezen Totem, Sisyphus Project, with the roll of the kit's Wings of Apris-Fol: that one is a Titan's, and until 31 Dec 2026 both wore it
 def slots(raw, flags, first, old=()):
     """old: the slots that were there; what the game has saved of them (`state`: the notices of 2016 are read) goes on."""
     b = json.load(open(os.path.join(R, 'server/data/roster.json'), encoding='utf-8')); t = {int(x[0]): int(x[2]) for x in (l.split('\t') for l in open(os.path.join(R, 'server/data/items.tsv'), encoding='utf-8')) if x[0].isdigit()}; out = []
     for i, (sub, worn, spare, guns, bag, shade, ship) in enumerate(WHO):
         s = b['subclasses'][sub]; c = str(s['cls']); g = {0: s['item'], **{int(k): v for k, v in {**b['gear'][c], **b['sets'][c][worn]}.items()}, 13: b['shaders'][shade], 9: b['ships'][ship]}
         for x in guns: assert t[x] in (6, 7, 8), x; g[t[x]] = x
-        assert len({t[x] for x in guns}) == 3, guns; own = list(dict.fromkeys([*g.values(), *b['sets'][c][spare].values(), *bag, *OTHER[sub]]))
-        out.append(dict(id=first + i, character=roster.identity(bytes.fromhex(raw), s['cls']).hex(), gear={str(k): v for k, v in sorted(g.items())}, nodes={}, flags=flags, own=own))
+        assert len({t[x] for x in guns}) == 3, guns; own = list(dict.fromkeys([*g.values(), *b['sets'][c][spare].values(), *bag, *OTHER[sub]])); a = ARTIFACT[0].get(sub); a and (g.update({16: a}), own.append(a))
+        out.append(dict(id=first + i, character=roster.identity(bytes.fromhex(raw), s['cls']).hex(), gear={str(k): v for k, v in sorted(g.items())}, nodes={}, flags=flags, own=own, **({'seeds': {str(a): ARTIFACT[1]}} if a else {})))
     for n, h in zip(out, old): n.update({'state': h['state']} if h.get('state') else {})
     return out
 def blank(base):

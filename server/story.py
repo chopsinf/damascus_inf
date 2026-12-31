@@ -49,9 +49,16 @@ def rank(track, n):
         if n < at: break
         l += 1
     return l
+DOORS = (2539, 2549, 3558, 3587)      # the pages that stood open to everybody until 31 Dec 2026 (bap.FLAGS)
+def after(n):
+    """This mission and all that come after it in the questlines."""
+    c, r, l = chain(), set(), [n]
+    while l: a = l.pop(); a in r or (r.add(a), l.extend(o for _, o in c.get(a, ())))
+    return r
 def flags(player):
-    """What the Director shows as next, and which of its pages are there."""
-    d, l, c = gone(player), level(player), chain(); return [n for a in sorted(d) for n, own in c.get(a, ()) if own not in d] + [f for f, (what, n) in books().items() if (n in d if what == "done" else l >= n)]
+    """What the Director shows as next, and which of its pages are there. Whoever has done a mission further on, perhaps with friends, keeps the way to it. A character begun before 31 Dec 2026 has no "walks" and keeps every page it had: it may have been anywhere, and a visit is written down nowhere."""
+    d, l, c = gone(player), level(player), chain(); old = not player.slots[player.at].get("walks")
+    return [n for a in sorted(d) for n, own in c.get(a, ()) if own not in d] + [f for f, (what, n) in books().items() if old and f in DOORS or (bool(after(n) & d) if what == "done" else l >= n)]
 def crests(player):
     """The flags the game itself gives with class and race."""
     k = player.look; return [f for f in part("flags", lambda d: d.get(f"{k.cls}-{k.race}", []), []) if f != 2838 or 130 not in gone(player)]      # 2838: "the prologue is still going on"
@@ -119,7 +126,7 @@ def start(player):
     """The active character begins at the beginning: everything it was handed out is gone. Nothing is touched before all that is needed is there (outfit): on 29 Dec 2026 a missing file left an empty character, and with it no list of characters."""
     mine = outfit(player)
     if not mine: raise ValueError("the tables for a character from the beginning are not made on this PC")
-    x = player.slots[player.at]; [x.pop(k, None) for k in ("begin", "career", "post", "lights", "marks", "stats")]; x.update(novice=1, grown=0, skill={}, done=[], gone=[]); objects.EXTRA[:] = []; objects.GONE.clear(); objects.WEARS[:] = []
+    x = player.slots[player.at]; [x.pop(k, None) for k in ("begin", "career", "post", "lights", "marks", "stats")]; x.update(novice=1, walks=1, grown=0, skill={}, done=[], gone=[]); objects.EXTRA[:] = []; objects.GONE.clear(); objects.WEARS[:] = []
     for d in (objects.SEEDS, objects.ROLLED, objects.LIGHTS, objects.GROWN, player.gear, player.nodes, player.loadouts): d.clear()
     objects.NOVICE[0] = True; t = objects.item_table(); player.flags = []
     for c in mine:

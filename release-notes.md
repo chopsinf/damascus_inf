@@ -1,16 +1,12 @@
-**Bots shoot and fight better, and the Enclave sets your armor to the stats you want.**
+**Bots leave their start at once, and new Guardians find the worlds as the story opens them.**
 
 **Bots**
-- They have a new way of fighting: the sight is up before the corner, the first shot comes sooner, they use cover to reload and heal, and they change guns only when it makes sense.
-- In the first match after a new installation, bots had other guns in their hands than they played for.
+- At the start of every round and after every respawn they run right away. Before, they took the short hold at the start for being stuck and looked for a way around it.
+- The Burning Shrine: they walk around the turning wheels and wait when the way through is shut.
 
-**Enclave**
-- New under armor: Stats. Set Intellect, Discipline and Strength with three bars, as far as the armor you wear allows, and take it over with one press. It says before which pieces change, and Undo brings the old stats back. Nothing is swapped or moved.
-- The Spark of Light can be used now by characters below level 40. Before, the game took everybody for level 40. New characters get into Trials and the Iron Banner from level 40 on.
-- The hint for the Enclave shows on the character page.
-
-**On a star**
-- When a PC that brings bots leaves and comes back, the bots of the others are not loaded again.
+**New Guardians**
+- A character made from this version on sees the Tower, the Crucible and Earth first. Moon, Venus and Mars open with the story. Characters made before keep every place they had.
+- New Hunters and Warlocks have their own class's artifact.
 
 **Known**
 - On the pages for settings, stats and the Enclave, a message at the bottom right is partly covered.

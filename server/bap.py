@@ -46,7 +46,7 @@ def wanted(player):
     return [f for f in dict.fromkeys((*FLAGS, *player.flags, *career.flags(player), *jobs.flags(player), *beyond.flags(player), *strikelist.stories(), *LATE)) if not PROLOGUE or f != 836]
 def world(n, more=(), values=()):
     """Body of the reply to world server message n, or None when there is no answer yet."""
-    FLAGS = [f for f in globals()["FLAGS"] if f != GROWN or not more or f in more]      # more, as wanted() has it, says whether everybody on the account is at level 40
+    FLAGS = [f for f in globals()["FLAGS"] if not more or f in more]      # what wanted() leaves out goes by the character and stays out: level 40, and the pages of the Director (story.flags). Until 31 Dec 2026 they were all put back here, and the Moon, Venus and Mars were open to a level 1 character
     if n == 503: return unlocks(BASE_503, 301, sorted(list(dict.fromkeys((*FLAGS, *more)))[:50]), values)
     if n == 205: return unlocks(BASE_205, 141, sorted(list(dict.fromkeys((*FLAGS, *more)))[:50]), values)
     if n in ANSWERS:      # every message the game can send: one left without an answer blocks the queue, and the NEXT answer ends the connection ("failed to find recipient"). 305 comes before Inspect, 1501 with a report

@@ -3,7 +3,7 @@
 player.py COPIES=7,8 [SECS=600] [SKILL=K: all of them that good, for a test; else everybody as good as their name says (squad.py skill())] [MAP=pvp_rooftops] [TRACK=FILE] [SEED=track,track] [FIGHT=0: only walk]
 Legs: the way over walked cells; every step is checked, without ground there is no step. Eyes: only what is in front or loud. Head: look for them, fight, get behind something when hurt, come back."""
 import sys, os, re, json, glob, time, heapq, math, random, threading, traceback, collections; R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, os.path.join(R, 'tools'))
-import squad, memory, ground, words, team, mood, wits, medic, threat; from squad import up, wrap, step, dist, EYE, HEAD, CHEST
+import squad, memory, ground, words, team, mood, wits, medic, threat, wheel; from squad import up, wrap, step, dist, EYE, HEAD, CHEST
 BOTS = {p['name'] for n in (*range(2, 14), *range(20, 26)) if n != 7 and (p := squad.person(n)) and 'name' in p}      # their lines are no orders
 EARLY = os.environ.get('EARLY')                      # test: do they open a crate that is still shut?
 SUPERS = dict(striker=(5.5, 0, 'once'), defender=(12, 0, 'shield'), sunbreaker=(24, 12, 'throw'), gunslinger=(34, 8, 'throw'), nightstalker=(26, 0, 'once'), bladedancer=(9, 10, 'blade'), voidwalker=(22, 0, 'once'), sunsinger=(16, 9, 'grenades'), stormcaller=(13, 11, 'blade'))      # how near, how many seconds it lasts, how it is used
@@ -13,6 +13,7 @@ class Legs:
     def __init__(s, g, rng): s.g, s.r = g, rng; s.goal = None; s.avoid = None; s.way = []; s.leap = None; s.count = collections.Counter(); s.best = (1e9, 0); s.mark = None; s.back = None; s.asked = -9; s.been = collections.deque([(0, (1e9, 0, 0))])
     railing = None      # (feet, landing) -> how high to jump over what stands before the edge: 0 nothing, None a wall. Set by the player, who can look
     void = None         # (feet, a point) -> nothing in between, and no floor below it? Set by the player, who can look
+    wheel = None        # tools/wheel.py: the turning wheels of The Burning Shrine. Set by the player, who can look
     felt = 0.0
     def stop(s): s.goal, s.way, s.leap, s.back = None, [], None, None
     def brake(s, now, feet):
@@ -32,6 +33,8 @@ class Legs:
         s.avoid = avoid
         if s.goal == cell and s.way: return True
         if s.leap: return bool(s.way)
+        if s.wheel: s.wheel.check(now)
+        if s.wheel and s.wheel.shut: plain = avoid; avoid = lambda q: (plain(q) if plain else 0) + s.wheel.dear(now, q)
         a = s.g.near(feet); w = s.g.way(a, cell, avoid) if a is not None else None
         if not w: s.count['no way'] += 1; return False
         s.goal, s.way, s.mark, s.back = cell, w, (feet, now), None; return True
@@ -61,6 +64,10 @@ class Legs:
         i = min(range(min(len(s.way), 7)), key=lambda i: math.dist(P[s.way[i]].p, feet)); s.way = s.way[i:]
         if len(s.way) == 1 and math.dist(P[s.way[0]].p[:2], feet[:2]) < .9: s.goal = None; s.way = []; s.count['arrived'] += 1; return None, 0, False
         if math.dist(P[s.way[0]].p, feet) > 3.5: s.count['off the way'] += 1; g = s.goal; s.stop(); s.go(now, feet, g, s.avoid); return None, 0, False
+        if s.wheel and s.wheel.at and (w := s.wheel.steer(now, feet, floor, s.way, P, s.count)):
+            s.mark = (feet, now); s.been.clear()
+            if w == 'other': g = s.goal; s.stop(); s.go(now, feet, g, s.avoid); return None, 0, False
+            return w
         # the next edge or ledge of the way
         for k in range(min(len(s.way) - 1, 3)):
             a, b = s.way[k], s.way[k + 1]
@@ -283,7 +290,7 @@ class Player(threading.Thread):
     crates = None; fetch = None; fetch_at = 0; no = {}; at_it = 0; flag = None; toward = None; match_ = None
     top = False      # this one is of skill 5: the hands of the last row itself (below it they are .7 of a level behind the head), the trigger waits until the gun is nearer, the head only from near. Eyes, reaction and turning are the same as before
     def __init__(s, n, g, sides, skill, end, fight, track):
-        super().__init__(daemon=True); s.n, s.g, s.sides, s.end, s.fight, s.track = n, g, sides, end, fight, track; s.r = random.Random(n * 7919 + int(time.time())); s.legs = Legs(g, s.r); s.stood = None; s.legs.railing = s.bar; s.legs.void = s.below; s.k = None; s.count = collections.Counter(); s.told = {}; s.anger = mood.Anger(); s.greeter = mood.Greeter(s.r); s.mad = None; s.alive = False; s.num = None; s.feet = (0, 0, 0); s.sits(squad.person(n), skill); s.reset(0)
+        super().__init__(daemon=True); s.n, s.g, s.sides, s.end, s.fight, s.track = n, g, sides, end, fight, track; s.r = random.Random(n * 7919 + int(time.time())); s.legs = Legs(g, s.r); s.stood = None; s.legs.railing = s.bar; s.legs.void = s.below; s.legs.wheel = wheel.Wheel(getattr(g, 'name', ''), lambda l: s.k.rays(l) if s.k else []); s.k = None; s.count = collections.Counter(); s.told = {}; s.anger = mood.Anger(); s.greeter = mood.Greeter(s.r); s.mad = None; s.alive = False; s.num = None; s.feet = (0, 0, 0); s.sits(squad.person(n), skill); s.reset(0)
     def sits(s, who, skill):
         """Who plays here, and all that comes from it: how good, how bold, with which guns."""
         s.who, s.skill, s.top = who, skill, skill >= 5; s.steady = None      # None: the game has not been told this hand
@@ -319,7 +326,7 @@ class Player(threading.Thread):
         if not s.held or now - s.held > .3: return False
         z = s.k.say('zoom'); s.zoom = int(z) if z.isdigit() else 100; s.grip(bool(s.steady), now); return s.zoom < (70 if s.guns[s.gun].kind == 'sniper' else 96) or now - s.scoped > (.5 if s.ready() else 1.3)      # as the game itself shows it; after a good second one shoots anyway
     def reset(s, now):
-        if s.fresh: s.g = s.legs.g = s.fresh; s.fresh = None                              # what has been learned since
+        if s.fresh: s.g = s.legs.g = s.fresh; s.fresh = None; s.legs.wheel.at = wheel.WHEELS.get(getattr(s.g, 'name', ''), ())                              # what has been learned since
         if s.other: s.sits(*s.other); s.other = None      # somebody else has sat down here
         s.beside = {}; s.trail = {}; s.eye = {}; s.face = 0; s.hp = 2.0; s.hurt = -99; s.mode = 'look'; s.legs.stop(); s.wait = 0; s.foe = None; s.lost = None; s.gun = 0; s.mags = None; s.busy = 0; s.next = 0; s.hide = None; s.hide_at = -99; s.side = 1; s.side_at = 0; s.ran = 0; s.pressed = -9; s.gaze = None; s.blip = None; s.lead = None; s.risen = now; s.ahead = None; s.felt = 0; s.quest = None; s.quest_at = 0; s.quest_from = (0, 0, 0); s.glance = 0; s.tried = -9; s.been = collections.deque(maxlen=6); s.low = False; s.body = None; s.alarm = None; s.wince = 1; s.room = {}; s.post = (now, (0, 0, 0)); s.break_ = None; s.stuck = 0; s.line = s.out = None; s.line_end = 0; s.hop = now + s.r.uniform(1, 4); s.nade = now + s.r.uniform(2, 14); s.sup = 0; s.thrown = 0; s.fetch = None; s.at_it = 0; s.hid = 0; s.picked = -9
     def run(s):
@@ -1195,7 +1202,7 @@ def main():
         eye.turn(); sheet.turn(time.time())
         print(time.strftime('%H:%M:%S'), ' '.join(f'{p.n}:{p.mode}@%d,%d,%d' % p.feet for p in l), len(g.good), 'cells', flush=True)
     for p in l: print(p.n, dict(p.count), 'legs', dict(p.legs.count))
-SWITCHES = 'LEARNT READY_FINGER NOTICE KEEP_GUN LATE_NADE ARRIVE STAND SAFE_HELP FIT DODGE SCOPE REACT OUTRANGED FAR_HOLD TWO_SHOTS COVERED_WAY SHOOT HOLD_DOOR OTHER_EDGE LANE_SENSE SENSE BEST_AIM HANDS HAND'.split()      # on by themselves, each off with D1_...=0
+SWITCHES = 'LEARNT READY_FINGER NOTICE KEEP_GUN LATE_NADE ARRIVE STAND SAFE_HELP FIT DODGE SCOPE REACT OUTRANGED FAR_HOLD TWO_SHOTS COVERED_WAY SHOOT HOLD_DOOR OTHER_EDGE LANE_SENSE SENSE BEST_AIM HANDS HAND START'.split()      # on by themselves, each off with D1_...=0
 DOOR = 3      # seconds the scope stays on an opening nobody comes out of
 SHOOT = 25      # metres: nearer than this somebody in plain view is shot at first (D1_SHOOT)
 DOING = {'SUPER': 'super', 'LB': 'grenade', 'RB': 'punch', 'X': 'load', 'Y': 'swap', 'HEAVY': 'swap'}      # what the hands are at while the gun cannot shoot
