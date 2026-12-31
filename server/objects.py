@@ -174,6 +174,23 @@ LOOKS = {12: range(210, 220), 13: (*range(223, 230), 220, 221, 222), 14: range(2
 SHADERS = 223      # the first backpack slot of the shaders: only from there the character screen takes the worn one's colours
 # place: (content index, item id). 3933: the Year 2 Trials of Osiris Titan helmet (the user's choice); 3012 would be Helm of the Exile, the Year 1 one; 3517 the ship the game itself lists as default gear
 SWAP = {1: (3933, 0xD100000000000306), 9: (3517, 0xD10000000000030E)}
+def clan_card(key, clan, tag):
+    """What links a clan (27 letters) and its tag (5) to somebody's card."""
+    b = Bits().put(1, 1).put(key, 64).put(1, 1).put(PLATE, 64)
+    for x, n in ((clan, 27), (tag, 5)):
+        b.put(1, 1)
+        for c in [ord(c) for c in x] + [0] * (n - len(x)): b.put(c ^ 0x8000, 16)
+    return b.out()
+def clan_in(b):
+    """(clan, tag) out of what clan_card() made. ValueError: something else."""
+    v = int.from_bytes(b, "big"); n = 8 * len(b); at = [0]
+    if len(b) != 81: raise ValueError("no clan card")
+    def take(k): at[0] += k; return v >> n - at[0] & (1 << k) - 1
+    o = []; take(130)
+    for k in (27, 5):
+        if not take(1): raise ValueError("no clan card")
+        o.append("".join(chr(c) for c in [take(16) ^ 0x8000 for _ in range(k)] if c))
+    return tuple(o)
 def player_file():
     """user/player.json: {"name": gamertag, "clan": up to 26 characters, "tag": up to 4, "emblem": content index}. Resurrectionist is 1536."""
     try:
@@ -794,7 +811,9 @@ def unpin(m):
 INSPECT_TOP, INSPECTED = 0x8080191C, 0x808017A5
 ITEM_AT = 217    # bit of the content index in an item object
 def item_content(b): return Patch(b).get(ITEM_AT, 16) ^ U16
-def clan_of(): d = player_file(); plain = lambda w: "".join(c for c in unicodedata.normalize("NFC", str(d.get(w) or "")) if c.isprintable() and c < "\ue000").strip(); return plain("clan")[:26], plain("tag")[:4]      # 16 bits a letter: a smiley has more and shifted everything behind it
+def clan_of():
+    if __import__("near").clanless(): return "", ""      # on a star that lets us have none; at home it is there again
+    d = player_file(); plain = lambda w: "".join(c for c in unicodedata.normalize("NFC", str(d.get(w) or "")) if c.isprintable() and c < "\ue000").strip(); return plain("clan")[:26], plain("tag")[:4]      # 16 bits a letter: a smiley has more and shifted everything behind it
 NOVICE, GROWN = [False], {}      # the active character began from the beginning (story.py): it has only what is in EXTRA, and its subclasses this much experience {handle: how much}
 ADOPTED = [False]      # the active character owns its ready-made outfit piece by piece (Player.adopt)
 OUTFIT = (0, 1, 2, 3, 4, 5, 6, 7, 8, 16)
@@ -1577,11 +1596,7 @@ class Player:
             if full: o.append((PROFILE_TYPE, PROFILE, s.profile())); o += s.sent()
             s.given = {(t, i): b for t, i, b in o}; s.version = v; return family(4, s.key, o, v, baseline)
         if fam in (0, 2):   # 2: your name plate; 0: how you look to everyone, yourself included. Both: clan name (27 characters) and clan tag (5), linked to a card. The player's own name comes from the console account (shim/src/user.rs)
-            clan, tag = clan_of(); t = lambda x, n: [ord(c) for c in x] + [0] * (n - len(x))
-            b = Bits().put(1, 1).put(s.key, 64).put(1, 1).put(PLATE, 64)
-            for part in (t(clan, 27), t(tag, 5)):
-                b.put(1, 1)
-                for c in part: b.put(c ^ 0x8000, 16)
+            b = clan_card(s.key, *clan_of())
             with open(os.path.join(KIT, f"f{fam}t1-d100000000000501.bin"), "rb") as f: card = renumber(f.read())
             if fam == 0 and s.look and os.path.basename(KIT) == "geared": card = s.figure(fill_card(dress_card(card, s.look.cls, s.worn(), s.nodes), s.nodes, s.stands()[1] if NOVICE[0] else 0)); card = __import__("uses").on_card(s, s.shown(card)) if own else card
             if fam == 2:      # the plate: +8 the emblem, +0x28 the fireteam. The roster draws one row a fireteam: with the same number (0) in everybody's card every row was oneself
@@ -1593,7 +1608,7 @@ class Player:
                     if p: m[0x24:0x28] = p[:4]; m[0x2C:0x30] = p[8:]      # better: what the game itself says of its fireteam. Not the number at +0x28, that one is ours
                 banner(s.emblem())
                 card = schema.encode(0x80801810, m, absent)
-            if fam == 2: s.plates = 0 if baseline else getattr(s, 'plates', 0) + 1; return family(2, s.key, [(0x3E3ACE74, s.key, b.out()), (0x0444D2D9, PLATE, card)], s.plates, baseline)
-            return family(0, s.key, [(0x1D7BB8F6, s.key, b.out()), (0x67D97FC4, PLATE, s.look.into_profile(card))] if s.look else [])
+            if fam == 2: s.plates = 0 if baseline else getattr(s, 'plates', 0) + 1; return family(2, s.key, [(0x3E3ACE74, s.key, b), (0x0444D2D9, PLATE, card)], s.plates, baseline)
+            return family(0, s.key, [(0x1D7BB8F6, s.key, b), (0x67D97FC4, PLATE, s.look.into_profile(card))] if s.look else [])
         if fam == 1: return family(1, s.key, s.inspect()) if s.look and os.path.basename(KIT) == "geared" else None
         if fam == 3: return family(3, s.key, [(ROSTER_TYPE, s.key, roster(s.key, s.ids()))] + s.cards())

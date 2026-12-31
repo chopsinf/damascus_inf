@@ -8,7 +8,8 @@ LINES = collections.deque(maxlen=40); LOCK = threading.Lock(); COUNT = [0]; ASKE
 def clean(t): return " ".join("".join(c if c.isprintable() else " " for c in str(t)).split())[:LONGEST]
 def name():
     """Who writes: the gamertag as everybody sees it; of a bot the one of its roster (tools/roster.py)."""
-    n = objects.player_file().get("name")
+    n = near.party().get("called") if near.starry() and near.ME not in near.HELP else ""
+    n = n or objects.player_file().get("name")
     if n: return clean(n)[:24]
     try:
         with open(os.path.join(os.environ.get("D1_USER", ""), "who.json"), encoding="utf-8") as h: return clean(json.load(h)["name"])[:24]
@@ -56,10 +57,11 @@ def send(scope, text, log=print):
     def tell(n):
         if scope == "all" or t.get(n) == mine: near.ask(n, f"chat?{q}")
     near.watch(); [threading.Thread(target=tell, args=(n,), daemon=True).start() for n in sorted(near.UP["copies"])]
-def hear(q, log=print):
-    """Somebody else said something."""
+def hear(q, log=print, line=0):
+    """Somebody else said something. line: the number whose line it came over, 0: from this PC. The name is that of the party's list, never the one in the message; near.py talks() has seen to it that nobody speaks for another."""
     try: m = json.loads(base64.urlsafe_b64decode(q)); i, n, scope, who, text = str(m["id"]), int(m["copy"]), "all" if m["scope"] == "all" else "team", clean(m["who"])[:24], clean(m["text"])
     except (ValueError, KeyError, TypeError, OverflowError): return b"no"
+    if line or near.word(): who = clean(near.called(n))[:24] or (f"Bot {n}" if n in near.HELP else f"Guardian {n}")
     now = time.time(); HEARD.append(now)
     if len(HEARD) == HEARD.maxlen and now - HEARD[0] < 10: return b"too much"
     if i in RECENT or not text: return b"known"

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Keys of a star: a party host that is always on (mac/host.py). One key for one person, good until it is taken back; taking one back troubles nobody else.
+    tier(ID, 'owner', 'own' or 'fixed')    call(ID, NAME or '')    names(on or off or None: what is it)      what somebody is called on the star, see Ring.called
     make(NAME) -> 'D1S-...'    list() -> [dict(id, name, made, seen, number)]    revoke(ID) -> was there such a one?        user=FOLDER: the star's private folder, otherwise D1_USER, otherwise mac/user
 The text holds the ways to the star, as an invitation does, and 160 random bits. The star keeps no text and no secret, only what follows from the secret (code()): that is the code of tools/bridge.py for this one person, so the bridge's own encryption checks it and nothing new was invented for it.
 Whoever steals starkeys.json can therefore not write down anybody's key, but could still come in with a program of their own: the file is private, and taking the key back helps against that, too.
@@ -56,6 +57,51 @@ def all_(d):
     """The keys in the file, as far as they make sense: {id: {...}}."""
     k = read(os.path.join(d, KEYS)); k = k.get('keys') if isinstance(k, dict) else None
     return {str(i): x for i, x in k.items() if isinstance(x, dict) and re.fullmatch('[A-Z2-7]{52}', str(x.get('code')))} if isinstance(k, dict) else {}
+def save(d, k, **more):
+    """The keys, and what else stands in the file."""
+    x = read(os.path.join(d, KEYS)); x = {a: b for a, b in x.items() if a != 'keys'} if isinstance(x, dict) else {}; x.update(more); write(os.path.join(d, KEYS), json.dumps(dict({a: b for a, b in x.items() if b is not None}, keys=k), indent=1))
+def tidy(t):
+    """A name as the game can carry it: 15 letters, nothing that cannot be seen."""
+    return ' '.join(''.join(c for c in str(t) if c.isprintable() and c < '\ue000').split())[:15].strip()
+def fresh(taken):
+    """Guardian and four digits, by chance: out of nobody's own words, and nobody else's."""
+    taken = {str(t).lower() for t in taken}; return next(n for n in iter(lambda: f'Guardian{secrets.randbelow(10000):04}', '') if n.lower() not in taken)
+def used(k): return [y for x in k.values() for y in (x.get('guardian'), x.get('called')) if y]
+TIERS = 'owner', 'own', 'fixed'
+def rank(x):
+    """owner: name and clan of their own, whatever is switched off; several may be it. own: the same, until names are switched off. fixed: everybody of whom nothing is written. The key called Owner is one without a word."""
+    return 'owner' if x.get('name') == 'Owner' else x['tier'] if x.get('tier') in ('owner', 'own') else 'fixed'
+def own(x, off=False):
+    """May this one have a name and a clan of their own?"""
+    return rank(x) == 'owner' or rank(x) == 'own' and not off
+def fill(d, k):
+    """Everybody has a Guardian name, from their first day on, whether it is shown or not. -> was one missing"""
+    l = [x for x in k.values() if not re.fullmatch(r'Guardian\d{4}', str(x.get('guardian')))]
+    for x in l: x.pop('guardian', None); x['guardian'] = fresh(used(k))
+    return bool(l)
+def change(id, user, f):
+    """f(key, all keys) with nobody else writing. -> is there such a key"""
+    d = folder(user)
+    with Lock(os.path.join(d, KEYS)):
+        k = all_(d); x = k.get(str(id).strip().upper())
+        if x is not None: fill(d, k); f(x, k); save(d, k)
+    return x is not None
+def tier(id, t, user=None):
+    if t not in TIERS: raise ValueError(f'A tier is one of {", ".join(TIERS)}.')
+    return change(id, user, lambda x, k: x.pop('tier', None) if t == 'fixed' else x.update(tier=t))
+def call(id, name, user=None):
+    """The owner's name for somebody, in place of the Guardian one; '' takes it away. ValueError, in words: that will not do."""
+    name = tidy(name)
+    def f(x, k):
+        if name and name.lower() in {str(y).lower() for z in k.values() if z is not x for y in (z.get('guardian'),) if y}: raise ValueError('Somebody else has that Guardian name.')      # the same name for several keys is fine: one person may have more than one
+        x.pop('called', None); x.update(dict(called=name) if name else {})
+    return change(id, user, f)
+def names(on=None, user=None):
+    """Are names of one's own allowed at all? True or False sets it first."""
+    d = folder(user)
+    if on is not None:
+        with Lock(os.path.join(d, KEYS)): save(d, all_(d), names=None if on else 'off')
+    x = read(os.path.join(d, KEYS)); return not (isinstance(x, dict) and x.get('names') == 'off')
 def make(name, user=None):
     d = folder(user); name = ' '.join(''.join(c for c in str(name) if c.isprintable()).split())[:24]
     if not name: raise ValueError('Whose key is it? Give a name.')
@@ -67,27 +113,27 @@ def make(name, user=None):
     with Lock(os.path.join(d, KEYS)):
         k = all_(d)
         if len(k) >= MOST: raise ValueError(f'There are {MOST} keys already. Take one back first.')
-        i = next(i for i in iter(lambda: ''.join(secrets.choice(LETTERS) for _ in range(6)), '') if i not in k); k[i] = dict(name=name, made=int(time.time()), code=code(s)); write(os.path.join(d, KEYS), json.dumps(dict(keys=k), indent=1))
+        i = next(i for i in iter(lambda: ''.join(secrets.choice(LETTERS) for _ in range(6)), '') if i not in k); k[i] = dict(name=name, made=int(time.time()), code=code(s)); fill(d, k); save(d, k)
     return text(where, s)
 def list(user=None):
     d = folder(user); s = read(os.path.join(d, SEATS)); s = s if isinstance(s, dict) else {}; g = lambda i, n: (s.get(i) if isinstance(s.get(i), dict) else {}).get(n)
-    return [dict(id=i, name=x.get('name', ''), made=x.get('made', 0), seen=g(i, 'seen'), number=g(i, 'number'), direct=x.get('direct') is True) for i, x in all_(d).items()]
+    return [dict(id=i, name=x.get('name', ''), made=x.get('made', 0), seen=g(i, 'seen'), number=g(i, 'number'), direct=x.get('direct') is True, own=own(x, off), tier=rank(x), called=x.get('called') or x.get('guardian') or '', shown=g(i, 'name') or x.get('name', '') if own(x, off) else x.get('called') or x.get('guardian') or '') for off in [not names(None, d)] for i, x in all_(d).items()]
 def allow(id, on, user=None):
     """May this person have a direct line, and so see the star's own address? -> is there such a key"""
     d = folder(user)
     with Lock(os.path.join(d, KEYS)):
         k = all_(d); x = k.get(str(id).strip().upper())
-        if x is not None: x.pop('direct', None); x.update(dict(direct=True) if on else {}); write(os.path.join(d, KEYS), json.dumps(dict(keys=k), indent=1))
+        if x is not None: x.pop('direct', None); x.update(dict(direct=True) if on else {}); save(d, k)
     return x is not None
 def revoke(id, user=None):
     d = folder(user)
     with Lock(os.path.join(d, KEYS)):
         k = all_(d); was = k.pop(str(id).strip().upper(), None)
-        if was: write(os.path.join(d, KEYS), json.dumps(dict(keys=k), indent=1))
+        if was: save(d, k)
     return bool(was)
 class Ring:
     """The bridge's side: which codes are good at this moment, and which number belongs to whom."""
-    def __init__(s, d): s.d = d; s.stamp = 0; s.keys = {}; s.look(); x = read(os.path.join(d, SEATS)); s.seats = {i: v for i, v in x.items() if isinstance(v, dict)} if isinstance(x, dict) else {}
+    def __init__(s, d): s.d = d; s.stamp = 0; s.keys = {}; s.off = False; s.guests = {}; s.look(); x = read(os.path.join(d, SEATS)); s.seats = {i: v for i, v in x.items() if isinstance(v, dict)} if isinstance(x, dict) else {}
     def look(s):
         """Looks at the file's date only. -> has something changed?"""
         try: st = os.stat(os.path.join(s.d, KEYS)); n = st.st_mtime_ns, st.st_size, st.st_ino
@@ -95,7 +141,18 @@ class Ring:
         if n == s.stamp: return False
         k = read(os.path.join(s.d, KEYS)) if n else {}
         if n and not (isinstance(k, dict) and isinstance(k.get('keys'), dict)): return False      # there, but not to be read just now: what was good stays good, and the next look tries again
-        s.stamp = n; s.keys = all_(s.d); return True
+        s.stamp = n; s.off = isinstance(k, dict) and k.get('names') == 'off'; s.keys = all_(s.d)
+        if s.keys and fill(s.d, dict(s.keys)):      # keys from before there were names: each gets one now, and keeps it
+            try: change(next(iter(s.keys)), s.d, lambda x, k: None); s.keys = all_(s.d); fill(s.d, s.keys)
+            except OSError: pass      # these are good until the file can be written, then others: better than none
+        return True
+    def own(s, i): return i in s.keys and own(s.keys[i], s.off)
+    def called(s, i, says, who=b''):
+        """What somebody is called here. Their own words count only for those who may have a name of their own; everybody else has the owner's name for them, or their Guardian one. Without a key (the invitation of the day): a Guardian one, too, the same for the same place (who) while the star runs."""
+        if s.own(i): return says
+        if x := s.keys.get(i): return x.get('called') or x.get('guardian') or 'Guardian'
+        if who not in s.guests: len(s.guests) > 999 and s.guests.pop(next(iter(s.guests))); s.guests[who] = fresh([*used(s.keys), *s.guests.values()])
+        return s.guests[who]
     def codes(s): return [(i, x['code']) for i, x in s.keys.items()]
     def reserved(s, n, but=None): return any(i != but and i in s.keys and v.get('number') == n for i, v in s.seats.items())
     def sit(s, i, n, name):
@@ -104,4 +161,4 @@ class Ring:
         except OSError: pass
     def away(s, on):
         """Those with a key who are not here: [(number, name)]."""
-        return [(v.get('number'), v.get('name') or s.keys[i].get('name', '')) for i, v in s.seats.items() if i in s.keys and v.get('number') not in on]
+        return [(v.get('number'), s.called(i, v.get('name') or '') or s.keys[i].get('guardian') or 'Guardian') for i, v in s.seats.items() if i in s.keys and v.get('number') not in on]

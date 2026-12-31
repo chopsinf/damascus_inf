@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Your star, in plain words:
     star new NAME        a key for one person; it is copied, send it to them and to nobody else
-    star list            who has a key, when they were last here, and who is here now
+    star list            who has a key, their tier and what they are called here, when they were last here, and who is here now
     star remove NAME     take a key back; nobody else notices
+    star tier NAME owner | own | fixed      fixed, as everybody is at first: Guardian and four digits, no clan. own: they choose name and clan themselves. owner: the same, even when names are switched off
+    star call NAME NEWNAME | off       another name for somebody who is fixed
+    star names off | on                off: nobody but the owners has a name of their own
     star direct NAME on | off          a shorter line for somebody you trust: they see this home's address then
     star status          is it running, can friends get in, bots, how busy the computer is, which version
     star name NAME       what your star is called (15 letters)
@@ -79,10 +82,30 @@ def remove(name):
     if len(l) > 1: raise Oops('More than one has that name. Take the number: ' + ', '.join(str(part(k, 'id')) for k in l))
     if K.revoke(part(l[0], 'id')) is False: raise Oops('That did not work: the key is still good.')
     party('new') if state() else f('evening.txt').unlink(missing_ok=True); tell(f'{plain(part(l[0], "name"))} has no key any more. The invitation of today was changed too, so that it does not let them in either.')
+def one(K, name):
+    l = [k for k in K.list() if plain(part(k, 'name')).lower() == plain(name).lower() or str(part(k, 'id')) == name]
+    if len(l) != 1: raise Oops(f'Nobody called {plain(name)!r} has a key. {WORD} list shows who does.' if not l else 'More than one has that name. Take the number: ' + ', '.join(str(part(k, 'id')) for k in l))
+    return l[0]
+def tier(name, t):
+    if t not in ('owner', 'own', 'fixed') or not name: raise Oops(f'{WORD} tier NAME owner, own or fixed')
+    K = keys(); k = one(K, name); w = plain(part(k, 'name'))
+    if w == 'Owner' and t != 'owner': raise Oops('The key called Owner is you: always an owner.')
+    if not K.tier(part(k, 'id'), t): raise Oops('That did not work.')
+    k = one(K, str(part(k, 'id'))); tell(f'{w} has a name and a clan of their own now.' + ('' if k['own'] else f' But names are switched off for everybody at the moment: {WORD} names on') if t != 'fixed' else f'{w} is called {k["shown"]} here now, without a clan. {WORD} call {w} NEWNAME gives them another name.')
+def call(a):
+    """NAME NEWNAME: either may have several words, so the key's name is the longest beginning that is one."""
+    K = keys(); l = {x.lower() for k in K.list() for x in (plain(part(k, 'name')), str(part(k, 'id')))}; n = next((n for n in range(len(a) - 1, 0, -1) if ' '.join(a[:n]).lower() in l), 1); new_ = plain(' '.join(a[n:]), 99)
+    if not new_: raise Oops(f'{WORD} call NAME NEWNAME, or off')
+    k = one(K, ' '.join(a[:n])); w = plain(part(k, 'name'))
+    if new_.lower() != 'off' and (len(new_) > 15 or K.tidy(new_) != new_): raise Oops('A name has 15 letters at most.')
+    if not K.call(part(k, 'id'), '' if new_.lower() == 'off' else new_): raise Oops('That did not work.')
+    k = one(K, str(part(k, 'id'))); tell(f'{w} is called {k["called"]} here now.' if not k['own'] else f'Kept: {k["called"]}. But {w} has a name of their own, which counts. {WORD} tier {w} fixed changes that.')
+def names(t):
+    if t not in ('on', 'off'): raise Oops(f'{WORD} names on, or off')
+    K = keys(); K.names(t == 'on'); tell('Whoever has the tier "own" has their own name and clan again.' if t == 'on' else f'Nobody but the owners has a name or a clan of their own now. The tiers are kept: {WORD} names on')
 def direct(name, on):
     if on not in ('on', 'off') or not name: raise Oops(f'{WORD} direct NAME on, or off')
-    K = keys(); l = [k for k in K.list() if plain(part(k, 'name')).lower() == plain(name).lower() or str(part(k, 'id')) == name]
-    if len(l) != 1: raise Oops(f'Nobody called {plain(name)!r} has a key. {WORD} list shows who does.' if not l else 'More than one has that name. Take the number: ' + ', '.join(str(part(k, 'id')) for k in l))
+    K = keys(); l = [one(K, name)]
     if not K.allow(part(l[0], 'id'), on == 'on'): raise Oops('That did not work.')
     tell(f'{plain(part(l[0], "name"))}: ' + ('a direct line, less lag. Their PC sees the internet address of this home; do this only for people you trust.' if on == 'on' else 'through the tunnel from the next time they connect. An address they have seen already they still know.'))
 def who(p):
@@ -91,7 +114,9 @@ def who(p):
 def list_():
     l = list(keys().list()); tell(f'{len(l)} {"has a key" if len(l) == 1 else "have a key"}:' if l else f'Nobody has a key yet. {WORD} new NAME makes one.'); w = max([len(plain(part(k, 'name'))) for k in l] + [8])
     s = state(); p = [x for x in s.get('people', ()) if str(x[2:3] and x[2]) != 'offline']; there = {str(x[0]) for x in p}
-    for k in l: tell(f'  {plain(part(k, "name")):<{w}}  {"here now" if part(k, "number") and str(part(k, "number")) in there else "last here: " + ago(part(k, "seen", "last"))}{"  (direct line)" if part(k, "direct") else ""}')
+    v = max([len(plain(k.get('shown') or '')) for k in l] + [8])
+    for k in l: tell(f'  {plain(part(k, "name")):<{w}}  {k.get("tier", "fixed"):<5}  {plain(k.get("shown") or "-"):<{v}}  {"here now" if part(k, "number") and str(part(k, "number")) in there else "last here: " + ago(part(k, "seen", "last"))}{"  (direct line)" if part(k, "direct") else ""}')
+    l and not keys().names() and tell(f'Names are switched off: only owners have one of their own ({WORD} names on).')
     tell('' if s else '\nThe star is not running.'); s and tell('Here now, by their names in the game:' if p else 'Nobody is here at the moment.'); [tell(who(x)) for x in p]
 
 # ---- the star itself
@@ -195,6 +220,9 @@ def main():
         if k == 'new': new(rest)
         elif k == 'list': list_()
         elif k in ('remove', 'revoke'): remove(rest)
+        elif k == 'tier': tier(' '.join(a[1:-1]), a[-1].lower())
+        elif k == 'call': call(a[1:])
+        elif k == 'names': names(rest.lower())
         elif k == 'direct': direct(' '.join(a[1:-1]), a[-1].lower())
         elif k == 'status': status()
         elif k == 'name': name_(rest)

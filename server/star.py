@@ -169,7 +169,7 @@ def answer(n, query):
     with LOCK:
         far and turn(); g = group(n) if far else next((g for g in GROUPS if n in g.bots and (not g.closed or not g.full)), None) or BOT[0] or next((g for g in GROUPS if g.lead not in near.UP["old"]), None) or next(iter(GROUPS), None)
         if not g:
-            if far: c = (max(2, 1 + len(mates(n))), ()); w = "both"; l = [n]
+            if far: what = number(query, 16) or number(near.UP.get("sought", {}).get(n), 16); c = (max(1 if what and what not in shared() and what not in alone() else 2, 1 + len(mates(n))), ()); w = "both"; l = [n]      # a strike, a story mission, a raid: somebody alone may go alone. Until 31 Dec 2026 they waited for a second one who never came
             else: w = lineup.way(); c = lineup.cast(w); w = w or "both"; l = []
             if not c: return b"none"
         else: w, c, l = g.way, (g.need, g.bots), g.people

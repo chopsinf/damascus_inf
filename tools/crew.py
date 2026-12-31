@@ -149,26 +149,46 @@ class Beside:
     NOW = re.compile(rb'NOW ([\w:]+), (\d+) pictures a second, the worst second \d+, wanted (\d+)'); CARD, TYPE = re.compile(rb'RENDERER on ([^\r\n]+)'), re.compile(rb'RENDERER could use ([^\r\n]+), (\w+)')
     SLOW, BAD, GOOD, FIRST, DAY = .8, .5, .93, 3, 86400      # parts of the usual; so many windows at the start of a match do not count: programs for the chip are still being made (the second PC, 28 Dec 2026, no bots: 21 to 22 of 30)
     def __init__(s, root, person, log=lambda t: None):
-        s.now, s.log = root / 'logs' / f'.now{person}', log; s.file = root / os.environ.get('D1_USERDIR', 'user') / 'carry.json'; s.path = None; s.at = 0; s.own = None if NT else False; s.types = {}; s.seen = 0; s.l = []; s.all = []; s.here = 0; s.cut = s.hard = False
+        s.now, s.log = root / 'logs' / f'.now{person}', log; s.file = root / os.environ.get('D1_USERDIR', 'user') / 'carry.json'; s.path = None; s.at = 0; s.own = None if NT else False; s.types = {}; s.seen = 0; s.l = []; s.all = []; s.here = 0; s.cut = s.hard = False; s.said, s.sure = '', False
         try: d = json.loads(s.file.read_text(encoding='utf-8')); s.usual = {int(k): [int(x) for x in v][-40:] for k, v in d['usual'].items()}; s.most = None if d['most'] is None else max(0, int(d['most'])); s.failed = {int(k): float(v) for k, v in d['failed'].items()}; s.good = int(d['good'])
         except (OSError, ValueError, KeyError, TypeError, AttributeError): s.usual, s.most, s.failed, s.good = {}, None, {}, 0
+        s.last = s.drew(); s.cards = None
+        if NT: s.own = s.last['inside'] if s.last else None; threading.Thread(target=s.ask, daemon=True).start()
+    def drew(s):
+        """Which card drew the game the last time, {name, driver, inside: is it a part of the processor}, or None. A PC promised eleven until its game had said that the processor draws it, and then brought one (the second PC, 31 Dec 2026)."""
+        try: d = json.loads(s.file.read_text(encoding='utf-8'))['card']; return dict(name=str(d['name']), driver=str(d['driver']), inside=d['inside'] is True)
+        except (OSError, ValueError, KeyError, TypeError): return None
+    def ask(s):
+        """Which cards are there now (tools/ready.py asks as the game does)? Another one than the last time: what was remembered does not count. Nothing remembered: only if all there are belong to the processor it is known already. In any other case, and in doubt, nothing is known until the game says it."""
+        try: import ready; c = ready.cards(); l = c['cards'] if c and not c['error'] else []; p = ready.picked(l, os.environ.get('D1_GPU') or '')
+        except Exception as e: s.log(f'the graphics cards were not told: {type(e).__name__}'); return
+        s.cards = l
+        if s.said and (s.sure or not l or any(x['name'].lower() == s.said.lower() for x in l)): return s.remember()      # the game was quicker, and it knows best what draws it, whatever Windows lists. Only a log of the last time may speak of a card that is gone: then it counts for nothing
+        s.said = ''
+        if s.last and l and p and (p['name'], p['driver']) != (s.last['name'], s.last['driver']): s.log('another graphics card or driver than the last time'); s.last = s.own = None
+        if s.last is None and l and all(x.get('inside') for x in l): s.own = True
     def save(s):
-        try: t = s.file.with_name('carry.new'); t.write_text(json.dumps(dict(usual=s.usual, most=s.most, failed=s.failed, good=s.good)), encoding='utf-8'); os.replace(t, s.file)
+        try: t = s.file.with_name('carry.new'); t.write_text(json.dumps(dict(usual=s.usual, most=s.most, failed=s.failed, good=s.good, card=s.last)), encoding='utf-8'); os.replace(t, s.file)
         except OSError: pass
     def fixed(s): return shared() if s.own and not os.environ.get('D1_BOTS_MOST') else 99
     def limit(s, age=99):
         """age: seconds since the crew began. The game says within two seconds what draws it; until then one bot."""
         if s.own is None and age < 8: return 1, 0, 'wait'
         f = s.fixed(); return (s.most, int(s.hard), 'slow') if s.most is not None and s.most < f else (f, 0, 'shared')
-    def card(s, t):
+    def card(s, t, now=True):
+        """now: the game that runs says it, not one of some time ago."""
         s.types.update((a.strip().lower(), b) for a, b in s.TYPE.findall(t))
-        for n in s.CARD.findall(t)[-1:]: s.own = s.types.get(n.strip().lower()) == b'INTEGRATED_GPU'
+        for n in s.CARD.findall(t)[-1:]:
+            s.own = s.types.get(n.strip().lower()) == b'INTEGRATED_GPU'; s.said, s.sure = n.strip().decode('utf-8', 'replace'), now; s.remember()
+    def remember(s):
+        w = next((dict(name=x['name'], driver=x['driver'], inside=s.own) for x in s.cards or () if s.said and x['name'].lower() == s.said.lower()), None)
+        if w and w != s.last: s.last = w; s.save()
     def turn(s, here):
         """Now and then; here: how many bots run on this PC."""
-        try: p = s.now.parent.parent / s.now.read_text(encoding='utf-8').strip(); size = p.stat().st_size
+        try: p = s.now.parent.parent / s.now.read_text(encoding='utf-8').strip(); at = p.stat(); size = at.st_size
         except (OSError, ValueError): return
         with open(p, 'rb') as h:
-            if p != s.path or size < s.at: s.over(); s.path = p; s.card(h.read(1 << 18)); s.at = size      # the first look at it: what stands there already may be from the last time
+            if p != s.path or size < s.at: s.over(); s.path = p; s.card(h.read(1 << 18), time.time() - at.st_mtime < 30); s.at = size      # the first look at it: what stands there already may be from the last time
             h.seek(s.at); t = h.read(1 << 22); t = t[:t.rfind(b'\n') + 1]; s.at += len(t)
         if here != s.here: s.here = here; s.l = []      # who loads costs more, and the windows before were with another number
         s.card(t); [s.window(m[1], int(m[2]), int(m[3])) for m in s.NOW.finditer(t)]
@@ -356,7 +376,7 @@ class Serve:
             elif c.game and not c.on(): s.lost(c, f'has ended ({c.game.poll()})' if c.game.poll() is not None else 'has lost its server')
             elif c.game and c.refused and not c.ready and now - c.refused > 12: s.lost(c, 'was turned away at the sign-in')      # it stays at that message for ever, and everybody waited for it (the M1, 28 Dec 2026)
         run = [c for c in s.copies.values() if c.game]; s.b.CREW = ' '.join(str(c.n) for c in run)
-        for n in s.watch.look(now) if run else (): s.lost(s.copies[n], 'hangs')
+        for n in s.watch.look(time.monotonic()) if run else (): s.lost(s.copies[n], 'hangs')
         why = ''; new = [n for n in want if n not in s.copies]; dead = [c for c in s.copies.values() if not c.game and c.n in want and now >= c.next]; owed = sum(max(0, EACH - used(c.game)) for c in run if c.game and now - c.began < 90)      # those that are still loading take theirs in a moment
         most = max(cores(), len(want) if s.standin and not os.environ.get('D1_BOTS_MOST') else 0) + (6 if os.environ.get('D1_MORE') and any(n in MORE for n in want) else 0)
         full = sum(bool(c.game) for c in s.copies.values()); free = memory(); left = MOST if s.standin else room(free, owed, full); fit = min(left, max(0, most - full)); rest = [n for n in want if not (n in s.copies and s.copies[n].game)]; good = [n for n in rest if n not in s.copies or s.copies[n].fails < 3]

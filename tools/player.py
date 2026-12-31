@@ -1211,7 +1211,7 @@ def main():
         eye.turn(); sheet.turn(time.time())
         print(time.strftime('%H:%M:%S'), ' '.join(f'{p.n}:{p.mode}@%d,%d,%d' % p.feet for p in l), len(g.good), 'cells', flush=True)
     for p in l: print(p.n, dict(p.count), 'legs', dict(p.legs.count))
-SWITCHES = 'LEARNT READY_FINGER NOTICE KEEP_GUN LATE_NADE ARRIVE STAND SAFE_HELP FIT DODGE SCOPE REACT OUTRANGED FAR_HOLD TWO_SHOTS COVERED_WAY SHOOT HOLD_DOOR OTHER_EDGE LANE_SENSE SENSE BEST_AIM HANDS HAND START CONTROL PEEK'.split()      # on by themselves, each off with D1_...=0
+SWITCHES = 'LEARNT READY_FINGER NOTICE KEEP_GUN LATE_NADE ARRIVE STAND SAFE_HELP FIT DODGE SCOPE REACT OUTRANGED FAR_HOLD TWO_SHOTS COVERED_WAY SHOOT HOLD_DOOR OTHER_EDGE LANE_SENSE SENSE BEST_AIM HANDS HAND START CONTROL PEEK HUMAN'.split()      # on by themselves, each off with D1_...=0
 DOOR = 3      # seconds the scope stays on an opening nobody comes out of
 SHOOT = 25      # metres: nearer than this somebody in plain view is shot at first (D1_SHOOT)
 DOING = {'SUPER': 'super', 'LB': 'grenade', 'RB': 'punch', 'X': 'load', 'Y': 'swap', 'HEAVY': 'swap'}      # what the hands are at while the gun cannot shoot

@@ -47,6 +47,8 @@ pub unsafe fn instead(b: usize, place: usize, target: usize, real: &AtomicUsize,
 fn whose(l: &[u8], known: &[u64]) -> Option<u64> { let mut f = (0..l.len().saturating_sub(7)).step_by(4).filter_map(|i| { let x = u64::from_le_bytes(l[i..i + 8].try_into().ok()?); known.contains(&x).then_some(x) }); let x = f.next()?; f.all(|y| y == x).then_some(x) }
 /// The game's fireteam session, while it stands (as exe+0xc0d4a0 asks), and what it keeps about a player of it: +0x1c50 how many, +0x1c54 which there are, from +0x1c58 on 0xe8 bytes each, +0xc of these the machine.
 unsafe fn session(b: usize) -> Option<usize> { let get: unsafe extern "system" fn(i32, *mut usize) -> u8 = std::mem::transmute(b + 0x4da320); let mut s = 0usize; (get(0, &mut s) != 0 && s != 0 && *((s + 0x8c68) as *const i32) > 3 && *((s + 0x628) as *const i32) != -1).then_some(s) }
+/// Everybody on the lists of the groups there are now, each as the game has them.
+pub unsafe fn bodies() -> Vec<[u8; 0xe8]> { let mut o = vec![]; let Some(s) = session(GetModuleHandleW(std::ptr::null()) as usize) else { return o }; for i in 0..20 { if let Some(p) = player(s, i) { let mut b = [0u8; 0xe8]; b.copy_from_slice(p); o.push(b); } } o }
 unsafe fn player(s: usize, i: usize) -> Option<&'static [u8]> { (i < 20 && *((s + 0x620 + 0x1c54) as *const u32) >> i & 1 != 0).then(|| std::slice::from_raw_parts((s + 0x620 + 0x1c58 + 0xe8 * i) as *const u8, 0xe8)) }
 /// In the place of exe+0xc0cfa0 for that one button: the game boots them, and the star hears of it, or they would be brought back three seconds later. which 0: the fireteam's session.
 unsafe extern "system" fn boots(which: i32, n: i32, why: i32) -> u8 {

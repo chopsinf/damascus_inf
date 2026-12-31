@@ -5,7 +5,7 @@ Every answer is (stop?, what is wrong and what to do about it). Nothing is chang
 import ctypes, json, os, shutil, socket, struct, subprocess, sys; from pathlib import Path
 R = Path(__file__).resolve().parent.parent; GB = 1 << 30
 OURS = ('d1shim.dll', 'kernelx.dll', 'd1ntx.dll', 'etwplus.dll', 'acphal.dll'); THEIRS = ('d3d11_x.dll', 'umd.dll', 'xg_x.dll', 'sc_dll.dll', 'd3dcompiler_46.dll', 'msmmd.dll', 'tiger_release_final.exe'); STAMP = 0x58ee8ba2      # when the exe of build 56578 was made; shim/src/gamelog.rs asks for the same
-SERVER = ('d1server.py', 'record.py', 'bap.py', 'near.py', 'host.py', 'match.py', 'objects.py', 'activity.py', 'career.py', 'light.py', 'resets.py', 'strikelist.py', 'chat.py', 'star.py', 'fireteam.py', 'jobs.py', 'lineup.py', 'schema.py', 'aes.py', 'story.py', 'beyond.py', 'folk.py', 'orders.py', 'factions.py', 'engrams.py', 'fieldtests.py', 'findings.py', 'ranks.py', 'refund.py', 'payout.py', 'uses.py', 'supplies.py', 'stats.py', 'raid.py', 'strike.py', 'mission.py', 'switches.py', 'pve.py', 'hall.py', 'steps.py', 'openworld.py', 'kills.py', 'queststeps.py', 'prey.py', 'shelf.py', 'partysize.py')
+SERVER = ('d1server.py', 'record.py', 'bap.py', 'near.py', 'host.py', 'match.py', 'objects.py', 'activity.py', 'career.py', 'light.py', 'resets.py', 'strikelist.py', 'chat.py', 'botnames.py', 'numbering.py', 'star.py', 'fireteam.py', 'jobs.py', 'lineup.py', 'schema.py', 'aes.py', 'story.py', 'beyond.py', 'folk.py', 'orders.py', 'factions.py', 'engrams.py', 'fieldtests.py', 'findings.py', 'ranks.py', 'refund.py', 'payout.py', 'uses.py', 'supplies.py', 'stats.py', 'raid.py', 'strike.py', 'mission.py', 'switches.py', 'pve.py', 'hall.py', 'steps.py', 'openworld.py', 'kills.py', 'queststeps.py', 'prey.py', 'shelf.py', 'partysize.py')
 SCANNER = 'Most often a virus scanner took it away. In Windows: Windows Security, Virus & threat protection, Protection history; there you see whether it was this file, and can bring it back if you trust where you got the game from.'
 
 # ---- the graphics card, asked the way the game asks (shim/src/vk.rs init). In a program of its own: a broken driver ends that one and not us
@@ -27,7 +27,7 @@ def ask_vulkan():
         if api >= 1 << 22 | 3 << 12 and (g := v.vkGetInstanceProcAddr(i, b'vkGetPhysicalDeviceFeatures2')):      # what came with Vulkan 1.2 and 1.3: a chain of three structures
             f13 = ctypes.create_string_buffer(16 + 15 * 4 + 4); f12 = ctypes.create_string_buffer(16 + 47 * 4 + 4); f2 = ctypes.create_string_buffer(16 + 55 * 4 + 4); struct.pack_into('<IIQ', f13, 0, 53, 0, 0); struct.pack_into('<IIQ', f12, 0, 51, 0, ctypes.addressof(f13)); struct.pack_into('<IIQ', f2, 0, 1000059000, 0, ctypes.addressof(f12))
             ctypes.WINFUNCTYPE(None, P, P)(g)(d, ctypes.addressof(f2)); miss += [t for b, k, t in ((f12, 38, 'bufferDeviceAddress'), (f13, 12, 'dynamicRendering')) if not struct.unpack_from('<I', b, 16 + 4 * k)[0]]
-        o.append(dict(name=name, vulkan=f'{api >> 22 & 127}.{api >> 12 & 1023}.{api & 4095}', driver=driver(ven, drv), own=kind == 2, missing=miss))
+        o.append(dict(name=name, vulkan=f'{api >> 22 & 127}.{api >> 12 & 1023}.{api & 4095}', driver=driver(ven, drv), own=kind == 2, inside=kind == 1, missing=miss))
     v.vkDestroyInstance(i, None); return dict(error=0, cards=o)
 def driver(ven, n):
     if ven == 0x10de: return f'{n >> 22}.{n >> 14 & 255:02}'                                      # NVIDIA counts in its own way, Intel on Windows too

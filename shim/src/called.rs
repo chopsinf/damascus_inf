@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! What people are called on a star (31 Dec 2026): the star's word, never what somebody's own game sends. A name goes from game to game in two places: the group's list of members, which has a checksum over it and is therefore never written to,
+//! and the world's record of a player (exe+2867090, 0x2AF0 bytes each), which keeps it twice: as it came at +0x760, and as it is shown at +0x6A8 and +0x73C (scoreboard, name plates). There the shown one is replaced; from the group's list
+//! it is replaced as it is taken out. Who somebody is says their Xbox user number, and whose that is our own server (/local/names: `number TAB name as it came` -> `number TAB name to show`). Not known: "Guardian". Off a star nothing is touched.
+use super::*;
+use std::collections::{HashMap, HashSet};
+use std::sync::{atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed}, Mutex};
+/// Are we on a star? And is the game's code or its table of players another than the one this was written for: then everybody is "Guardian".
+static ON: AtomicBool = AtomicBool::new(false); static STRANGE: AtomicBool = AtomicBool::new(false); static ODD: AtomicBool = AtomicBool::new(false);
+/// Where the records begin, 0: there are none. And how many.
+static AT: AtomicUsize = AtomicUsize::new(0); static MANY: AtomicUsize = AtomicUsize::new(0);
+/// by: user number -> name to show; came: who came under which name; swap: name that came -> name to show, for a text without a number beside it; looked: texts of the last moment that are nobody's.
+#[derive(Default)] struct Names { by: HashMap<u64, String>, came: Vec<(u64, String)>, swap: HashMap<String, String>, looked: HashSet<String> }
+static NAMES: Mutex<Option<Names>> = Mutex::new(None);
+const RECORD: usize = 0x2af0; const LONG: usize = 17; const STRANGER: &str = "Guardian";
+/// A user number of ours: 0009, and nothing in the next 16 bits but the mark of a made one (near.py MADE).
+fn number(x: u64) -> bool { x >> 48 == 9 && matches!(x >> 32 & 0xffff, 0 | 0x4000) && x & 0xffff_ffff != 0 }
+fn text(b: &[u8]) -> String { let v: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|c| *c != 0).collect(); String::from_utf16_lossy(&v) }
+fn wide(s: &str) -> [u8; LONG * 2] { let mut o = [0u8; LONG * 2]; for (i, c) in s.encode_utf16().take(LONG - 1).enumerate() { o[i * 2..i * 2 + 2].copy_from_slice(&c.to_le_bytes()); } o }
+impl Names {
+    /// The name to show for this one who calls themself `raw`; None: as it came. Who is not known is "Guardian", only we ourselves are never a stranger here.
+    fn show(&self, x: u64, raw: &str) -> Option<String> { if x == user::xuid() && !self.by.contains_key(&x) { return None } let w = self.by.get(&x).map_or(STRANGER, |s| s); (w != raw).then(|| w.to_string()) }
+    /// Texts without a number beside them: only names that came from somebody and that nobody here has. Two under one text: "Guardian".
+    fn work(&mut self) { let mut m: HashMap<String, String> = HashMap::new(); for (x, r) in &self.came { if r.is_empty() || self.by.values().any(|b| b == r) { continue } if let Some(w) = self.show(*x, r) { m.entry(r.clone()).and_modify(|o| if *o != w { *o = STRANGER.into() }).or_insert(w); } } self.swap = m; }
+    /// Is this text already judged: somebody's name here, one that came, or looked for a moment ago?
+    fn judged(&self, raw: &str) -> bool { self.by.values().any(|b| b == raw) || self.came.iter().any(|(_, r)| r == raw) || self.looked.contains(raw) }
+}
+#[cfg(not(test))] fn base() -> usize { unsafe { GetModuleHandleW(std::ptr::null()) as usize } }
+#[cfg(not(test))] unsafe fn bodies() -> Vec<[u8; 0xe8]> { party::bodies() }
+#[cfg(test)] use tests::{base, bodies};
+/// The table of players: where the records begin and how many there are. None: there is no table yet, or it is another one than expected (said once); then nothing is followed and nothing written.
+unsafe fn table(b: usize) -> Option<(usize, usize)> {
+    let (mut p, mut h) = ([0u8; 8], [0u8; 0x20]); let q = |h: &[u8], i: usize| usize::from_le_bytes(h[i..i + 8].try_into().unwrap());
+    let t = if scan::copy(b + 0x2867090, &mut p) { q(&p, 0) } else { 0 }; let d = if t >= 0x10000 && scan::copy(t, &mut h) { q(&h, 8) } else { 0 }; if d < 0x10000 { AT.store(0, Relaxed); return None }
+    let (size, n) = (q(&h, 16), q(&h, 24) & 0xffff_ffff); let odd = STRANGE.load(Relaxed) || size != RECORD || n > 64; MANY.store(if odd { 0 } else { n }, Relaxed); AT.store(d, Relaxed);
+    if odd != ODD.swap(odd, Relaxed) && odd { l!("CALLED the game keeps its players in another way than expected ({n} of {size:#x} bytes): on a star everybody is called {STRANGER}"); } (!odd).then_some((d, n))
+}
+/// The records in use: where each is.
+unsafe fn records(b: usize) -> Vec<usize> { let Some((d, n)) = table(b) else { return vec![] }; (0..n).map(|i| d + i * RECORD).filter(|a| { let mut s = [0u8; 2]; scan::copy(*a, &mut s) && s != [0, 0] }).collect() }
+/// A record: whose, the name as it came, the two that are shown.
+unsafe fn read(r: usize) -> Option<(u64, String, [String; 2])> {
+    let mut x = [0u8; 8]; let (mut a, mut c, mut d) = ([0u8; LONG * 2], [0u8; LONG * 2], [0u8; LONG * 2]); if !(scan::copy(r + 0x638, &mut x) && scan::copy(r + 0x760, &mut a) && scan::copy(r + 0x6a8, &mut c) && scan::copy(r + 0x73c, &mut d)) { return None }
+    Some((u64::from_le_bytes(x), text(&a), [text(&c), text(&d)]))
+}
+/// Puts the name to show into a record, on whatever thread: the same few bytes again and again, and only if they are others.
+unsafe fn mend(r: usize) {
+    if !ON.load(Relaxed) { return } let Some((x, raw, now)) = read(r) else { return }; if raw.is_empty() && now[0].is_empty() && now[1].is_empty() { return } let g = NAMES.lock().unwrap(); let Some(n) = g.as_ref() else { return }; let w = n.show(x, &raw).unwrap_or(raw); let v = wide(&w); drop(g);
+    if now[0] != w { std::ptr::copy_nonoverlapping(v.as_ptr(), (r + 0x6a8) as *mut u8, v.len()); } if !now[1].is_empty() && now[1] != w { std::ptr::copy_nonoverlapping(v.as_ptr(), (r + 0x73c) as *mut u8, v.len()); }
+}
+static TAKEN: AtomicUsize = AtomicUsize::new(0);
+/// exe+90F640: what is known about a player goes into their record.
+unsafe extern "system" fn taken(i: u32, from: P, first: u8) {
+    let f: unsafe extern "system" fn(u32, P, u8) = std::mem::transmute(TAKEN.load(Relaxed)); f(i, from, first); if let Some((d, n)) = table(base()) { let i = (i & 0xffff) as usize; if i < n { mend(d + RECORD * i); } }
+}
+static BODY: AtomicUsize = AtomicUsize::new(0);
+/// exe+4B8710: one member of the group's list, for the one place that takes the name out of it (exe+c20c1b; the other three want something else): a copy with the name to show, kept for good, since the game keeps what it gets for a moment.
+unsafe extern "system" fn body(g: P, i: i32) -> *const u8 {
+    let f: unsafe extern "system" fn(P, i32) -> *const u8 = std::mem::transmute(BODY.load(Relaxed)); let p = f(g, i); if p.is_null() || !ON.load(Relaxed) { return p } instead_of(p)
+}
+unsafe fn instead_of(p: *const u8) -> *const u8 {
+    let mut c = [0u8; 0xe8]; if !scan::copy(p as usize, &mut c) { return p } let raw = text(&c[0x20..0x20 + LONG * 2]); let x = owner(&c[..0x20]).unwrap_or(0); let g = NAMES.lock().unwrap(); let w = match g.as_ref() { Some(n) => n.show(x, &raw), None => Some(STRANGER.into()) }; drop(g); let w = w.unwrap_or(raw); if [0x20, 0xb4].iter().all(|a| { let s = text(&c[*a..a + LONG * 2]); s == w || *a == 0xb4 && s.is_empty() }) { return p }
+    c[0x20..0x20 + LONG * 2].copy_from_slice(&wide(&w)); if c[0xb4] != 0 || c[0xb5] != 0 { c[0xb4..0xb4 + LONG * 2].copy_from_slice(&wide(&w)); }
+    static KEPT: Mutex<Option<HashMap<u64, usize>>> = Mutex::new(None); let mut k = KEPT.lock().unwrap(); let a = *k.get_or_insert_with(HashMap::new).entry(if x > 0 { x } else { p as u64 }).or_insert_with(|| Box::into_raw(Box::new([0u8; 0xe8])) as usize); std::ptr::copy_nonoverlapping(c.as_ptr(), a as *mut u8, c.len()); a as *const u8
+}
+fn owner(b: &[u8]) -> Option<u64> { (0..b.len().saturating_sub(7)).step_by(4).map(|i| u64::from_le_bytes(b[i..i + 8].try_into().unwrap())).find(|x| number(*x)) }
+/// exe+207140: copies a text of at most n - 1 letters. A name out of a record is known by where it stands, however long the other place is (exe+914250, whom the scoreboard and others ask, goes through here with 17, 64 and 256). Otherwise names have 17:
+/// out of the group's list (the number stands before them), or one that is somebody's who is called something else here.
+unsafe extern "system" fn copied(to: *mut u16, from: *const u16, n: i32) -> *mut u16 {
+    let mut i = 0isize; while i < n as isize - 1 { let c = *from.offset(i); *to.offset(i) = c; if c == 0 { break } i += 1; } *to.offset(n as isize - 1) = 0;
+    if i <= 0 || !ON.load(Relaxed) { return to } let (a, d) = (from as usize, AT.load(Relaxed)); let off = a.wrapping_sub(d); let place = d != 0 && off < 64 * RECORD && matches!(off % RECORD, 0x6a8 | 0x73c | 0x760);
+    if !place && n as usize != LONG { return to } let raw = String::from_utf16_lossy(std::slice::from_raw_parts(to, i as usize)); let mut b = [0u8; 0x20];
+    let w = if place { let (r, mut x) = (off / RECORD, [0u8; 8]); if r < MANY.load(Relaxed) && scan::copy(d + r * RECORD + 0x638, &mut x) { named(u64::from_le_bytes(x), &raw) } else { Some(STRANGER.into()) } }
+        else if let Some(x) = scan::copy(a - 0x20, &mut b).then(|| owner(&b)).flatten() { named(x, &raw) } else { alone(&raw) };
+    if let Some(w) = w { let v: Vec<u16> = w.encode_utf16().take((n as usize - 1).min(LONG - 1)).collect(); std::ptr::copy_nonoverlapping(v.as_ptr(), to, v.len()); *to.add(v.len()) = 0; } to
+}
+fn named(x: u64, raw: &str) -> Option<String> { match NAMES.lock().unwrap().as_ref() { Some(n) => n.show(x, raw), None => Some(STRANGER.into()) } }
+/// A text without a number: whoever came in since the last look is looked for once.
+unsafe fn alone(raw: &str) -> Option<String> {
+    { let g = NAMES.lock().unwrap(); let n = g.as_ref()?; if n.judged(raw) { return n.swap.get(raw).cloned() } } let l = seen(base()); let mut g = NAMES.lock().unwrap(); let n = g.as_mut()?;
+    if l.iter().any(|(_, r)| r == raw) { n.came = l; n.work(); } else { n.looked.insert(raw.into()); } n.swap.get(raw).cloned()
+}
+/// The answer of our server: `me TAB name` (nothing: our own), `star`, `number TAB name`.
+fn answer(t: &str) -> (Option<String>, Option<HashMap<u64, String>>) {
+    let (mut me, mut on, mut m) = (None, false, HashMap::new()); for l in t.lines() { let mut w = l.split('\t'); match (w.next().unwrap_or(""), w.next()) { ("star", _) => on = true, ("me", Some(n)) if !n.is_empty() => me = Some(n.chars().take(15).collect()), (x, Some(n)) => if let Ok(x) = x.parse::<u64>() { m.insert(x, user::coded(n)); }, _ => {} } } (me, on.then_some(m))
+}
+/// What is seen of everybody: out of the records first, and out of the group's list.
+unsafe fn seen(b: usize) -> Vec<(u64, String)> {
+    let mut o: Vec<(u64, String)> = vec![]; for r in records(b) { if let Some((x, raw, _)) = read(r) { o.push((x, raw)); } } for p in bodies() { o.push((owner(&p[..0x20]).unwrap_or(0), text(&p[0x20..0x20 + LONG * 2]))); }
+    let mut k = HashSet::new(); o.retain(|z| !z.1.is_empty() && k.insert(z.clone())); o
+}
+/// D1_CALLED=log (tests): where in a record and in the group's list a user number stands, once for each.
+unsafe fn places(b: usize) {
+    static SAID: Mutex<Vec<(u64, usize)>> = Mutex::new(Vec::new()); let find = |m: &[u8]| (0..m.len() - 7).step_by(4).filter(|i| number(u64::from_le_bytes(m[*i..*i + 8].try_into().unwrap()))).map(|i| format!("+{i:x} {:x}", u64::from_le_bytes(m[i..i + 8].try_into().unwrap()))).collect::<Vec<_>>().join(", ");
+    let mut say = |k: (u64, usize), t: String| { let mut s = SAID.lock().unwrap(); if !s.contains(&k) && s.len() < 60 { s.push(k); drop(s); l!("CALLED {t}"); } };
+    for r in records(b) { let mut m = vec![0u8; RECORD]; if scan::copy(r, &mut m) { let raw = text(&m[0x760..0x782]); if !raw.is_empty() { say((u64::from_le_bytes(m[0x638..0x640].try_into().unwrap()), 1), format!("record: {raw} [{}] {} {}", find(&m), text(&m[0x6a8..0x6ca]), text(&m[0x73c..0x75e]))); } } }
+    for p in bodies() { say((u64::from_le_bytes(p[4..12].try_into().unwrap()), 2), format!("group: {} [{}] {}", text(&p[0x20..0x42]), find(&p), text(&p[0xb4..0xd6]))); }
+}
+fn watch() {
+    let log = env("D1_CALLED").as_deref() == Some("log");
+    let b = unsafe { GetModuleHandleW(std::ptr::null()) } as usize; let (mut told, mut again, mut said) = (String::new(), 0u32, String::new());
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(200)); let l = unsafe { seen(b) }; let mut k = HashSet::new(); let mut v: Vec<String> = l.iter().filter(|(x, _)| number(*x) && k.insert(*x)).map(|(x, r)| format!("{x}\t{}", user::plain(r))).collect(); v.sort(); let t = v.join("\n");
+        if t != told || again == 0 {      // somebody new, and every second: the star's owner may have said something
+            let Ok((200, _, _, r)) = xhr::exchange("POST", "http://local/local/names", &[], t.as_bytes()) else { continue }; let (me, m) = answer(&String::from_utf8_lossy(&r)); told = t; again = 5; user::called(me);
+            let mut g = NAMES.lock().unwrap(); ON.store(m.is_some(), Relaxed); let mut n = Names { by: m.unwrap_or_default(), came: l, ..Default::default() }; if ON.load(Relaxed) { n.work(); }
+            let k = if ON.load(Relaxed) { let mut k: Vec<String> = n.came.iter().filter_map(|(x, r)| n.show(*x, r).map(|w| format!("{x:x} is shown as {}", user::plain(&w)))).collect(); k.sort(); format!("on a star, {} seen, {}", n.came.len(), if k.is_empty() { "all as they came".into() } else { k.join(", ") }) } else { "no star".into() }; *g = Some(n); drop(g); if k != said { l!("CALLED {k}"); said = k; }
+        } else { again -= 1; }
+        if log { unsafe { places(b); } } if ON.load(Relaxed) { unsafe { for r in records(b) { mend(r); } } }
+    }
+}
+/// exe+914257, 91425D to 914275: the name out of the record of number cx, 0x2AF0 bytes each, at +0x6A8. If this is there, the places above are those of this game.
+const GETS: [(usize, &[u8]); 2] = [(0x914250, &[0x48, 0x8b, 5]), (0x91425d, &[0x48, 0x8b, 0x50, 8, 0x4c, 0x69, 0xc9, 0xf0, 0x2a, 0, 0, 0x48, 0x81, 0xc2, 0xa8, 6, 0, 0])];
+unsafe fn same(b: usize) -> bool { GETS.iter().all(|(a, c)| std::slice::from_raw_parts((b + a) as *const u8, c.len()) == *c) && 0x914257 + *((b + 0x914253) as *const i32) as usize == 0x2867090 }
+pub unsafe fn install() {
+    if env("D1_CALLED").as_deref() == Some("0") { return } let b = base(); const COPY: [u8; 14] = [0x48, 0x89, 0x5c, 0x24, 8, 0x33, 0xdb, 0x4d, 0x63, 0xd8, 0x45, 0x8d, 0x53, 0xff]; let s = same(b); STRANGE.store(!s, Relaxed);
+    let a = [0x9115fd, 0x9161f2, 0xc67e50].iter().filter(|p| party::instead(b, **p, 0x90f640, &TAKEN, taken as *const () as usize)).count(); let c = party::instead(b, 0xc20c1b, 0x4b8710, &BODY, body as *const () as usize); let d = *((b + 0x207140) as *const [u8; 14]) == COPY && gamelog::detour(0x207140, copied as *const () as usize);
+    if s && a == 3 && c && d { l!("CALLED ready"); } else { l!("CALLED unexpected game code: records {s}, {a} of 3 ways in, group's list {c}, texts {d}. On a star not every name may be the star's"); } std::thread::spawn(watch);
+}
+#[cfg(test)] mod tests { use super::*; use std::sync::{MutexGuard, OnceLock};
+    // The game's memory, made here: its table of players and the group's list. One test at a time: there is one star.
+    static TURN: Mutex<()> = Mutex::new(()); static THEIRS: Mutex<Vec<[u8; 0xe8]>> = Mutex::new(Vec::new()); static BASE: OnceLock<usize> = OnceLock::new(); const ROWS: usize = 70;
+    pub fn base() -> usize { *BASE.get_or_init(|| Box::leak(vec![0u8; 0x2868000].into_boxed_slice()).as_mut_ptr() as usize) } pub unsafe fn bodies() -> Vec<[u8; 0xe8]> { THEIRS.lock().unwrap().clone() }
+    const MAL: u64 = 0x9_0000_0000_000b; const MAX: u64 = 0x9_0000_0000_0008; const ODD_ONE: u64 = 0x9_0001_0000_000c; const BAD: &str = "very bad words";
+    struct Game { table: usize, rows: usize, _turn: MutexGuard<'static, ()> }
+    impl Game {
+        fn new(by: &[(u64, &str)]) -> Game { let turn = TURN.lock().unwrap_or_else(|e| e.into_inner()); let rows = Box::leak(vec![0u8; RECORD * ROWS].into_boxed_slice()).as_mut_ptr() as usize; let table = Box::leak(Box::new([0usize, rows, RECORD, 12])).as_ptr() as usize; unsafe { *((base() + 0x2867090) as *mut usize) = table; } THEIRS.lock().unwrap().clear(); STRANGE.store(false, Relaxed);
+            *NAMES.lock().unwrap() = Some(Names { by: by.iter().map(|(x, s)| (*x, s.to_string())).collect(), ..Default::default() }); ON.store(true, Relaxed); unsafe { table_now(); } Game { table, rows, _turn: turn } }
+        fn put(&self, i: usize, at: usize, b: &[u8]) { unsafe { std::ptr::copy_nonoverlapping(b.as_ptr(), (self.rows + i * RECORD + at) as *mut u8, b.len()); } }
+        fn row(&self, i: usize, x: u64, raw: &str) { self.put(i, 0, &[1, 0]); self.put(i, 0x638, &x.to_le_bytes()); for a in [0x760, 0x6a8, 0x73c] { self.put(i, a, &wide(raw)); } }
+        fn shown(&self, i: usize) -> [String; 2] { [0x6a8, 0x73c].map(|a| text(unsafe { std::slice::from_raw_parts((self.rows + i * RECORD + a) as *const u8, LONG * 2) })) }
+        /// As exe+914250 does it for the scoreboard.
+        fn gets(&self, i: usize, n: usize) -> String { let mut o = vec![7u16; n]; unsafe { copied(o.as_mut_ptr(), (self.rows + i * RECORD + 0x6a8) as *const u16, n as i32); } text(&o.iter().flat_map(|c| c.to_le_bytes()).collect::<Vec<_>>()) }
+        fn header(&self, i: usize, v: usize) { unsafe { *((self.table + i * 8) as *mut usize) = v; table_now(); } }
+    }
+    impl Drop for Game { fn drop(&mut self) { ON.store(false, Relaxed); AT.store(0, Relaxed); *NAMES.lock().unwrap() = None; unsafe { *((base() + 0x2867090) as *mut usize) = 0; } } }
+    unsafe fn table_now() { table(base()); }
+    fn member(x: u64, n: &str) -> [u8; 0xe8] { let mut b = [0u8; 0xe8]; b[4..12].copy_from_slice(&x.to_le_bytes()); b[0x20..0x42].copy_from_slice(&wide(n)); b }
+    fn out_of(b: &[u8], at: usize) -> String { let mut o = [7u16; LONG]; unsafe { copied(o.as_mut_ptr(), b.as_ptr().add(at) as *const u16, LONG as i32); } String::from_utf16_lossy(&o[..o.iter().position(|c| *c == 0).unwrap()]) }
+    fn listed(b: &[u8; 0xe8]) -> String { text(unsafe { std::slice::from_raw_parts(instead_of(b.as_ptr()).add(0x20), LONG * 2) }) }
+    const STAR: &[(u64, &str)] = &[(MAL, "Guardian0011"), (MAX, "Max")];
+    #[test] fn who_has_just_come_is_never_shown_raw() { let g = Game::new(STAR); g.row(0, MAX, "Max"); let b = member(MAL, BAD); assert_eq!((out_of(&b, 0x20), listed(&b)), ("Guardian0011".into(), "Guardian0011".into())); assert_eq!((g.gets(0, 17), listed(&member(MAX, "Max"))), ("Max".into(), "Max".into())); }
+    #[test] fn a_number_that_is_none_is_a_stranger() { let g = Game::new(STAR); g.row(1, ODD_ONE, BAD); g.row(2, 0, BAD); g.row(3, 0xdeadbeef, BAD); for i in 1..4 { assert_eq!(g.gets(i, 17), STRANGER); unsafe { mend(g.rows + i * RECORD); } assert_eq!(g.shown(i), [STRANGER; 2]); } for x in [ODD_ONE, 0] { assert_eq!(listed(&member(x, BAD)), STRANGER); } }
+    #[test] fn nothing_where_it_came_from_and_still_something_to_show() { let g = Game::new(STAR); g.row(3, MAL, BAD); g.put(3, 0x760, &[0; 34]); unsafe { mend(g.rows + 3 * RECORD); } assert_eq!(g.shown(3), ["Guardian0011"; 2]); }
+    #[test] fn whoever_asks_the_record_for_64_or_256_letters() { let g = Game::new(STAR); g.row(1, MAL, BAD); for n in [17, 64, 256] { assert_eq!(g.gets(1, n), "Guardian0011"); } assert_eq!(g.gets(1, 5), "Guar"); }
+    #[test] fn a_text_without_a_number_beside_it() { let g = Game::new(STAR); let mut b = [0u8; 0x80]; b[0x40..0x62].copy_from_slice(&wide(BAD)); assert_eq!(out_of(&b, 0x40), BAD); NAMES.lock().unwrap().as_mut().unwrap().looked.clear(); THEIRS.lock().unwrap().push(member(MAL, BAD)); assert_eq!(out_of(&b, 0x40), "Guardian0011"); g.row(1, ODD_ONE, "other words"); b[0x40..0x62].copy_from_slice(&wide("other words")); assert_eq!(out_of(&b, 0x40), STRANGER); }
+    #[test] fn records_of_another_size_or_number() { for (i, v) in [(2, 0x2b00), (2, 0), (3, 65)] { let g = Game::new(STAR); g.row(1, MAL, BAD); g.header(i, v); unsafe { assert!(records(base()).is_empty()); extern "system" fn none(_: u32, _: P, _: u8) {} TAKEN.store(none as *const () as usize, Relaxed); taken(1, std::ptr::null_mut(), 0); } assert_eq!(g.shown(1), [BAD; 2], "nothing is written"); assert_eq!((g.gets(1, 17), g.gets(1, 64)), (STRANGER.into(), STRANGER.into())); assert!(ODD.load(Relaxed)); } }
+    #[test] fn a_player_beyond_the_table() { let g = Game::new(STAR); g.row(12, MAL, BAD); extern "system" fn none(_: u32, _: P, _: u8) {} TAKEN.store(none as *const () as usize, Relaxed); unsafe { taken(12, std::ptr::null_mut(), 0); } assert_eq!(g.shown(12), [BAD; 2]); assert_eq!(g.gets(12, 17), STRANGER); }
+    #[test] fn no_table() { let g = Game::new(STAR); for p in [0usize, 0x20, 0x7fff_ffff_0000] { unsafe { *((base() + 0x2867090) as *mut usize) = p; assert!(table(base()).is_none()); extern "system" fn none(_: u32, _: P, _: u8) {} TAKEN.store(none as *const () as usize, Relaxed); taken(1, std::ptr::null_mut(), 0); } } g.header(1, 0); unsafe { *((base() + 0x2867090) as *mut usize) = g.table; assert!(table(base()).is_none()); } }
+    #[test] fn off_a_star_nothing_is_touched() { let g = Game::new(STAR); ON.store(false, Relaxed); g.row(1, MAL, BAD); unsafe { mend(g.rows + RECORD); } assert_eq!((g.gets(1, 17), g.shown(1)), (BAD.into(), [BAD.into(), BAD.into()])); }
+    fn names(by: &[(u64, &str)], came: &[(u64, &str)]) -> Names { let mut n = Names { by: by.iter().map(|(x, s)| (*x, s.to_string())).collect(), came: came.iter().map(|(x, s)| (*x, s.to_string())).collect(), ..Default::default() }; n.work(); n }
+    #[test] fn a_liar_is_shown_as_the_star_says() { let n = names(&[(1, "Guardian4821"), (2, "Max")], &[(1, "bad words"), (2, "Max"), (3, "nobody knows")]);
+        assert_eq!((n.show(1, "bad words").as_deref(), n.show(2, "Max"), n.show(3, "nobody knows").as_deref()), (Some("Guardian4821"), None, Some("Guardian"))); assert_eq!(n.swap.get("bad words").map(|s| &s[..]), Some("Guardian4821")); assert_eq!(n.swap.len(), 2); }
+    #[test] fn two_under_one_text() { let n = names(&[(1, "Guardian4821"), (2, "Guardian0007")], &[(1, "bad words"), (2, "bad words")]); assert_eq!(n.swap.get("bad words").map(|s| &s[..]), Some("Guardian")); }
+    #[test] fn who_takes_the_owners_name_does_not_take_it_from_them() { let n = names(&[(1, "Guardian4821"), (2, "Max")], &[(1, "Max"), (2, "Max")]); assert_eq!((n.show(1, "Max").as_deref(), n.show(2, "Max")), (Some("Guardian4821"), None)); assert!(n.swap.is_empty()); }
+    #[test] fn the_answer() { let (me, m) = answer("me\tGuardian0007\nstar\n2533274790395905\tMax\nx\ty\n"); assert_eq!(me.as_deref(), Some("Guardian0007")); assert_eq!(m.unwrap().len(), 1); assert_eq!(answer("me\t\n"), (None, None)); assert!(answer("me\t\nstar\n").1.is_some()); }
+    #[test] fn copies_as_the_game_did() { let _g = TURN.lock().unwrap_or_else(|e| e.into_inner()); let s: Vec<u16> = "Guardian\0".encode_utf16().collect(); let mut o = [7u16; 6]; unsafe { copied(o.as_mut_ptr(), s.as_ptr(), 6); } assert_eq!(String::from_utf16_lossy(&o[..5]), "Guard"); assert_eq!(o[5], 0); let mut o = [7u16; 12]; unsafe { copied(o.as_mut_ptr(), s.as_ptr(), 12); } assert_eq!((o[8], o[9], o[11]), (0, 7, 0)); }
+    #[test] fn numbers() { assert!(number(0x0009_0000_1234_5678) && number(0x0009_4000_0000_0007) && !number(0x0009_0000_0000_0000) && !number(0xd100_0000_0000_0001)); let mut b = [0u8; 0x20]; b[4..12].copy_from_slice(&0x0009_0000_1234_5678u64.to_le_bytes()); assert_eq!(owner(&b), Some(0x0009_0000_1234_5678)); assert_eq!(text(&wide("Max")), "Max"); }
+}

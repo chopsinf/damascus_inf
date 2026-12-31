@@ -11,12 +11,20 @@ pub unsafe fn text(h: P) -> String {
 }
 /// Changed on the page "name & clan" (pages.rs) while the game runs.
 pub static NEW: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-pub fn name() -> String { if let Some(n) = NEW.lock().unwrap().clone() { return n } env("D1_PLAYER").filter(|s| !s.is_empty() && s.chars().count() <= 15).unwrap_or_else(|| "Guardian".into()) }
+/// What the star we are on calls us (called.rs); at home and on a star that lets us have our own: None.
+static STAR: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+pub fn told() -> Option<String> { STAR.lock().unwrap().clone() }
+pub fn called(n: Option<String>) { let was = name(); { let mut s = STAR.lock().unwrap(); if *s == n { return } *s = n; } let new = name(); l!("CALLED here: {}", if told().is_some() { &new } else { "by our own name" }); rename::now(&coded(&was), &coded(&new)); }
+#[cfg(test)] pub fn tell(n: &str) { *STAR.lock().unwrap() = Some(n.into()); }
+pub fn name() -> String { told().unwrap_or_else(own) }
+pub fn own() -> String { if let Some(n) = NEW.lock().unwrap().clone() { return n } env("D1_PLAYER").filter(|s| !s.is_empty() && s.chars().count() <= 15).unwrap_or_else(|| "Guardian".into()) }
 /// A gamertag is one byte a letter inside the game (15 of them, and between the consoles). What it took were plain letters; everything else became "?" (exe+207820, exe+207c10, and back exe+2077c0).
 /// Now a byte stands for the letter of that number (Latin letters with accents), and the 32 numbers that mean nothing there for signs people like in names. The same table on every PC.
 const SIGNS: [char; 32] = ['€', '★', '☆', 'ƒ', '♥', '…', '†', '‡', '◊', '∞', 'Š', '‹', 'Œ', '♦', 'Ž', 'Ω', '♠', '‘', '’', '“', '”', '•', '–', '—', '☠', '™', 'š', '›', 'œ', 'ł', 'ž', 'Ÿ'];
 pub fn sign(c: u32) -> Option<u32> { SIGNS.get((c & 0xffff).checked_sub(0x80)? as usize).map(|x| *x as u32) }
 pub fn code(c: char) -> Option<char> { if (' '..='~').contains(&c) || ('\u{a1}'..='\u{ff}').contains(&c) && c != '\u{ad}' { return Some(c) } SIGNS.iter().position(|x| *x == c).and_then(|i| char::from_u32(0x80 + i as u32)) }
+/// The other way round.
+pub fn plain(s: &str) -> String { s.chars().map(|c| sign(c as u32).and_then(char::from_u32).unwrap_or(c)).collect() }
 pub fn coded(s: &str) -> String { s.chars().map(|c| code(c).unwrap_or('?')).collect() }
 pub unsafe fn letters() {
     let b = GetModuleHandleW(std::ptr::null()) as usize; let want: [(usize, &[u8], &[u8]); 4] = [(0x2077e3, &[0x3c, 0x7f, 0x77, 0x08], &[0x90; 4]), (0x2077e7, &[0x0f, 0xbe, 0xc0], &[0x0f, 0xb6, 0xc0]), (0x207850, &[0x0f, 0x46, 0xc8], &[0x8b, 0xc8, 0x90]), (0x207c9a, &[0x0f, 0x46, 0xc8], &[0x8b, 0xc8, 0x90])];

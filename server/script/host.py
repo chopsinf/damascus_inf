@@ -184,6 +184,7 @@ class Player:
         if m == "seat": return s.seat
         if m == "is_alive": return bool(x and x.alive)
         if m == "is_dead": return bool(x and x.dead)
+        if m == "in_region": return bool(x and a and x.region == a[0])
         if m == "get_team_index": return x.team if x else -1
         return unbound(m)
 class Seat:

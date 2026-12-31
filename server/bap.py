@@ -157,7 +157,7 @@ class Talk:
                 for _ in range(20):
                     try: return os.replace(os.path.join(d, n + ".new"), os.path.join(d, n))
                     except OSError: time.sleep(.02)      # the page is reading it
-        import chat; crowd = None; crowd_at = 0
+        import chat; crowd = None; crowd_at = plate_at = 0
         try: os.remove(os.path.join(d, "peek.txt"))      # from a game that ended while one was looked at
         except OSError: pass
         while not s.over:
@@ -198,6 +198,8 @@ class Talk:
                 fresh_at = time.time() + 10; home, s.back = s.back, False
                 if s.player.__dict__.get("ground") and near.doing().startswith(("orbit", "searching")) and __import__("engrams").home(s.player, s.log): s.waiting = True      # what was left lying
                 if career.renew(s.player, home=home): s.log("   CARD: a new Trials Passage, no boons on it"); s.waiting = True
+            if s.player.chosen and s.player.slots and time.time() > max(plate_at, s.due_at):
+                plate_at = time.time() + 1; s.plate != objects.clan_of() and s.dress("with the clan that counts here")      # we came to a star or left it, or its owner has said something about us
             if s.waiting and s.player.chosen and time.time() >= s.due_at: s.dress("after orders for the closet")      # with three or four updates a second the game breaks after a minute or two, each time somewhere else (25 Dec 2026)
             if not s.player.chosen or not os.path.exists(f): continue
             try: os.replace(f, f + ".now")

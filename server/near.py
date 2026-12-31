@@ -20,12 +20,78 @@ def party():
         s = os.stat(party_file()); k = s.st_mtime_ns, s.st_size
         if k != NOW[1]:
             with open(party_file(), encoding="utf-8") as h: l = [x.rstrip("\n").split("\t") for x in h]
-            o = {x[0]: x[1] for x in l if len(x) > 1 and x[0] != "player" and (x[0] != "person" or len(x) == 2)}; p = dict(teams={int(x[1]): int(x[4]) if x[4].isdigit() else 0 for x in l if x[0] == "person" and len(x) > 4}, coming=frozenset(int(n) for n in o.get("coming", "").split(",") if n.isdigit()), state=o["state"], me=int(o["me"]), host=int(o.get("host") or o["person"]), carrier=int(o.get("carrier") or 0), nogame=no_game() or o.get("nogame") == "yes", bots=int(o.get("bots") or 0), carriers=frozenset(int(n) for n in (o.get("carriers") or o.get("carrier") or "").split(",") if n.isdigit()), expect=frozenset(int(n) for n in o.get("expect", "").split(",") if n.isdigit()) & {*HELP}, there=frozenset(int(x[1]) for x in l if x[0] == "player" and len(x) > 4) - {ME})
-            p["person"] = p["carrier"] or p["host"]; NOW[1:] = k, p if p["state"] in ("hosting", "joined") else dict(p, person=p["me"], host=p["me"], carrier=0, carriers=frozenset(), nogame=no_game(), there=frozenset()), s.st_mtime
+            o = {x[0]: x[1] for x in l if len(x) > 1 and x[0] != "player" and (x[0] != "person" or len(x) == 2)}; p = dict(names={int(x[1]): x[2] for k in ("player", "person") for x in l if x[0] == k and len(x) > 4 and x[1].isdigit() and x[2]}, clans=frozenset(int(n) for n in o["clans"].split(",") if n.isdigit()) if "clans" in o else None, called=o.get("called", ""), left=any(x[0] == "star" and (x[1] == "none" or x[3:] == ["Switched off for now."]) for x in l if len(x) > 1), teams={int(x[1]): int(x[4]) if x[4].isdigit() else 0 for x in l if x[0] == "person" and len(x) > 4}, coming=frozenset(int(n) for n in o.get("coming", "").split(",") if n.isdigit()), state=o["state"], me=int(o["me"]), host=int(o.get("host") or o["person"]), carrier=int(o.get("carrier") or 0), nogame=no_game() or o.get("nogame") == "yes", bots=int(o.get("bots") or 0), carriers=frozenset(int(n) for n in (o.get("carriers") or o.get("carrier") or "").split(",") if n.isdigit()), expect=frozenset(int(n) for n in o.get("expect", "").split(",") if n.isdigit()) & {*HELP}, there=frozenset(int(x[1]) for x in l if x[0] == "player" and len(x) > 4) - {ME})
+            p["person"] = p["carrier"] or p["host"]; NOW[1:] = k, p if p["state"] in ("hosting", "joined") else dict(p, names={}, clans=None, called="", person=p["me"], host=p["me"], carrier=0, carriers=frozenset(), nogame=no_game(), there=frozenset()), s.st_mtime
         if time.time() - NOW[3] > 20: NOW[1:3] = None, ALONE
     except FileNotFoundError: NOW[1:3] = None, ALONE
     except (OSError, ValueError, KeyError, IndexError): pass      # just being replaced: what it said before still counts
     return NOW[2]
+# What people are called on a star is the star's word (31 Dec 2026): it stands in party.txt, which our own bridge had from the star. Everything here that shows somebody's name or clan goes by it, never by what their PC says.
+def starry(): p = party(); return p.get("clans") is not None and p["state"] in ("joined", "hosting")
+LAST, HOLD = [0.0, None], 120      # until when what a star said last still counts, and what it said
+def word():
+    """What the star says about names, or said last: its line breaks with each of its updates, and those from there still stand in our game. None: we are on none, and that is not just a gap."""
+    p = party()
+    if starry(): LAST[:] = time.time() + HOLD, p
+    elif p["state"] in ("joined", "hosting") or time.time() > LAST[0]: LAST[1] = None
+    return LAST[1]
+def called(n):
+    """What this number is called, as the party's list has it; "" if it is not known."""
+    w = word(); return (w or party()).get("names", {}).get(n) or ("" if not w else f"Bot {n}" if n in HELP else "Guardian" if n in PEOPLE else "Star")
+def clanless(n=ME):
+    """Is this one on a star where they may have no clan of their own? Of bots the clan itself is looked at (unclanned)."""
+    w = (party() if starry() else None) if n == ME else word(); return bool(w) and n not in HELP and n not in w["clans"]
+ASKED = {}      # user number -> when it was last asked whose it is
+def owner_of(x):
+    """Whose user number is this, without waiting: 0 as long as it is not known, or if two people say it is theirs. The word of a person always goes before that of a bot, and a bot's counts only when everybody who brings bots has told their own number:
+    the PC that brings them answers for them, and could have given its own person's number to one. A made number (MADE) is only for the game's list of friends, nobody plays under one."""
+    if x == xuid(): return ME
+    w = word() or party(); here = {*w.get("there", ()), *(w.get("expect") or ())}; n = WHOSE.get(x, (0, 0))[0]; l = {m for m, i in list(IDS.items()) if i == x and m in here and m not in HELP} | ({n} & here - {*HELP})
+    if l: return l.pop() if len(l) == 1 else 0
+    dumb = [m for m in w.get("carriers") or () if m in PEOPLE and m != ME and m not in IDS and m not in NONE]
+    if n in HELP and n in here and not dumb: return n
+    if time.time() - ASKED.get(x, 0) > 6:
+        if len(ASKED) > 200: ASKED.clear()
+        ASKED[x] = time.time(); threading.Thread(target=lambda: (tell(dumb), whose(x)), daemon=True).start()
+    return 0
+def named(body):
+    """Our own game (shim/src/called.rs) tells whom it sees, `user number TAB name as it came` each. -> `me TAB name` (nothing: our own name), and on a star `star` and `user number TAB name to show` for all whose number is known; the shim calls the others "Guardian"."""
+    import botnames; l = [(int(a), raw) for a, _, raw in (x.partition("\t") for x in body.decode("utf-8", "replace").splitlines()[:64]) if re.fullmatch("[0-9]{1,20}", a)]; w = word()
+    if w and not starry():
+        if any(owner_of(a) not in (0, ME) for a, _ in l): LAST[0] = time.time() + HOLD      # as long as one of them is still there
+        elif party().get("left"): w = LAST[1] = None
+    if not w: return b"me\t\n"
+    mine = w.get("called", "") if ME not in HELP else ""; o = [f"me\t{mine}", "star"]      # a bot's server reads the list of whoever brings it, and there `called` is their name
+    for a, raw in l:
+        if not (n := owner_of(a)): continue
+        if n in HELP and botnames.likely(raw): o.append(f"{a}\t{raw}")      # bots change between matches, and the list is a moment ahead of the game: any name of our own maker will do
+        elif n == ME: o.append(f"{a}\t{mine or raw}")
+        else: o.append(f"{a}\t{called(n)}")
+    return ("\n".join(o) + "\n").encode()
+def unclanned(n, fam, d):
+    """What somebody's server gives about them, without the clan they may not have, whatever family it comes in, and a fireteam's panel (6) with the names of the star's list."""
+    import botnames, objects
+    if d and fam == 6 and word(): d = paneled(d)
+    if not d or not (word() if n in HELP else clanless(n)): return d
+    o = d[:25]; at = 25
+    for _ in range(struct.unpack_from(">I", d, 21)[0]):
+        t, i, k = struct.unpack_from(">IQI", d, at); b = d[at + 16:at + 16 + k]; at += 16 + k
+        if t in (0x1D7BB8F6, 0x3E3ACE74) and not (n in HELP and botnames.clan_likely(*objects.clan_in(b))): b = objects.clan_card(i, "", "")
+        o += struct.pack(">IQI", t, i, len(b)) + b
+    return o
+def paneled(d):
+    """Somebody's own panel of their fireteam (fireteam.panel) names everybody in it: here they are called what they are called. Only its two objects, nothing else that came with them."""
+    import chat, objects, schema; o = []; at = 25
+    for _ in range(struct.unpack_from(">I", d, 21)[0]):
+        t, i, k = struct.unpack_from(">IQI", d, at); b = d[at + 16:at + 16 + k]; at += 16 + k
+        if t == 0xCD35804D:
+            m, absent, _ = schema.decode(0x8080188A, b)
+            for p in range(8, 8 + 48 * 12, 48):
+                a = struct.unpack_from("<Q", m, p)[0]; n = (a - ACCOUNT >> 32) + 1; w = ("" if not a or not 0 < n < 256 else chat.name() if n == ME else called(n)).encode("utf-16-le")[:30]; m[p + 10:p + 40] = w.ljust(30, b"\0")
+            b = schema.encode(0x8080188A, m, absent)
+        elif t != 0x7C570C6C: continue
+        o.append((t, i, b))
+    return objects.family(6, struct.unpack_from(">Q", d, 8)[0], o, struct.unpack_from(">I", d, 16)[0], d[20])
 def copies():
     """Who may be there to be asked."""
     if not PARTY: return ALWAYS
@@ -145,18 +211,22 @@ def gaze():
         with star.LOCK: star.SIDES.update({n: (time.time(), x)}) if x else star.SIDES.pop(n, None)
     star.turn()
 KNOWS = set()      # bots whose carrier knows posts and spare (tools/regroup.py)
-UNTOLD = {}; IDS = {}      # UNTOLD: when somebody who did not tell was asked last; number -> Xbox user number of somebody on the star, as they told it
+UNTOLD = {}; IDS = {}; NONE = set(); WENT = set()      # UNTOLD: when somebody who did not tell was asked last; number -> Xbox user number of somebody on the star, as they told it; NONE: people whose PC has none, since no game ever ran there; WENT: who left since they told: somebody else may have come in their place
+def tell(l):
+    """Asks these people for their own user number."""
+    if not l: return
+    UNTOLD.update(dict.fromkeys(l, time.time()))
+    with concurrent.futures.ThreadPoolExecutor(len(l)) as p:
+        for n, a in zip(l, p.map(lambda n: ask(n, "xuid", .7), l)):
+            if a and re.fullmatch(b"9[0-9a-f]{12}", a): IDS[n] = int(a, 16); NONE.discard(n); WENT.discard(n)
+            elif a == b"none": IDS.pop(n, None); NONE.add(n); WENT.discard(n)
 def pals():
     """The people of our star for the game's own friends list (shim/src/native.rs): user number, 0 offline / 1 online / 2 in the game, name. Who does not tell their number (an older version, or away since we came) gets one that only this server knows, and account_of understands both."""
     try:
         with open(party_file(), encoding="utf-8") as h: l = [x.rstrip("\r\n").split("\t") for x in h]
     except OSError: return ""
-    l = [x for x in l if x[0] == "person" and len(x) >= 5 and x[1].isdigit() and int(x[1]) != ME and 0 < int(x[1]) < 255]; new = [int(x[1]) for x in l if int(x[1]) not in IDS and x[3] != "offline" and time.time() - UNTOLD.get(int(x[1]), -1e9) > 30]
-    if new:
-        UNTOLD.update(dict.fromkeys(new, time.time()))
-        with concurrent.futures.ThreadPoolExecutor(len(new)) as p:
-            for n, a in zip(new, p.map(lambda n: ask(n, "xuid", .7), new)):
-                if a and re.fullmatch(b"9[0-9a-f]{12}", a): IDS[n] = int(a, 16)
+    l = [x for x in l if x[0] == "person" and len(x) >= 5 and x[1].isdigit() and int(x[1]) != ME and 0 < int(x[1]) < 255]; WENT.update(int(x[1]) for x in l if x[3] == "offline")
+    tell([int(x[1]) for x in l if (int(x[1]) not in IDS or int(x[1]) in WENT) and x[3] != "offline" and time.time() - UNTOLD.get(int(x[1]), -1e9) > 30])
     return "\n".join(f"{IDS.get(int(x[1]), MADE + int(x[1]))}\t{0 if x[3] == 'offline' else 2}\t{x[2]}" for x in l)
 MADE = 0x0009400000000000; NATIVE = os.environ.get("D1_NATIVE_FRIENDS") == "1"; TOGETHER = NATIVE or os.environ.get("D1_FIRETEAM") == "1"
 NEWS = {}      # number -> (when, what that person's server said about them last). Not HEARD: that is adverts()'s, further down, and in a search it put plain numbers in here
@@ -214,10 +284,18 @@ def whose(x):
         finally: q.put((n, a))      # whatever happens: somebody waits for it
     while True:
         l = [n for n in sorted(copies() if PARTY else tuple(UP["copies"])) if n != ME and n not in no]; q = queue.Queue(); [threading.Thread(target=one, args=(n, q), daemon=True).start() for n in l]
-        for _ in l:
-            n, a = q.get()
-            if a == f"{ACCOUNT + (n - 1 << 32):x}".encode(): WHOSE[x] = n, time.time(); return n      # everybody only for themselves; nobody waits for the others then
-            if a is not None: no.add(n)
+        left = set(l); bot = 0; until = 0
+        while left and not (bot and not left - {*HELP}):
+            try: n, a = q.get(timeout=max(0, until - time.time()) if bot else None)
+            except queue.Empty: break
+            left.discard(n)
+            if a == f"{ACCOUNT + (n - 1 << 32):x}".encode():      # everybody only for themselves; nobody waits for the others then
+                if n not in HELP or not starry(): WHOSE[x] = n, time.time(); return n
+                bot = bot or n; until = until or time.time() + .3      # on a star somebody else's PC says it for the bot: if a person says the same in the next moment, it is theirs
+            elif a is not None: no.add(n)
+        if bot:
+            if (n := WHOSE.get(x, (0, 0))[0]) and n not in HELP and n in live: return n      # we had it from that person before
+            WHOSE[x] = bot, time.time(); return bot
         silent = (set(l) & live if PARTY else set(l)) - no; n, at = WHOSE.get(x, (0, 0))
         if n in set(l) - no and time.time() - at < 1800: return n      # they are busy, and we know them
         if not silent or time.time() > end: return 0
@@ -227,6 +305,10 @@ def delivery(fam, root):
     n = (root - ACCOUNT >> 32) + 1
     d = ask(n, f"look?{fam}", 2.0) if n in copies() and n != ME and root & 0xFFFFFFFF == 1 else None
     d = d if d and whole(d, fam, root) else None
+    if d:
+        import schema
+        try: d = unclanned(n, fam, d)
+        except (struct.error, ValueError, IndexError, AssertionError, OverflowError, KeyError, schema.Unknown): d = None
     return aged(n, fam, d) if NATIVE and n in UNTOLD and n not in IDS and (fam == 6 or fam == 2 and d) else d
 def whole(d, fam, root):
     """Is this a delivery of that family about that player, to the last byte (objects.family)? The game believes every length it is told."""
@@ -256,7 +338,7 @@ def game():
     return next((t for t in reversed(TALKS) if t.home and not t.over and t.player.look), None)
 def look_of(p, fam, log):
     """How this copy's player looks to others, worked out once until something about it changes."""
-    k = repr((fam, p.raw, sorted(p.gear.items()), sorted(p.nodes.items()), clan(), (sorted(mates()), where(), p.policy(), sys.modules['fireteam'].group() if 'fireteam' in sys.modules else ME) if TOGETHER else None, len(p.flags), [sorted(d.items()) for d in (sys.modules['objects'].SEEDS, sys.modules['objects'].ROLLED, sys.modules['objects'].LIGHTS, *((p.slots[p.at].get('skill', {}), {'xp': p.slots[p.at].get('grown', 0)}) if getattr(p, 'slots', None) and p.novice() else ()))]))
+    k = repr((fam, p.raw, sorted(p.gear.items()), sorted(p.nodes.items()), (clan(), clanless()), (sorted(mates()), where(), p.policy(), sys.modules['fireteam'].group() if 'fireteam' in sys.modules else ME) if TOGETHER else None, len(p.flags), [sorted(d.items()) for d in (sys.modules['objects'].SEEDS, sys.modules['objects'].ROLLED, sys.modules['objects'].LIGHTS, *((p.slots[p.at].get('skill', {}), {'xp': p.slots[p.at].get('grown', 0)}) if getattr(p, 'slots', None) and p.novice() else ()))]))
     with LOOKING:
         if k not in LOOKS: d = p.delivery(fam, own=False); LOOKS[k] = outward(d) if d else None; log(f"another copy asks for family {fam}: {len(d) if d else 'nothing'}")
         return LOOKS[k]
@@ -381,7 +463,7 @@ def answer(path, query, log, body=b"", ip=""):
     if path == "mission" and far(ip) and HELD.get(caller(ip)) != max(HELD.values(), default=None): turned_away(ip) and log("another PC told of a mission that is not on it: refused"); return None      # only who holds the place we are in now
     if path == "mission" and "mission" in OPEN: import beyond; return beyond.hear(query, log)
     if path == "beyond": return b"yes" if os.environ.get("D1_PVE") == "1" == os.environ.get("D1_STORY") else b"no"      # may we come into a place with the game's enemies? (beyond.py fit())
-    if path == "chat": import chat; return chat.hear(query, log) if not far(ip) or talks(query, caller(ip)) else b"no"
+    if path == "chat": import chat; return chat.hear(query, log, caller(ip)) if not far(ip) or talks(query, caller(ip)) else b"no"
     if path == "standing": return standing().encode()
     if path == "seats": import chat; return json.dumps(chat.seats()).encode()
     if path == "teams": import chat; return json.dumps(chat.here()).encode()
@@ -411,8 +493,9 @@ def answer(path, query, log, body=b"", ip=""):
         import lineup
         if n != lineup.boss() and lineup.starred() and n not in lineup.starred() and n not in ((lineup.view(True) or ()) + ((),) * 5)[4]: return b"[]"      # on a star, and not of our group: a version from before would come in all the same
     if path == "ads": return json.dumps([dict(a, id=i) for i, a in ADS.items() if time.time() - a["at"] < 3600]).encode()
+    if path == "names": return named(body) if not far(ip) else None
     if path == "friends" and NATIVE: return pals().encode() if not far(ip) else None
-    if path == "xuid": return f"{xuid():x}".encode() if TOGETHER and xuid() else None
+    if path == "xuid": return (f"{xuid():x}".encode() if xuid() else b"none" if starry() else None) if TOGETHER or starry() else None      # none: a PC that only brings bots never had a game that made one
     if path == "who": return f"{MINE:x}".encode() if int(query, 16) == xuid() else None
     if path == "look" and query in ("6", "7") and TOGETHER: import fireteam; return fireteam.delivery(int(query))
     if path == "look":

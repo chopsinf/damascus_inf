@@ -20,6 +20,7 @@ START = {
     "raid_promise": [(168, 0x04EB550B, -1), (192, 0x7892B07E, 4), (192, 0x94DA5263, 0), (192, 0x94DA5263, 5), (184, 0xAE5E79E3, 6), (184, 0xAE5E79E3, 1), (184, 0x34167400, 7), (184, 0x34167400, 8), (72, 0x16FCD284, 9), (72, 0x471AD214, 2), (72, 0x471AD214, 3)]}
 def start(world, i): l = START.get(world) or []; return l[i] if 0 <= i < len(l) else None
 # ---- checkpoints
+TWIN = {}      # {flag: the flag of the same checkpoint in the other list}: Wrath of the Machine, tools/raidpoints.py
 def points():
     """{activity: [(the phase's hash, its flag)]} in the game's order; a fresh start is none of them."""
     import objects; f = os.path.join(HERE, "data", "raidpoints.tsv")
@@ -28,7 +29,7 @@ def points():
         with open(f, encoding="utf-8") as h:
             for l in h:
                 w = l.split()
-                if w and w[0].isdigit(): o.setdefault(int(w[0]), []).append((int(w[2], 16), int(w[3])))
+                if w and w[0].isdigit(): o.setdefault(int(w[0]), []).append((int(w[2], 16), int(w[3]))); len(w) > 4 and TWIN.__setitem__(int(w[3]), int(w[4]))
         return o
     try: return objects.once(f, read)
     except (OSError, ValueError, IndexError): return {}
@@ -51,7 +52,7 @@ def book(player, now=None):
 def flags(player):
     """The flags of the checkpoints this character may go on from (bap.wanted): the Director shows its Resume by them."""
     if not on(): return []
-    b = book(player)["points"]; return [f for i, l in points().items() for n, (_, f) in enumerate(l) if str(i) in b and n <= b[str(i)]]
+    b = book(player)["points"]; l = [f for i, l in points().items() for n, (_, f) in enumerate(l) if str(i) in b and n <= b[str(i)]]; return list(dict.fromkeys((*l, *(TWIN[f] for f in l if f in TWIN))))
 NEXT = globals().get("NEXT", {})      # {activity: the phase its next place begins with}
 def begin(m, a):
     """An activity was asked for (host.Match): which encounter it begins with. The request says it behind the activity's number: one signed byte, the checkpoint, -1 for a fresh start."""

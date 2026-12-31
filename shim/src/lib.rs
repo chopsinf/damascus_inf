@@ -64,7 +64,7 @@ fn log(s: &str) {
     }
 }
 macro_rules! l { ($($a:tt)*) => { log(&format!($($a)*)) } }
-mod cargo; mod seldom; mod cheap; mod vanish; mod unmade; mod foreign; mod hooks; mod tiny; mod logbook; mod feel; mod report; mod halt;
+mod cargo; mod seldom; mod cheap; mod vanish; mod unmade; mod foreign; mod hooks; mod tiny; mod logbook; mod feel; mod report; mod halt; mod fell;
 mod layer; mod unlock;
 mod pad;
 mod pool;
@@ -88,7 +88,7 @@ mod apu;
 mod net;
 mod scan; mod late; mod even;
 mod cores; mod view; mod place; mod rename; mod search; mod chosen; mod mouse; mod turns; mod padset; mod april; mod falloff; mod window; mod acts; mod controls; mod pace; mod tick; mod blend; mod bodies; mod things; mod eyes;
-mod buffer; mod prompts; mod pages; mod chat; mod teams;
+mod buffer; mod prompts; mod pages; mod chat; mod teams; mod called;
 mod pm4;
 
 /// Module name + offset, so addresses can be looked up in the exe.
@@ -122,6 +122,7 @@ unsafe extern "system" fn veh(p: *mut Ptrs) -> i32 {
         if v > base + 0x1000 && v < base + 0x11b9d8d { let _ = write!(out, " {:#x}", v - base); k += 1; }
     }
     log(&out);
+    if r.code == 0xC0000005 { let low: usize; std::arch::asm!("mov {}, gs:[16]", out(reg) low); for x in fell::told(r.info[0] == 8 && !at(r.addr).contains('+'), &std::array::from_fn(|i| reg(i) as usize), low, top) { log(&x); } }
     let mut f = [0usize; 62]; let n = RtlCaptureStackBackTrace(0, 62, f.as_mut_ptr(), std::ptr::null_mut()) as usize;
     let mut o = String::from("  BACKTRACE"); for &a in &f[..n] { let _ = write!(o, " | {}", at(a)); } log(&o);
     // Readable text anywhere near the top of the faulting stack: fatal-error handlers build their message there.
@@ -141,7 +142,7 @@ unsafe extern "system" fn veh(p: *mut Ptrs) -> i32 {
         let f = env("D1_LOG").unwrap_or_else(|| "d1shim.log".into());
         LOG.store(CreateFileW(w(&f).as_ptr(), 4, 3, std::ptr::null_mut(), 2, 0x80, std::ptr::null_mut()) as usize, Relaxed);
         l!("d1shim attached, exe base {:#x}", GetModuleHandleW(std::ptr::null()) as usize); mem::settle_down(); report::start(); halt::start();
-        AddVectoredExceptionHandler(1, veh); logbook::start(); hooks::install(); tiny::install(); foreign::install(); cargo::install(); seldom::install(); cheap::install(); vanish::install(); unmade::install(); gamelog::install(); mouse::install(); turns::install(); padset::install(); guard::install(); sides::install(); controls::install(); acts::install(); prompts::install(); user::letters(); teams::install(); party::install(); pace::install(); unlock::install(); tryon::install(); pace::rules(); feel::install(); pace::awake(); pace::meter(); pace::fresh_profile(); view::install(); net::patient(); trace::install(); gpu::redirect_syscalls("d3d11_x.dll");
+        AddVectoredExceptionHandler(1, veh); logbook::start(); hooks::install(); tiny::install(); foreign::install(); cargo::install(); seldom::install(); cheap::install(); vanish::install(); unmade::install(); gamelog::install(); mouse::install(); turns::install(); padset::install(); guard::install(); sides::install(); controls::install(); acts::install(); prompts::install(); user::letters(); teams::install(); party::install(); called::install(); pace::install(); unlock::install(); tryon::install(); pace::rules(); feel::install(); pace::awake(); pace::meter(); pace::fresh_profile(); view::install(); net::patient(); trace::install(); gpu::redirect_syscalls("d3d11_x.dll");
     } else if why == 0 { std::mem::forget(logbook::loud()); l!("process detaching (normal exit path)"); }
     1
 }

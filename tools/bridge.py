@@ -33,7 +33,7 @@ class Pipe:
     """What a TCP connection does, over UDP: everything arrives once and in order. For tunnels that carry only UDP (free ones), and wherever TCP does not get through. It has the few functions of a socket that Wire uses;
     secrecy is Wire's business, as with TCP. post(bytes) puts one packet on the line."""
     def __init__(s, cid, post, peer, family):
-        s.cid, s.post, s.peer, s.family = cid, post, peer, family; s.c = threading.Condition(); s.over = False; s.wait = None; s.heard = time.time(); s.greeted = False
+        s.cid, s.post, s.peer, s.family = cid, post, peer, family; s.c = threading.Condition(); s.over = False; s.wait = None; s.heard = time.monotonic(); s.greeted = False
         s.q, s.fly, s.seq, s.want, s.early, s.inn = collections.deque(), collections.OrderedDict(), 0, 0, {}, bytearray(); s.room, s.trip, s.vary, s.cut = 32.0, .15, .05, 0; threading.Thread(target=s.tick, daemon=True).start()
     def out(s, kind, n=0, d=b''):
         b = MARK + s.cid + struct.pack('>BI', kind, n) + d
@@ -43,7 +43,7 @@ class Pipe:
         if not SLOW: go()
         elif secrets.randbelow(10000) >= LAG[2] * 100: SLOW.put((LAG[0] + secrets.randbelow(1000) / 1000 * LAG[1]) / 1000, go)
     def fill(s):      # with the lock held
-        now = time.time()
+        now = time.monotonic()
         while s.q and len(s.fly) < s.room: n = s.seq; s.seq += 1; d = s.q.popleft(); s.fly[n] = [d, now, 1, now]; s.out(BITS, n, d)
     def sendall(s, b):
         with s.c:
@@ -63,7 +63,7 @@ class Pipe:
         """Anybody can send this, without the code: nothing in here may break or grow without end."""
         if kind == ACK and len(d) < 8 or len(d) > PIECE: return
         with s.c:
-            s.heard = now = time.time(); s.greeted = True
+            s.heard = now = time.monotonic(); s.greeted = True
             if kind == SYN: s.out(ACK, s.want, bytes(8))
             elif kind == FIN: s.over = True
             elif kind == BITS:
@@ -88,7 +88,7 @@ class Pipe:
         while not s.over:
             time.sleep(.01 if s.fly else .05)      # nothing under way: 256 strangers' pipes must not keep the processor busy
             with s.c:
-                now = time.time(); late = s.trip + 4 * s.vary + .03
+                now = time.monotonic(); late = s.trip + 4 * s.vary + .03
                 for k, x in list(s.fly.items()):
                     if now - x[1] > min(2, late * x[2]): s.again(k, x, now)
                 if s.fly and now - s.heard > 12: s.over = True; s.c.notify_all()
@@ -146,7 +146,7 @@ def dial(where, port):
     HOW[0] or k == 'tcp' or say('TCP does not get through, everything goes over UDP'); HOW[0] = k; return got[k]
 PARTY = os.environ.get('D1_PARTY') == '1'      # started by tools/party.py beside a running game: numbers are bound only while somebody has them, orders come in at stdin, and every line with an @ is news for it
 DIRECT = os.environ.get('D1_DIRECT', '1') == '1'      # the host's word: may friends be told where this PC is, for a shorter line? With a tunnel that stays hidden unless the person wants it (tools/party.py)
-if PARTY: SPEAKS = 3; SKILL = 3; ROSTER, BYE, WHERE, LOGS, CARRY, TEAM = 8, 9, 10, 11, 12, 13; KEEP += (LOGS, CARRY, TEAM); import logbox, starkeys, fireteams      # the host may have any number; a kit from before waits for number 1 for ever, so it is told instead
+if PARTY: SPEAKS = 4; SKILL = 3; ROSTER, BYE, WHERE, LOGS, CARRY, TEAM = 8, 9, 10, 11, 12, 13; KEEP += (LOGS, CARRY, TEAM); import logbox, starkeys, fireteams, botnames      # 4: what somebody is called on a star is the star's word, and every PC keeps to it (31 Dec 2026). The host may have any number; a kit from before waits for number 1 for ever, so it is told instead
 import numbering; HELPERS = numbering.BOTS; NOGAME = PARTY and os.environ.get('D1_NO_GAME') == '1'      # the numbers of bots. NOGAME: this host is a computer without the game (mac/host.py), so one of the guests may bring the party's bots
 OWN_BOTS = lambda: bool(os.environ.get('D1_OWN_BOTS'))      # .. unless it has some itself (mac/crew_mac.py)
 def tell(**k): print('@' + json.dumps(k), flush=True)
@@ -207,7 +207,7 @@ class Link:
     def __init__(s, wire, first, mine, theirs, udp, peer, name, awake=None):
         s.name, s.mine, s.theirs, s.udp, s.peer = name, mine, theirs, udp, peer; s.up = True; s.lock = threading.Lock(); s.hand = threading.Lock(); s.streams = {}; s.next = 1 if first else 2; s.first = first; s.local = {}; s.open = {}; s.shut = []; s.count = collections.Counter()
         s.gate = threading.RLock(); s.there, s.taken, s.roster, s.bye, s.person, s.wish = set(), set(), {}, False, '', ''; s.way, s.trips, s.before, s.where, s.meets, s.quiet = '', collections.deque(maxlen=5), None, None, None, QUIET
-        s.sends = {}; s.logs = s.carry = s.offer = s.carrier = s.team = s.star = s.key = s.client = None; s.all = theirs if first else mine; s.lent = (); s.awake = awake; s.wire, s.box, s.size, s.out, s.inn, s.heard = None, collections.deque(), 0, 0, 0, time.time(); s.redial = None; s.attach(wire, 0)
+        s.sends = {}; s.logs = s.carry = s.offer = s.carrier = s.team = s.star = s.key = s.client = None; s.all = theirs if first else mine; s.lent = (); s.awake = awake; s.wire, s.box, s.size, s.out, s.inn, s.heard = None, collections.deque(), 0, 0, 0, time.monotonic(); s.redial = None; s.attach(wire, 0)
     def halt(s):
         """Nothing more over this wire. Gives the number of the last frame that arrived."""
         w = s.wire; w and w.close()
@@ -222,7 +222,7 @@ class Link:
             s.id, s.utx, s.urx, s.usent, s.top, s.seen, s.udp_ok, s.trip = wire.id, wire.utx, wire.urx, 0, 0, set(), time.time() if PARTY and isinstance(wire.c, Pipe) else 0, 0; s.trips.clear()      # a Pipe is there: UDP gets through
             try: [wire.send(b) for _, b in s.box]
             except OSError: pass
-            wire.c.settimeout(None); s.wire, s.heard = wire, time.time()
+            wire.c.settimeout(None); s.wire, s.heard = wire, time.monotonic()
     def drop(s, n):
         while s.box and s.box[0][0] <= n: s.size -= len(s.box.popleft()[1])
     def frame(s, kind, stream=0, data=b''):
@@ -386,13 +386,13 @@ class Link:
                 try: b = w.read() if w else None
                 except (OSError, ConnectionError, InvalidTag, struct.error): b = None
                 if b is None:
-                    since = time.time()
-                    while s.up and s.wire in (w, None) and time.time() - since < PATIENCE: s.redial and s.redial(s); time.sleep(.02 if PARTY else .1)
+                    since = time.monotonic()
+                    while s.up and s.wire in (w, None) and time.monotonic() - since < PATIENCE: s.redial and s.redial(s); time.sleep(.02 if PARTY else .1)
                     if s.wire in (w, None): break
                     s.count['mended'] += 1; continue
                 with s.hand:
                     if s.wire is not w: continue
-                    k, i, n = struct.unpack('>BIQ', b[:13]); d = b[13:]; s.heard = time.time()
+                    k, i, n = struct.unpack('>BIQ', b[:13]); d = b[13:]; s.heard = time.monotonic()
                     if n and n <= s.inn: continue
                     if n: s.inn = n; n % 64 or s.frame(PONG, 0, struct.pack('>Q', n))
                 if k == OPEN:
@@ -437,7 +437,7 @@ class Link:
         """No word although we ask every second: this wire is dead, a new one. In a thread of its own, as a dead wire holds up everybody who wants to send."""
         while s.up:
             time.sleep(.5)
-            if time.time() - s.heard > s.quiet and (w := s.wire): s.count['quiet'] += 1; w.close()
+            if time.monotonic() - s.heard > s.quiet and (w := s.wire): s.count['quiet'] += 1; w.close()      # monotonic: Windows set the clock forward by eight seconds, and every line of the star broke at once (31 Dec 2026)
     born = property(lambda s: s.__dict__.setdefault('_born', time.time()))
     def farewell(s):
         """Leave so that the other side knows it at once."""
@@ -477,7 +477,7 @@ def star_told(x):
     """What a star says about itself and who is on it, looked at before anybody gets it. None: this host is no star."""
     if not isinstance(x, dict): return None
     few = lambda v, a, b: v if type(v) is int and a <= v <= b else a; word = lambda v, n: ''.join(c for c in str(v) if c.isprintable())[:n]; l = [p for p in x.get('people', ())[:200] if len(p) == 5 and type(p[0]) is int and 0 < p[0] <= numbering.MOST]
-    return dict(name=clean_name(str(x.get('name')).encode()), own=x.get('own') is True, people=[[p[0], clean_name(str(p[1]).encode()), word(p[2], 40), few(p[3], 0, numbering.MOST), few(p[4], 0, 9999)] for p in l], can=[c for c in ('bring', 'in') if c in (x.get('can') or ())], knows=x.get('knows') is True, asks=isinstance(x.get('writes'), list), writes=[n for n in (x['writes'] if isinstance(x.get('writes'), list) else ())[:numbering.MOST] if type(n) is int and 0 < n <= numbering.MOST], coming=[n for n in (x.get('coming') or ())[:numbering.MOST] if type(n) is int and 0 < n <= numbering.MOST], invited=[n for n in x.get('invited', ())[:12] if type(n) is int and 0 < n <= numbering.MOST], at=word(x['at'], 600) if re.fullmatch(r'[\w.:=~,\[\]-]{3,600}', str(x.get('at') or '')) else '', say=[few(x['say'][0], 0, 1 << 30), word(x['say'][1], 12), few(x['say'][2], 0, numbering.MOST)] if x.get('say') else None)
+    return dict(name=clean_name(str(x.get('name')).encode()), clans=[n for n in (x['clans'] if isinstance(x.get('clans'), list) else ())[:numbering.MOST] if type(n) is int and 0 < n <= numbering.MOST], called=clean_name(str(x.get('called') or '').encode()), own=x.get('own') is True, people=[[p[0], clean_name(str(p[1]).encode()), word(p[2], 40), few(p[3], 0, numbering.MOST), few(p[4], 0, 9999)] for p in l], can=[c for c in ('bring', 'in') if c in (x.get('can') or ())], knows=x.get('knows') is True, asks=isinstance(x.get('writes'), list), writes=[n for n in (x['writes'] if isinstance(x.get('writes'), list) else ())[:numbering.MOST] if type(n) is int and 0 < n <= numbering.MOST], coming=[n for n in (x.get('coming') or ())[:numbering.MOST] if type(n) is int and 0 < n <= numbering.MOST], invited=[n for n in x.get('invited', ())[:12] if type(n) is int and 0 < n <= numbering.MOST], at=word(x['at'], 600) if re.fullmatch(r'[\w.:=~,\[\]-]{3,600}', str(x.get('at') or '')) else '', say=[few(x['say'][0], 0, 1 << 30), word(x['say'][1], 12), few(x['say'][2], 0, numbering.MOST)] if x.get('say') else None)
 class Callers:
     """Whoever has called and not shown a code yet. There is no end of strangers and of what they can open, so they may have only a few places; but a new one is never turned away, or 200 of them would keep the friends out (28 Dec 2026): somebody has to go for them, first of all who has said nothing at all, then the oldest.
     From one address only EACH at a time; not from this PC's own, because everybody who comes through the tunnel has that one."""
@@ -628,7 +628,7 @@ def host(port, mine, guests, codes, also=0):
     carrier = [None]; calm = [time.time()]
     def offered(k, x):
         """A guest says how many bots they would bring: who of them is here or on the way, and their names. Only words; what they may speak for is lend()'s business."""
-        few = lambda v, a, b: max(a, min(b, v)) if type(v) is int else a; l = x.get('expect'); w = x.get('names'); k.offer = dict(tells='expect' in x, fits=x.get('fits') is True, deals=x.get('deals') == 'yes', bots=few(x.get('bots'), 0, numbering.EACH), expect=[n for n in HELPERS if n in (l if isinstance(l, list) else ())], names={n: clean_name(str(w[str(n)]).encode()) or f'Bot {n}' for n in HELPERS if str(n) in w} if isinstance(w, dict) else {}, friend=x.get('friend') if x.get('friend') in ('with', 'against') else 'with', write=x.get('write') == 'yes')
+        few = lambda v, a, b: max(a, min(b, v)) if type(v) is int else a; l = x.get('expect'); w = x.get('names'); k.offer = dict(tells='expect' in x, fits=x.get('fits') is True, deals=x.get('deals') == 'yes', bots=few(x.get('bots'), 0, numbering.EACH), expect=[n for n in HELPERS if n in (l if isinstance(l, list) else ())], names={n: str(w[str(n)]) if botnames.likely(str(w[str(n)])) else f'Bot {n}' for n in HELPERS if str(n) in w} if isinstance(w, dict) else {}, friend=x.get('friend') if x.get('friend') in ('with', 'against') else 'with', write=x.get('write') == 'yes')
     gave = {}      # number -> when it handed the bots on
     void = {}      # number -> when the bots were taken from it because none came
     still = [time.time()]      # since when nobody plays, searches or loads
@@ -743,10 +743,12 @@ def host(port, mine, guests, codes, also=0):
                     except OSError: pass
                 time.sleep(.2)
         threading.Thread(target=go, daemon=True).start()
+    def called(key, says, n): return ring.called(key, says, b'place %d' % n) if ring and NOGAME else says      # without a key by their place, not by the number their PC gives itself: they would come again and again until they like the digits. A friend who hosts for friends takes everybody at their word; a star does not
+    def clans(): return sorted(n for n, k in list(links.items()) if k.up and ring and ring.own(k.key))      # who may have a clan
     def enter(c, a, w, hello):
         name, has = hello[:16], struct.unpack('>Q', hello[16:24])[0]; who, want = (hello[24:40], hello[40]) if len(hello) >= 41 else (b'a kit from before', 7); person, (speaks, kit) = clean_name(hello[41:]), version(hello[41:]); client = who
         if w.key: who = hashlib.sha256(b'star ' + w.code.encode()).digest()[:16]      # known by the key, whatever they say
-        if speaks not in (0, SPEAKS):
+        if speaks not in ((SPEAKS,) if NOGAME else (0, SPEAKS)):      # a star lets nobody in who does not say what they speak: they would not keep to its names
             say(f'somebody wants to join, but their kit does not fit this one (theirs is {"newer: get the new version here" if speaks > SPEAKS else "older: send them the new friend-kit.zip"})')
             try: w.send(b'\3' + bytes(8) + b'\0' + stamp()); time.sleep(.5)
             except OSError: pass
@@ -756,20 +758,21 @@ def host(port, mine, guests, codes, also=0):
                 k = next((k for k in links.values() if k.up and k.name == name and k.key == w.key), None)
                 if k: n = k.halt(); w.send(b'\1' + struct.pack('>Q', n)); k.peer = a; k.udp = getattr(c, 'udp', u); was, k.way = k.way, way(c, a); k.attach(w, has); return (k.way, was) == ('direct', 'tunnel') or say(f'player {k.theirs[0]}: the connection broke and is back, the match goes on')
                 if w.key and w.key not in ring.keys: return w.close()                                 # taken back at this very moment
-                if w.key and any(k.up and k.key == w.key and k.client != client and time.time() - k.heard < 6 for k in links.values()): w.send(b'\2' + bytes(8) + b'twice'); time.sleep(.5); say('a key is used on a second PC: not let in'); return w.close()
+                if w.key and any(k.up and k.key == w.key and k.client != client and time.monotonic() - k.heard < 6 for k in links.values()): w.send(b'\2' + bytes(8) + b'twice'); time.sleep(.5); say('a key is used on a second PC: not let in'); return w.close()
                 n = seat(who, want, w.key)
                 if not n: w.send(b'\2' + bytes(8)); time.sleep(.5); say('somebody wants to join, but all places are taken'); return w.close()
+                says, person = person, called(w.key, person, n)
                 w.key and ring.sit(w.key, n, person)
                 if PARTY and want and n != want: w.send(b'\0' + bytes(8) + bytes((n,)) + b'\0' + (own_name() or 'Host').encode() + stamp()); time.sleep(.5); say(f'somebody has a number that is taken here: they start again as player {n}'); return w.close()
                 if n in links: links.pop(n).close(); time.sleep(.3)                            # the same PC, started again
-                others = tuple(x for x in (*mine, *guests) if x != n); w.send(b'\0' + bytes(8) + bytes((n, *others)) + (b'\0' + (own_name() or 'Host').encode() + stamp() if person or speaks else b''));      # the name only for those who sent one: an older kit would take it for numbers
+                others = tuple(x for x in (*mine, *guests) if x != n); w.send(b'\0' + bytes(8) + bytes((n, *others)) + (b'\0' + (own_name() or 'Host').encode() + stamp() if says or speaks else b''));      # the name only for those who sent one: an older kit would take it for numbers
                 void.pop(n, None)      # their program is a new one: that none came belongs to the one before
-                links[n] = k = Link(w, False, others, (n,), getattr(c, 'udp', u), a, name, awake); k.person = person; k.key, k.client = w.key, client; teams and (teams.here(n, who), setattr(k, 'team', lambda x: isinstance(x, dict) and teams.order(n, x.get('do'), x.get('n')))); k.way = way(c, a); k.meets = meet if PARTY else None; k.logs = (lambda d: inbox.came(n, d, lambda b: k.frame(LOGS, 0, b))) if PARTY else None; k.carry = (lambda x: offered(k, x)) if NOGAME else None; k.born
+                links[n] = k = Link(w, False, others, (n,), getattr(c, 'udp', u), a, name, awake); k.person = person; k.says, k.who = says, who; k.key, k.client = w.key, client; teams and (teams.here(n, who), setattr(k, 'team', lambda x: isinstance(x, dict) and (k.__dict__.update(says=clean_name(str(x.get('n')).encode())) if x.get('do') == 'name' else teams.order(n, x.get('do'), x.get('n'))))); k.way = way(c, a); k.meets = meet if PARTY else None; k.logs = (lambda d: inbox.came(n, d, lambda b: k.frame(LOGS, 0, b))) if PARTY else None; k.carry = (lambda x: offered(k, x)) if NOGAME else None; k.born
         except OSError: return w.close()
         say(f'the other PC is here: player {n}'); (kit != KIT or not speaks) and say(f'   player {n} has {"the kit " + kit if kit else "an older kit"}, the newest here is {KIT or "not known"}: it may work, but better send them the new friend-kit.zip'); friends.seen(who, person, True)
         try: k.run()
         except SystemExit as e: say(e)
-        left[n] = time.time(); say(f'player {n}: the other PC is gone;', dict(k.count)); links.get(n) in (k, None) and (friends.seen(who, person, False), teams and teams.away(n), k.key and k.key in ring.keys and ring.sit(k.key, n, person))
+        left[n] = time.time(); say(f'player {n}: the other PC is gone;', dict(k.count)); links.get(n) in (k, None) and (friends.seen(who, k.person, False), teams and teams.away(n), k.key and k.key in ring.keys and ring.sit(k.key, n, k.person))
         with door:
             if links.get(n) is k: del links[n]
     helpers = {}      # the names of the host's bots, for the guests' list
@@ -808,14 +811,16 @@ def host(port, mine, guests, codes, also=0):
         was, at = None, 0
         while True:
             ring and (ring.look(), [(k.__dict__.update(ended=True), threading.Thread(target=out, args=(k,), daemon=True).start()) for k in list(links.values()) if k.up and k.key and k.key not in ring.keys and not k.__dict__.get('ended')])
+            for k in list(links.values()):      # a word of the owner, or a new name of somebody who may have one, is good at once
+                if k.up and k.__dict__.get('says') is not None and (p := called(k.key, k.says, k.theirs[0])) != k.person: k.person = p; friends.seen(k.who, p, True); k.key and k.key in ring.keys and ring.sit(k.key, k.theirs[0], p)
             c = choose() if NOGAME else None; l = [[n, k.person, round(k.trip * 1000)] for n, k in sorted(list(links.items()), key=lambda y: y[0]) if k.up and n in k.open]
             z = carriers(); l += [[n, k.offer['names'].get(n) or f'Bot {n}', round(k.trip * 1000)] for k in z for n in sorted(list(k.open)) if n in HELPERS]
-            x = dict(carry=dict(by=c.theirs[0], all=[k.theirs[0] for k in z], bots=sum(min(k.offer['bots'], len(k.lent)) for k in z), expect=[n for n in HELPERS if any(n in k.lent and n in k.offer['expect'] for k in z)]) if c else None, port=port, on=l, taken=sorted({n for k in list(links.values()) if k.up for n in k.taken}), public=stun.me(), nat=stun.kind(), ways={n: k.way for n, k in list(links.items()) if k.up}, star=dict(name=own_name() or 'Star', people=star(), coming=teams.told()[2], **(dict(writes=sorted(n for n, k in list(links.items()) if k.up and k.offer and k.offer['write'])) if collects() else {})) if teams else None); y = dict(x, on=[z[:2] for z in l], star=teams and ([z[:4] for z in x['star']['people']], *teams.told(), place[0]))
+            x = dict(carry=dict(by=c.theirs[0], all=[k.theirs[0] for k in z], bots=sum(min(k.offer['bots'], len(k.lent)) for k in z), expect=[n for n in HELPERS if any(n in k.lent and n in k.offer['expect'] for k in z)]) if c else None, port=port, on=l, taken=sorted({n for k in list(links.values()) if k.up for n in k.taken}), public=stun.me(), nat=stun.kind(), ways={n: k.way for n, k in list(links.items()) if k.up}, star=dict(name=own_name() or 'Star', people=star(), clans=clans(), coming=teams.told()[2], **(dict(writes=sorted(n for n, k in list(links.items()) if k.up and k.offer and k.offer['write'])) if collects() else {})) if teams else None); y = dict(x, on=[z[:2] for z in l], star=teams and ([z[:4] for z in x['star']['people']], x['star']['clans'], *teams.told(), place[0]))
             if y != was or time.time() - at > 2:
                 was, at = y, time.time(); tell(**x); b = dict(here=[[mine[0], own_name(), 0], *l, *([n, w, 0] for n, w in list(helpers.items())[:11])], friend=c.offer['friend'] if c else own_wish(), direct=DIRECT, **(dict(carry=c.theirs[0] if c else 0, plays=SKILL if c else 0) if NOGAME else {}))
                 for k in list(links.values()):
                     m = k.theirs[0]      # everybody gets the same, except for what is theirs alone: who has invited them, and with a key where the star can be found
-                    try: k.up and k.frame(ROSTER, 0, json.dumps(dict(b, **(dict(carry=m) if NOGAME and k.lent else {}), direct=may_see(DIRECT, ring.keys if ring else {}, k.key), star=dict(x['star'], own=OWN_BOTS(), can=['bring', 'in'], knows=m in teams.told()[3], invited=teams.invited(m), say=teams.words.get(m), at=place[0] if k.key else '')) if teams else b).encode())
+                    try: k.up and k.frame(ROSTER, 0, json.dumps(dict(b, **(dict(carry=m) if NOGAME and k.lent else {}), direct=may_see(DIRECT, ring.keys if ring else {}, k.key), star=dict(x['star'], own=OWN_BOTS(), can=['bring', 'in'], knows=m in teams.told()[3], called='' if ring and ring.own(k.key) else k.person, invited=teams.invited(m), say=teams.words.get(m), at=place[0] if k.key else '')) if teams else b).encode())
                     except OSError: pass
             time.sleep(.25)
     if PARTY: orders(order); [threading.Thread(target=f, daemon=True).start() for f in (dig, news)]
@@ -1028,8 +1033,13 @@ def knock_at(hole, l, code, hello, wait=8, gather=.7, stop=lambda: False):
 def join_party(l, code, me, hole):
     """The guest's side with a party. Ends by itself only when trying on makes no sense, and says why."""
     friends, who = Friends(), hashlib.sha256(os.environ['D1_WHO'].encode()).digest()[:16]; now = dict(state='joining', why=''); link = [None]; star = os.environ.get('D1_STAR') == '1'; hold = [False]      # star: the lasting line to one: never given up, and quietly. hold: a match without it runs on this PC, it must not come in between
-    hello = lambda name, has: name + struct.pack('>Q', has) + who + bytes((me,)) + own_name().encode() + stamp()
+    said = ['']
+    def hello(name, has): said[0] = own_name(); return name + struct.pack('>Q', has) + who + bytes((me,)) + said[0].encode() + stamp()
     wish = [{}]
+    def told_name(k):
+        """Our person has another name now: a star that lets them have one hears it."""
+        n = own_name()
+        if k.star and n and n != k.__dict__.setdefault('says', said[0]): k.frame(TEAM, 0, json.dumps(dict(do='name', n=n)).encode()); k.says = n
     def bring(k):
         """Our own bots for a party whose host has no game: told to such a host only, again when something about them changes, and now and then."""
         x = dict(wish[0], friend=own_wish(), fits=True, deals='yes', skill=SKILL) if k.carrier is not None and wish[0].get('bots') else dict(bots=0)
@@ -1040,7 +1050,7 @@ def join_party(l, code, me, hole):
     def news():
         while True:
             k = link[0]; x = dict(now, public=hole.stun.me(), nat=hole.stun.kind(), carry=dict(by=k.carrier, mine=bool(k.lent), numbers=list(k.lent), own=bool(k.star and k.star['own'])) if k and k.up and k.carrier is not None else None)
-            try: k and k.up and bring(k)
+            try: k and k.up and (bring(k), told_name(k))
             except OSError: pass
             if k and k.up: ms = round(k.trip * 1000); x.update(ways={k.theirs[0]: k.way}, person=k.theirs[0], friend=k.wish, star=k.star, on=[[n, (k.roster.get(n) or ('', 0))[0] or (HOST[0] if n == k.theirs[0] else ''), ms and ms + (k.roster.get(n) or ('', 0))[1]] for n in sorted(list(k.open))], taken=sorted(k.taken))
             tell(**x); time.sleep(.5)
@@ -1103,10 +1113,10 @@ def join_party(l, code, me, hole):
             for p in [p for p in l if p.greeted]:
                 x = []
                 for _ in range(5):      # its delay, as exactly as that of the line we have
-                    t = time.time(); p.out(SYN)
+                    t = time.monotonic(); p.out(SYN)
                     with p.c:
-                        while p.heard <= t and time.time() - t < 1: p.c.wait(.1)
-                    x.append(time.time() - t if p.heard > t else 9)
+                        while p.heard <= t and time.monotonic() - t < 1: p.c.wait(.1)
+                    x.append(time.monotonic() - t if p.heard > t else 9)
                 x = sorted(x)[2]; best = min(best or (9, 0, p), (x, id(p), p))
             slow = k.middle() or (k.wire.c.trip if k.wire and isinstance(k.wire.c, Pipe) else 9)
             if not best or best[0] > max(slow - .01, slow * .85): return

@@ -43,11 +43,23 @@ One key is for one person. Anna did something stupid, or posted her key somewher
 | `star status` | is it running, can friends get in, how busy is the computer |
 | `star list` | who has a key, when they were last here, who is here now |
 | `star remove NAME` | take a key back |
+| `star tier NAME owner`, `own` or `fixed` | who may choose a name and a clan, see below |
+| `star call NAME NEWNAME` / `star call NAME off` | give somebody a name yourself |
+| `star names off` / `star names on` | nobody but the owners has a name of their own, or as before |
 | `star restart` / `star off` / `star on` | |
 | `star update off` / `star update on` | new versions by itself, or never |
 | `star update back` | the version before |
 
 It gets new versions by itself, every few hours, only while nobody searches or plays. Only what our own key has signed is taken. If a new version does not come up within a minute, the one before comes back.
+
+## Names and clans
+On your star people are called what you say. Whoever you say nothing about is "Guardian" and four digits, always the same ones, without a clan, and cannot change it. At home and on other stars they keep the name they chose.
+- `star tier ANNA own`: Anna's own name and clan count.
+- `star tier ANNA owner`: the same, and `star names off` does not touch it. You are one from the start; there may be more.
+- `star tier ANNA fixed`: Guardian again, with the digits she had.
+- `star call ANNA Night Owl`: she is called that, still without a clan. `star call ANNA off` takes it back.
+
+All of it counts within seconds, also in the middle of a match, and nobody is thrown out. Bots that a member brings have names from the game's own list only. Whoever comes with the invitation of the day, without a key, is Guardian too, with the digits that belong to their place on the star.
 
 ## What it costs the computer
 Measured on a Mac mini M1 with two players in a match: a fifth of one processor core and about 120 to 150 MB of memory. With nobody there next to nothing. More than two at once has not been measured yet. Its logs are cut off at a size, so they do not fill the disk.

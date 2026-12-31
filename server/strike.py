@@ -210,9 +210,13 @@ class Strike(mission.Mission):
         """Gone without a kill. Its console still stands there and nothing changed hands: then it died of something else, and that counts. Otherwise the area was only taken down around it: it comes again, whole."""
         for k, x in s.bodies.items():
             if not x["gone"] or s.wiping or not (shot := s.shot(k, x, True)) and now - x["gone"][0] < LOST: continue
+            if not shot and s.sent_off(k): s.log(f"   STRIKE: {s.run.facts.rows[k].name} is gone, and the script had sent him away"); x["gone"] = None; s.run.report(k, x["m"]); continue
             t, n, turns = x["gone"]; h = s.seats.get(n); x["gone"] = None; name = s.run.facts.rows[k].name if k in s.run.facts.rows else k[2]
             if shot or h and s.turns(k) == turns and s.runs(h, k) and (s.home(k) == {64} or s.area(h) >> 3 in s.home(k)) and now - getattr(h, "moved", 0) > LOST + 1: s.log(f"   STRIKE: {name} is dead" + ("" if shot else ", of something else than a shot")); s.credit(k, x); s.run.report(k, x["m"]); continue
             s.log(f"   STRIKE: {name} was lost, not killed: it comes again"); s.whole(k)
+    def sent_off(s, k):
+        """Has the script taken his squad away meanwhile? Then nobody comes again: Vosik fell on his way out of the yard, the players were up already, and he stood on his podium for good (31 Dec 2026)."""
+        r = s.run.facts.rows.get(k); q = r and r.squad; x = q and s.run.h.raid.squads.get(q.at); return bool(x and not x["on"])
     def whole(s, k):
         """This body once more, unhurt. (Not "anew": lead() keeps the state of a new start under that name, and after the first wipe a body that was lost ended everything with a TypeError.)"""
         h, row = s.run.h, s.run.facts.rows.get(k)
