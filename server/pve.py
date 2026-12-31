@@ -271,6 +271,6 @@ class Pve(match.Place):
         if "0x9b60ab3f" in names and "any_kill" in names:
             e, x = __import__("engrams").hashes(struct.unpack_from(f"<{min(struct.unpack_from('<I', m)[0], 25)}I", m, 4)), bytes(m[0xD8:0xD8 + struct.unpack_from("<I", m, 0xD4)[0]]); __import__("engrams").heard(s, host, e, x); __import__("kills").heard(s, host, e, x)      # what the enemy leaves behind, and the experience
         elif "any_kill" in names: __import__("kills").died(s, host, bytes(m[0xD8:0xD8 + struct.unpack_from("<I", m, 0xD4)[0]]))
-        else: __import__("kills").medal(s, host, names, bytes(m[0xD8:0xD8 + struct.unpack_from("<I", m, 0xD4)[0]]))
+        else: k_, b_ = __import__("kills"), bytes(m[0xD8:0xD8 + struct.unpack_from("<I", m, 0xD4)[0]]); k_.medal(s, host, names, b_); k_.orb(s, host, names, b_)
         findings.heard(s, host, m)
         for x in names: s.when("told", x)

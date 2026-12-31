@@ -111,7 +111,7 @@ def look():
     t = [threading.Thread(target=one, args=(n,), daemon=True) for n in l if n != ME and n not in told]; [x.start() for x in t]; [x.join() for x in t]; UP["copies"].intersection_update(l)      # who was left behind is not asked any more
     import lineup
     if no_game(): return gaze()
-    f = [n for n in UP["copies"] if n in lineup.GUESTS or n in (lineup.PERSON, lineup.boss())] if not lineup.starred() else ()      # on a star only the star has to know what everybody searches
+    f = [n for n in UP["copies"] if n in lineup.GUESTS or n in (lineup.PERSON, lineup.boss())] if not lineup.starred() and not (PARTY and party().get("nogame")) else ()      # on a star only the star has to know what everybody searches
     if f:
         with concurrent.futures.ThreadPoolExecutor(len(f)) as x: UP["since"] = {n: a for n, a in zip(f, x.map(lambda n: ask(n, "since"), f)) if a and (a == b"never" or a.isdigit() and len(a) < 12)}; UP["sought"] = {n: a for n, a in zip(f, x.map(lambda n: ask(n, "sought?own"), f)) if a and len(a) < 12}; UP["seek"] = {n: a for n, a in zip(f, x.map(lambda n: ask(n, "seek"), f)) if a and len(a) < 12}
         UP["old"] = {n for n in f if n not in UP["seek"]}
@@ -131,7 +131,8 @@ def gaze():
     """The star's own look: everybody at once, one question each; an older version gets the three it knows."""
     import star; l = [n for n in tuple(UP["copies"]) if n in PEOPLE or n in HELP]; began = time.time()
     def one(n):
-        try: x = json.loads(ask(n, "now") or b""); o = {k: str(x[k]) for k in ("since", "sought", "seek", "doing", "way")}; (KNOWS.add if x.get("knows") == 1 and n in HELP else KNOWS.discard)(n); return {k: v.encode() for k, v in o.items() if re.fullmatch("[a-z0-9 ]{1,24}", v)}
+        if (x := ask(n, "now", no=b"")) is None: return {}      # no answer in time is no older version: three questions more made a slow one slower
+        try: x = json.loads(x); o = {k: str(x[k]) for k in ("since", "sought", "seek", "doing", "way")}; (KNOWS.add if x.get("knows") == 1 and n in HELP else KNOWS.discard)(n); return {k: v.encode() for k, v in o.items() if re.fullmatch("[a-z0-9 ]{1,24}", v)}
         except (ValueError, TypeError, KeyError, RecursionError): return {k: a for k, q in (("since", "since"), ("sought", "sought?own"), ("seek", "seek")) if (a := ask(n, q)) and re.fullmatch(b"[a-z0-9]{1,12}", a)}
     if l:
         with concurrent.futures.ThreadPoolExecutor(len(l)) as x: a = dict(zip(l, x.map(one, l)))
@@ -268,6 +269,7 @@ def adverts():
     HEARD.clear()
     import lineup; l = lineup.starred()
     if l: l = [n for n in l if n != ME]      # on a star nobody else's offer is for us
+    elif PARTY and party().get("nogame") and not no_game(): return []      # the star has not said in time who belongs to our group. Then nobody, the game asks again in a few seconds: until 31 Dec 2026 it was everybody, and a star that was slow for a moment got so many more questions that it stood still for a quarter of a minute
     else: watch(); l = copies() if PARTY else (); l = sorted(n for n in tuple(UP["copies"]) if not PARTY or n in l)
     if not l: return []
     with concurrent.futures.ThreadPoolExecutor(len(l)) as x: o = [(n, None if a is None else checked(n, a)) for n, a in zip(l, x.map(lambda n: ask(n, "ads"), l))]

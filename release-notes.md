@@ -1,12 +1,18 @@
-**More people and more bots on a star.**
+**Room for more people on a star.**
 
 **Stars**
 - Up to 50 people can be on one star at a time, before it was 10. A star on a Mac needs one more step for that, described in "MAKE YOUR OWN STAR.md". Until then it has room for 18.
-- Up to 44 bots on one star, before it was 11. The PCs of its members bring them, up to 11 each. A star on a Mac needs the same step for that.
+- A star deals out 11 bots, as before. Its owner can raise that up to 44 with a number in the file bots.txt. The PCs of the members bring them, up to 11 each. A star on a Mac needs the same step for more than 11.
+- A busy star answers searches faster.
 - Invitations from before this version no longer work. Your access key and your characters stay.
 
 **Leveling**
 - When you unlock an upgrade, the game tells you.
+- The two bounties for generating Orbs of Light count now.
+
+**Raids**
+- After a wipe, everybody comes back on slow PCs too. Before, a slow PC could stay on "The Darkness consumed you" for good. The same in strikes.
+- Crota's End: the Thrall in the Abyss come at you again. Before, they stood far away and never attacked.
 
 **Known**
 - Some quests still stop at a step that isn't built yet, most often those from Tyra Karn, Cayde-6, Banshee-44, Zavala and Eris Morn. A few bounties you already carry may stay at 0 too.

@@ -410,7 +410,7 @@ class Link:
                 elif k == PING: s.acked(d); s.frame(PONG, 0, struct.pack('>Q', s.inn))
                 elif k == PONG: s.acked(d)
                 elif PARTY and k == BYE: s.bye = True; break                                       # they left, they did not break off: nobody waits for them
-                elif PARTY and k == ROSTER: x = json.loads(d); s.roster = {int(n): (clean_name(str(w).encode()), max(0, min(9999, int(m)))) for n, w, m in x['here'][:numbering.MOST]}; s.wish = str(x.get('friend'))[:7]; s.shows = x.get('direct') is True; c = x.get('carry'); s.star = star_told(x.get('star')); s.carrier = c if type(c) is int and 0 <= c < 32 else None      # who brings the bots, 0: nobody yet; None: this host has a game and bots of its own
+                elif PARTY and k == ROSTER: x = json.loads(d); s.roster = {int(n): (clean_name(str(w).encode()), max(0, min(9999, int(m)))) for n, w, m in x['here'][:numbering.MOST]}; s.wish = str(x.get('friend'))[:7]; s.shows = x.get('direct') is True; c = x.get('carry'); s.star = star_told(x.get('star')); s.carrier = c if type(c) is int and 0 <= c <= numbering.MOST else None      # who brings the bots, 0: nobody yet; None: this host has a game and bots of its own
                 elif PARTY and k == CARRY: s.carry and s.carry(json.loads(d))
                 elif PARTY and k == TEAM: s.team and s.team(json.loads(d))
                 elif PARTY and k == LOGS: s.logs and s.logs(d)
@@ -594,7 +594,7 @@ def addresses(guests, what='people'):
         return True
     l = guests if os.name == 'nt' and not os.environ.get('D1_ADDRESSES') else tuple(n for n in guests if has(n)); say(f'room for {len(l)} {what}' + (f'; {len(guests) - len(l)} more after "sudo sh mac/autostart.sh" and a new start' if len(l) < len(guests) else '')); return l
 def host(port, mine, guests, codes, also=0):
-    if PARTY: guests = addresses(guests); mine = (mine[0], *addresses(mine[1:], 'bots'))
+    if PARTY: guests = addresses(guests); n = os.environ.get('D1_CARRIED', ''); mine = (mine[0], *addresses(mine[1:], 'bots')[:int(n) if n.isascii() and n.isdigit() else numbering.CARRIED]); NOGAME and say(f'{len(mine) - 1} bots are dealt out')      # what is dealt out is only a part of what there are numbers for
     friends = Friends()
     for more in range(9 if PARTY else 0):      # another program, or a second copy of us, has the port: the next one will do, the invitation says which
         try: both(socket.SOCK_STREAM, port).close(); both(socket.SOCK_DGRAM, port).close(); break

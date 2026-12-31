@@ -15,6 +15,7 @@ if os.name != 'nt': import resource; h = resource.getrlimit(resource.RLIMIT_NOFI
 # D1_CRUCIBLE_ONLY: every activity runs on the PC of whoever starts it (server/activity.py start_host, find_host), never here, so a star needs none of what lies outside the Crucible (server/switches.py) and none of its tables
 os.environ.update(D1_PARTY='1', D1_ME=str(ME), D1_USER=USER, D1_NO_GAME='1'); [os.environ.setdefault(k, '1') for k in ('D1_FIRETEAM', 'D1_NATIVE_FRIENDS', 'D1_CRUCIBLE_ONLY')]; os.environ.setdefault('D1_LOGBOX', os.path.join(USER, 'logs')); os.environ.setdefault('D1_PLAYIN', os.path.join(ROOT, 'logs', 'play', 'in')); sys.path[:0] = [os.path.join(ROOT, 'tools')]
 import party, aes, crew_mac      # party first: it knows the way to server/
+n = party.get(os.path.join(USER, 'bots.txt')).strip(); n.isascii() and n.isdigit() and len(n) < 4 and os.environ.setdefault('D1_CARRIED', n)      # how many bots this star deals out altogether; no file or nonsense: server/numbering.py CARRIED
 lock = threading.Lock(); PEOPLE_TAGS = ('you', 'bot'); MOST = 20 << 20
 def short(f, most=MOST):
     """A log may not fill the disk, whatever somebody makes us write: what there is becomes FILE.old and it begins anew. Emptied, not moved, as somebody else has it open."""

@@ -3,7 +3,7 @@
   what a kill was   data/killtags.tsv by the events that come with it (tools/killtags.py: race, kind of gun, precision, ability), the rank from engrams.py
   who fell to whom  only one's own kills (Project Tiger counts the same way, bounty.rs)
   the element       nothing in a report says it: a gun's is that of the gun one wears in this place, an ability's that of the subclass, as it is when the kill is counted, half a second to a second after it. Whoever has changed the gun between the shot and the kill gets the one in hand at the kill. Our reading
-Not told by anybody: damage taken, orbs, medals, which grenade it was. Whoever runs the place tells what fell (kills.py), each player's own server counts."""
+Not told by anybody: damage taken, which grenade it was. Whoever runs the place tells what fell (kills.py), each player's own server counts."""
 import hashlib, os, re, struct
 import objects
 ON = os.environ.get("D1_PREY") == "1"
@@ -13,7 +13,7 @@ def told(events):
     """What the events of one kill say about it, sorted; the rank is among them."""
     import engrams
     w = words(); return sorted({x for e in events for x in w.get(e, ())} | {"rank=" + engrams.rank(events)})
-KNOWN = re.compile(r"(race|weapon|wtype|ability|rank|in|medal)=[a-z_]{1,20}|precision|died")
+KNOWN = re.compile(r"(race|weapon|wtype|ability|rank|in|medal)=[a-z_]{1,20}|precision|died|orb")
 # ---- where a kill was made: the world's own destination (data/worlds.tsv)
 LANDS = dict(cosmo="earth", cosmo_plaguelands="plaguelands", moon="moon", moon_hive_raid1="moon", venus="venus", mars="mars", hiveship="dreadnaught", reef="reef")
 def lands():
@@ -38,6 +38,7 @@ def rule(name, text):
     t = text.strip()
     if (m := re.fullmatch(rf"Defeat (?:\d+ )?{RACE}\.", t)): return dict(all=["race=" + m[1].lower()])
     if (m := re.fullmatch(rf"Defeat \d+ {RACE} Majors or Ultras\.", t)) or (m := re.fullmatch(rf"Kill {RACE} Majors and Ultras\.", t)): return dict(all=["race=" + m[1].lower()], rank=HIGH)
+    if re.fullmatch(r"Generate \d+ Orbs of Light\.", t): return dict(all=["orb"])
     if re.fullmatch(r"Get \d+ precision kills\.", t): return dict(all=["precision"])
     if re.fullmatch(r"Get \d+ precision kills using a Primary Weapon\.", t): return dict(all=["precision", "weapon=primary"])
     if re.fullmatch(r"Get \d+ grenade kills\.", t): return dict(all=["ability=grenade"])
@@ -86,6 +87,7 @@ def element(player, how):
 def fits(r, how, player):
     if "medals" in r: return any("medal=" + m in how for m in r["medals"])
     if any(w.startswith("medal=") for w in how): return False      # a medal is no kill
+    if ("orb" in how) != ("orb" in r["all"]): return False      # nor is an orb
     if "died" in how or any(w not in how for w in r["all"]) or r.get("land") and "in=" + r["land"] not in how: return False
     if r.get("rank") and not any("rank=" + x in how for x in r["rank"]): return False
     return "element" not in r or (e := element(player, how))[1] == r["element"] and r["by"] in (e[0], "any")

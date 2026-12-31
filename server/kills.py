@@ -100,9 +100,9 @@ def columns(index):
 def won(place, h):
     d = place.__dict__.setdefault("did_", {}).setdefault(ident(h), {}); d[MEDAL] = d.get(MEDAL, 0) + 1; place.due_score = getattr(place, "due_score", 0) or time.time()
 def medals_on(): import prey; return MEDALS_ON and prey.on()
-def give(place, h, medal):
+def give(place, h, medal, word="medal="):
     with LOCK:
-        s = place.__dict__.setdefault("felled_", dict(told=[], due={}, prey={}, clock=None)); s["prey"].setdefault(ident(h), []).append([round(time.time(), 1), "medal=" + medal])
+        s = place.__dict__.setdefault("felled_", dict(told=[], due={}, prey={}, clock=None)); s["prey"].setdefault(ident(h), []).append([round(time.time(), 1), word + medal])
         if s["clock"] is None: s["clock"] = threading.Timer(GATHER, tell, (place, getattr(place, "index", 0))); s["clock"].daemon = True; s["clock"].start()
 def medal(place, host, names, b):
     """A console tells of a medal. It belongs to the player the message names (layout 0x80800854; all 396 in our logs fit it to the last bit), whoever tells it, and once if two tell it."""
@@ -116,6 +116,14 @@ def medal(place, host, names, b):
     now = time.time()
     with LOCK: s = place.__dict__.setdefault("medals_", []); s[:] = [t for t in s if now - t[0] < TWICE]; new = [w for w in l if not any(t[1] == who and t[2] == w and t[3] != host.seat for t in s)]; s += [(now, who, w, host.seat) for w in new]
     for w in new: won(place, h); w in MORE.values() or not crisis(place) or give(place, h, w)      # a card counts in the two playlists only, the page wherever it has the column
+# ---- orbs of Light (D1_ORBS): one event for each of the nine Supers. The game's own scoreboards add 1 to "orbs created" of the player the event names for each of them (their scoring rules, 0x80aa3d96 and the others), whatever number stands beside it (1 in most of 580, now and then 2 or 4). It comes one to three seconds after one's own kill with a Super, also when one is alone and nobody could pick an orb up, and in all 580 the console told it of its own player
+ORBS_ON = os.environ.get("D1_ORBS") == "1"; ORBS = {"0xfc5bbb64", "0x38cec8ef", "0x0fcf1d52", "0xd551a61d", "0xec5b3038", "0xea3db6a3", "0x99807d46", "0xbe97a561", "0xa9cc7e6c"}
+def orb(place, host, names, b):
+    import prey, schema
+    if not ORBS_ON or not prey.on() or not ORBS & set(names): return
+    try: m = bytes(schema.decode(0x808002EF, b)[0])
+    except (schema.Unknown, KeyError): return why(place.log, "an orb nobody can read")
+    if m[0x18:0x20] in (bytes(host.join[0x28:0x30]), bytes(host.join[0x28:0x30][::-1])): give(place, host, "orb", "")      # each console tells of its own only
 def ended(place):
     """The two that hang on the whole strike, when it is done: Indestructible, for who never fell; Brutal Efficiency, 150 enemies by the fireteam together (so the game says of that medal). The scoreboard's own count."""
     if not medals_on() or not crisis(place): return

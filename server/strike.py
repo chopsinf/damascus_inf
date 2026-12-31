@@ -13,6 +13,7 @@ SETTLE, NEAR = .25, .5      # seconds: a kill that old may stand for a named one
 LOST = 2.0                  # seconds a body may be gone without a kill before it is decided (the kill comes 6 ms to 0.56 s before it, Ad Astra)
 FULL = 38                   # bodies the game carries (pve.plan)
 COUNT, PATIENCE = 4.0, 15   # the wipe's countdown, 3.8 to 4.3 s in three recordings of real ones; then so long at most for a console that does not answer
+SLOWEST = 180              # so long the word "bring them back" stands for a console that went dark and has not taken it yet: two games on a laptop of 2016 were ready 99 and 103 s after it (31 Dec 2026). Ours, and only the end of the wait: who leaves is not waited for. D1_SLOWEST=0: as it was
 GATHER = 90.0               # seconds after the first one is up in which the dark still waits for the others of the start: the patience the raids' own scripts have with all_players_are_ready
 INSIDE = 8.0                # seconds after a new start; then a trigger that was gone through before, and that the script waits for again, counts without a word: the game tells of one only when somebody comes in from outside, once for each time it is there (Project Tiger, docs/activity/raids/vog/confluxes-spec.md), and a new start puts everybody down inside (The Undying Mind's hall, 30 Dec 2026: two new starts, both times nothing until the script's own two minutes were over)
 DARK_WAIT = 0x11FEC628      # seconds until somebody comes back by himself where that is held back. In our own packages (56578): 30.0 in the strikes' two lists of rules, 80a585aa and 80a585cf
@@ -281,10 +282,11 @@ class Strike(mission.Mission):
             r.wants.pop("release", None)
             for n, x in r.h.seats.items(): x.dead = x.spawned = x.bound = False; s.up[n] = False      # nobody is up yet: else the same defeat would count twice
             r.again() if w["raid"] else (s.untold(), r.h.reset(), r.drain()); s.slain.clear(); s.bodies.clear(); s.last.clear(); s.again = dict(keys={k for k in s.crossed if k[1] == 29}, at=now + 1e9, phase=w["phase"], done=set()); s.crossed.clear(); s.flush()
-            w["up"] = 1; s.set(s.life, s.lasts(match.PLAY)); [s.set(s.players[n], s.record(n, h)) for n, h in s.seats.items()]; s.risen.clear(); s.lead(4); go(3, 2); w["end"] = now + PATIENCE; s.log("   STRIKE: the room begins anew")
+            w["up"] = 1; s.set(s.life, s.lasts(match.PLAY)); [s.set(s.players[n], s.record(n, h)) for n, h in s.seats.items()]; s.risen.clear(); s.lead(4); go(3, 2); w["end"] = now + PATIENCE; w["last"] = now + int(os.environ.get("D1_SLOWEST") or SLOWEST); s.log("   STRIKE: the room begins anew")
         elif w["step"] == 3:
             x = s.stage(0, False)
-            if x or x is None and late or now >= w["end"]: s.lead(0); go(4, 3)
+            slow = [h.seat for h in s.seats.values() if h.playing and (h.__dict__.get("anew_") or (0,))[0]]      # they went dark and are not back. Taken away before they are ready, the word leaves them on "The Darkness consumed you" for ever
+            if x or x is None and late or now >= w["end"] and not (slow and now < w["last"]): s.lead(0); go(4, 3); slow and s.log(f"   STRIKE: seats {slow} have not taken the new start in time")
         elif w["step"] == 4:
             if s.again and s.again["at"] > now + 1e6 and any(s.alive(h) for h in here): s.again["at"] = now + INSIDE
             if all(s.alive(h) for h in here): s.wiping = None; s.set(s.wiper(), w["was"]); w.get("door") and s.set(s.life, s.lasts(match.PLAY)); s.log("   STRIKE: everybody is back")

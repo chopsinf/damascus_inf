@@ -6,7 +6,7 @@ There is no fixed place on the internet these go to. If there is one some day it
 logbox.py look FILE.zip: what a package that came from a friend says; as text, nothing is unpacked to the disk or started."""
 import hashlib, json, os, re, shutil, struct, sys, threading, time, zipfile; from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-KEEP, BIGGEST, PIECE = 10, 1 << 20, 24 << 10; FROM_FRIENDS, STORE, HOURLY, EACH, ALL, SPARE = 40, 20 << 20, 6, 8, 40, 1 << 30      # own packages kept; bytes of one; bytes of a frame; packages from friends kept, their bytes together, how many an hour from one of them; how many of one number are kept, so that nobody can push out what others sent; how many an hour from all (who comes in again may get another number); bytes of disk that stay free
+KEEP, BIGGEST, PIECE = 10, 1 << 20, 24 << 10; FROM_FRIENDS, STORE, HOURLY, EACH, ALL, SPARE = 400, 100 << 20, 6, 8, 300, 1 << 30      # own packages kept; bytes of one; bytes of a frame; packages from friends kept, their bytes together, how many an hour from one of them; how many of one number are kept, so that nobody can push out what others sent; how many an hour from all (who comes in again may get another number); bytes of disk that stay free
 NAME = re.compile(r'session-\d{8}-\d{6}-(?:closed|problem|crash|freeze|start)\.zip'); ZIP = b'PK\x03\x04'
 REPORT = re.compile(r'D1-REPORT-(?:problem|crash|freeze|start)-\d{4}-\d{6}\.zip'); REPORTS, STORE_REPORTS, EACH_REPORTS, BIG_REPORT = 300, 200 << 20, 40, 4 << 20      # what somebody wrote under "Report a problem": kept apart and longer, so that no ordinary package pushes one out
 def most(name): return BIG_REPORT if REPORT.fullmatch(name) else BIGGEST if NAME.fullmatch(name) else 0

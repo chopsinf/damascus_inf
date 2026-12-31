@@ -118,7 +118,7 @@ MAPPED = None
 if __name__ == "__main__":
     for p in STUN_PORTS: threading.Thread(target=stun, args=(p,), daemon=True).start()
     threading.Thread(target=bap.serve, args=(BIND, BAP_PORT, log), daemon=True).start()
-    threading.Thread(target=http.server.ThreadingHTTPServer((BIND, 8090), Web).serve_forever, daemon=True).start()
+    threading.Thread(target=type('Many', (http.server.ThreadingHTTPServer,), dict(request_queue_size=256))((BIND, 8090), Web).serve_forever, daemon=True).start()      # 256 may wait: Python's own number is 5, and with 33 bots on a star the others were turned away and tried again half a second later (31 Dec 2026)
     log("build", os.environ.get("D1_BUILD") or "not known"); log(*SAID); switches.keep(os.environ.get("D1_USER") or ".") and log("the account as it was is kept in", switches.KEPT); log("ready"); threading.Thread(target=lambda: os.path.isdir(PACKAGES) and manifest(), daemon=True).start()      # before the game asks
     try:
         while True: time.sleep(3600)
