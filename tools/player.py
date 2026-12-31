@@ -274,7 +274,9 @@ class Crates:
     def soon(s): return s.sets[s.now][2] if s.now in s.sets else {}
 QUICK = {1: (.95,), 2: (.75,), 3: (.40,), 4: (.30,), 5: (.22,)}      # seconds until somebody in plain view is noticed: up to 2 as before; a practised person needs .2 to .25. D1_NOTICE=0: as before (.58, .42, .30)
 BEST = 4, .28, .36, .010, .9      # D1_BEST_AIM=1, off: a hand that hits as often as a very good person does (logs/you, 26 and 27 Dec 2026: 51 to 63 of 100 moments with a shot under 30 m), for skill 5, less of it from 4.5 on
+HANDS = os.environ.get('D1_HANDS', '1')      # 0: off; t0, t1: a test, on one side only
 class Player(threading.Thread):
+    brainy = HANDS != '0'; brain = None; lives_ = 0      # whom he sees he fights with hands.py, by way of brain.py; D1_HANDS=0: the old duel()
     alone = property(lambda s: s.crates.alone if s.crates else os.environ.get('LIST') == 'rumble')      # everybody against everybody
     body_at = body_seen = body_way = 0; sup = 0; thrown = 0; supers = None
     own = None; fell_at = 0      # what is remembered of this map (memory.py)
@@ -376,6 +378,10 @@ class Player(threading.Thread):
         seen = s.notice(now, feet, {i: p for i, p in foes.items() if all_[i][2]}) if s.fight else {}
         for i, p in seen.items(): T.seen[i] = (now, p)
         if s.fight and not seen: s.radar(now, feet, foes)
+        if HANDS in ('t0', 't1'): s.brainy = s.team == int(HANDS[1])
+        if s.brainy and s.fight and s.brain is None: import brain; s.brain = brain.Brain(s)
+        thinks = s.brain if s.brainy and s.fight else None
+        if thinks and s.lives_ != s.count['lives']: s.lives_ = s.count['lives']; thinks.reset(now)
         s.mad = s.anger.target(now, all_); s.nerve = s.usual if s.mad is None else .95; s.grip(s.mad in seen, now)
         floor = abs(s.speed(s.num)[2]) < 3.4 and s.k.rays([(up(feet, .4), up(feet, -.5))]) == [True]
         if abs(feet[2] - s.level_at[1]) > .06: s.level_at = (now, feet[2])
@@ -384,6 +390,7 @@ class Player(threading.Thread):
         aim, h, jump, run, fire, press = None, None, 0, False, False, []
         if hi:                                                                            # somebody waves: stand still, look there, wave back
             s.mode = 'wave'; aim = up(all_[hi[0]][3], HEAD) if hi[1] == 'wait' else None; hi[1] == 'now' and press.append('Up')
+        elif thinks: aim, h, jump, run, fire, press = thinks.decide(now, feet, all_, seen, foes, pals, T, floor)
         elif seen:
             s.mode = 'fight'; aim, h, fire = s.duel(now, feet, seen, floor, press)
             if s.dodger(): h, jump = s.evade(now, feet, h, jump, floor)
@@ -392,7 +399,7 @@ class Player(threading.Thread):
                 if floor and h is not None and s.lost and dist(feet, s.lost[1]) < 17 and s.free(now, feet, h, 1.5) and s.free(now, step(feet, h, 1.5), h, 2.0) and s.ring(feet): jump = 5; s.count['jumps in a fight'] += 1
         elif s.fight and s.hp < (1.6 if s.mad is None else .7) and not ('brave' in s.w and T.down and medic.rather(s, now, feet, T, pals)) and (s.hurt > now - 9 or s.hp < 1.0 or s.mode == 'hide') and not s.stands(now, feet) and not s.needed(now, feet) and (s.hide is not None or s.cover_now(now, feet)): s.mode = 'hide'; h, jump, run = (None, 0, False) if s.tucked(now, feet) else s.travel(now, feet, s.hide, floor); aim = up(s.lost[1], HEAD) if s.lost and h is None else None; s.load(now, press)
         else: aim, h, jump, run = s.search(now, feet, T, pals, floor, press)
-        if s.fight and not seen and s.alarm and s.react * .8 < now - s.alarm[2] and now - s.alarm[0] < 2.2 and not s.legs.leap and not (s.mode == 'hide' and (h is not None or s.hid)):          # shot by somebody not found yet: turn to where it came from, and not stand still meanwhile
+        if s.fight and not thinks and not seen and s.alarm and s.react * .8 < now - s.alarm[2] and now - s.alarm[0] < 2.2 and not s.legs.leap and not (s.mode == 'hide' and (h is not None or s.hid)):          # shot by somebody not found yet: turn to where it came from, and not stand still meanwhile
             aim = up(step(feet, s.alarm[1], 14), 1.3); run = False; s.count['turned to the shots'] += 1; s.mode = 'shot'
             if h is None: h = s.aside(now, feet, s.alarm[1])
         if T.down and 'medic' in s.w and s.mode in ('fight', 'hide', 'shot', 'wave'): medic.note(s, now, T, s.mode)
@@ -1139,7 +1146,7 @@ class Player(threading.Thread):
         s.doing = next((w for b, w in DOING.items() if b in press), s.doing)
         if 'X' in press and k.ammo: s.loading = s.gun, k.ammo[s.gun][0]
         if s.mode == 'fight' and aim: turn = math.atan2(aim[1] - feet[1], aim[0] - feet[0]); said = k.say(f"track {s.foe} {aim[2] - all_[s.foe][3][2]:.2f} {s.r.gauss(0, s.err * .3):.4f} {s.r.gauss(0, s.err * .2):.4f} {s.turn}"); fire = s.pulled(now, said, fire) if now >= s.sup else fire
-        elif aim: e = up(feet, EYE); d = [a - b for a, b in zip(aim, e)]; turn = math.atan2(d[1], d[0]); k.say(f'look {turn:.4f} {-math.atan2(d[2], math.hypot(d[0], d[1])):.4f} 3')
+        elif aim: e = up(feet, EYE); d = [a - b for a, b in zip(aim, e)]; turn = math.atan2(d[1], d[0]); k.say(f'look {turn:.4f} {-math.atan2(d[2], math.hypot(d[0], d[1])):.4f} {max(3, min(s.turn, abs(wrap(turn - s.face)) * 9)) if s.brainy else 3:g}')
         elif h is not None: turn = h; k.say(f'look {h:.4f} 0.03 6')
         if turn is not None: s.face += max(-.5, min(.5, wrap(turn - s.face)))
         if h is not None:                                                                 # the stick has eight directions: take the nearest, seen from where one really looks
@@ -1154,6 +1161,7 @@ class Player(threading.Thread):
         if jump: c.append(f'A {jump}'); s.pressed = now
         c += ['X 6' if b == 'REVIVE' else 'LB 7 RB 7' if b == 'SUPER' else 'Y 24' if b == 'HEAVY' else f'{b} 4' for b in press]
         far = dist(feet, s.lost[1]) if s.mode in ('fight', 'watch', 'hide') and s.lost else dist(feet, s.blip[1]) if s.mode in ('listen', 'red') and s.blip and aim else 0
+        if s.brainy and s.brain and aim and s.mode != 'fight': far = s.brain.far
         if aim and not run and now > s.busy - .15 and s.sight(far):
             if now - s.held > .3: s.scoped = now
             s.held = now; c.append('LT 9')
@@ -1187,7 +1195,7 @@ def main():
         eye.turn(); sheet.turn(time.time())
         print(time.strftime('%H:%M:%S'), ' '.join(f'{p.n}:{p.mode}@%d,%d,%d' % p.feet for p in l), len(g.good), 'cells', flush=True)
     for p in l: print(p.n, dict(p.count), 'legs', dict(p.legs.count))
-SWITCHES = 'LEARNT READY_FINGER NOTICE KEEP_GUN LATE_NADE ARRIVE STAND SAFE_HELP FIT DODGE SCOPE REACT OUTRANGED FAR_HOLD TWO_SHOTS COVERED_WAY SHOOT HOLD_DOOR OTHER_EDGE LANE_SENSE SENSE BEST_AIM'.split()      # on by themselves, each off with D1_...=0
+SWITCHES = 'LEARNT READY_FINGER NOTICE KEEP_GUN LATE_NADE ARRIVE STAND SAFE_HELP FIT DODGE SCOPE REACT OUTRANGED FAR_HOLD TWO_SHOTS COVERED_WAY SHOOT HOLD_DOOR OTHER_EDGE LANE_SENSE SENSE BEST_AIM HANDS HAND'.split()      # on by themselves, each off with D1_...=0
 DOOR = 3      # seconds the scope stays on an opening nobody comes out of
 SHOOT = 25      # metres: nearer than this somebody in plain view is shot at first (D1_SHOOT)
 DOING = {'SUPER': 'super', 'LB': 'grenade', 'RB': 'punch', 'X': 'load', 'Y': 'swap', 'HEAVY': 'swap'}      # what the hands are at while the gun cannot shoot

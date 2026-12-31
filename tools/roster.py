@@ -33,7 +33,9 @@ def remember(n, who):
 def card(who): return dict(name=who['name'], clan=who['clan'], tag=who['tag'], emblem=who['gear']['12'])
 def seat(n, who):
     """Before the copy starts."""
-    u = f'user{n}'; a = load(u, 'account.json'); top = dict(character=identity(bytes.fromhex(a['character']), who['cls'], who.get('face')).hex(), gear=who['gear'], nodes=who['nodes'], own=[], gone=[]); a.update(top)
+    u = f'user{n}'; a = load(u, 'account.json')
+    if len(a.get('slots') or ()) > 1: a['active'] = 1      # test players press the second character (0xD100000000000102); until then the first match of a new folder was played as the hunter who stood there, with guns tools/player.py knew nothing of
+    top = dict(character=identity(bytes.fromhex(a['character']), who['cls'], who.get('face')).hex(), gear=who['gear'], nodes=who['nodes'], own=[], gone=[]); a.update(top)
     if a.get('slots'): a['slots'][min(max(0, a.get('active', 0)), len(a['slots']) - 1)].update(top, seeds=who['seeds'], stats={})
     else: a['slots'] = [dict(top, id=0xD100000000000101, flags=a.get('flags', []), seeds=who['seeds'])]      # the rolls stand only there
     put(a, u, 'account.json'); put(card(who), u, 'player.json'); remember(n, who)

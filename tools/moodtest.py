@@ -55,7 +55,7 @@ c.big_['g'] = c.stage(c.big_['g'], 'was taken'); b.supply(T[0], (0, 0, 0), {}); 
 calm = b.nerve; b.k.eye = '9999' + tail; k = 0
 while k < 60: b.k.sign = f'signs 4,1,1,0,0,{int(k // 4 % 2)},-1,3'; b.tick(T[0]); T[0] += .08; k += 1
 ok('dead, and somebody crouches on him: angry', b.anger.at == 4); eyes('4,1,0,1,9,0,0,2,0,-1,3'); b.k.said.clear(); go(90); h = [x for x in b.k.said if x.startswith('hand')]
-ok(f'a steadier hand against him ({h}, was {b.hand})', len(h) == 1 and abs(float(h[0].split()[4]) / b.hand[3] - .92) < .01 and b.nerve == .95)
+ok(f'a steadier hand against him ({h}, was {b.hand})', len(h) in (1, 2) and abs(float(h[-1].split()[4]) / b.hand[3] - .92) < .01 and b.nerve == .95)
 T[0] += 70; go(20); ok('as before when it is over', b.nerve == calm and [float(x) for x in b.k.said if x.startswith('hand') for x in x.split()[1:]][-5:] == list(b.hand))
 b.k = Link(); b.k.signs(); b.k.sign = 'unknown command signs'; ok('an older shim: nothing breaks', b.k.signs() == {}); b.k.eye = '5 0,0,1,0,0,0,0,2' + tail; go(3); ok('nor with its shorter eyes', b.k.does == {})
 eyes('4,1,0,0,9,0,0,2,0,-1,0 5,0,0,0,3,3,0,2,0,-1,0'); t0 = time.perf_counter(); [b.greet(T[0], (0, 0, 0), {0: (0, 1, 0, (0, 0, 0), 2)}, {}) or b.anger.target(T[0], ()) for _ in range(20000)]; print(f'    new work in a quiet decision: {(time.perf_counter() - t0) / 20000 * 1e6:.1f} us'); time.sleep = real
