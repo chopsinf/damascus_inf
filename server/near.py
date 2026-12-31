@@ -6,7 +6,7 @@ Inside a server every account has the numbers of copy 1 (0xD100000000000xxx); on
 import queue, base64, concurrent.futures, errno, http.client, itertools, json, os, re, socket, struct, sys, threading, time
 ME = int(os.environ.get("D1_ME") or 1); HOST = f"127.0.0.{ME}"; NET = f"127.0.{os.environ.get('D1_NET', '0')}."; BIND = f"{NET}{ME}"; OFF = ME - 1; HOST_ID = 0xA400000000000000 + ME; ALWAYS = range(ME, ME + 1) if os.environ.get("D1_ALONE") else tuple(map(int, os.environ["D1_WITH"].split(","))) if os.environ.get("D1_WITH") else range(1, 13)      # D1_ALONE: does not look for others; D1_WITH=7,8: only for these
 PARTY = os.environ.get("D1_PARTY") == "1"      # who is here changes while the game runs: user/party.txt, written by tools/party.py, says it
-PEOPLE = (*range(7, 12), *range(26, 32)); HELP = (*range(2, 7), *range(20, 26))      # numbers of people; of the hosting PC's test players
+import numbering; PEOPLE, HELP = numbering.PEOPLE, numbering.BOTS      # numbers of people; of the hosting PC's test players
 def no_game(): return os.environ.get("D1_NO_GAME") == "1"      # this computer hosts and nobody plays on it (mac/host.py): what the party searches is what its guests search, and one of them may bring the bots
 ALONE = dict(state="solo", me=ME, person=ME, host=ME, carrier=0, carriers=frozenset(), nogame=False, bots=0, there=frozenset(), expect=frozenset()); NOW = [0.0, None, ALONE, 0.0]      # when it was looked at, the file's stamp, what it says, when it was written
 def party_file():
@@ -29,7 +29,7 @@ def party():
 def copies():
     """Who may be there to be asked."""
     if not PARTY: return ALWAYS
-    p = party(); l = {*p["there"], p["person"], p.get("host") or p["person"], *(HELP if p["bots"] and (p["state"] not in ("joined", "joining", "again") or p.get("carrier") == p["me"]) else ())}; return sorted(l - {ME})
+    p = party(); l = {*p["there"], p["person"], p.get("host") or p["person"], *(HELP[:numbering.EACH] if p["bots"] and (p["state"] not in ("joined", "joining", "again") or p.get("carrier") == p["me"]) else ())}; return sorted(l - {ME})
 def __getattr__(n):
     if n == "COPIES": return copies()
     raise AttributeError(n)
@@ -106,7 +106,9 @@ def look():
         except OSError:
             MISSED[n] = MISSED.get(n, 0) + 1
             if MISSED[n] >= 3: UP["copies"].discard(n)      # once is nothing on a busy PC
-    l = copies(); t = [threading.Thread(target=one, args=(n,), daemon=True) for n in l if n != ME]; [x.start() for x in t]; [x.join() for x in t]; UP["copies"].intersection_update(l)      # who was left behind is not asked any more
+    l = copies(); told = set(l) & set(party()["there"]) if PARTY and party().get("nogame") and not no_game() else set()      # on a star it says who is there, and the line opens nobody's door before that. Everybody knocking at everybody else's every two seconds were 780 connections a second with 40 people, all of them through the star (31 Dec 2026)
+    UP["copies"] |= told - {ME}; [MISSED.pop(n, None) for n in told]
+    t = [threading.Thread(target=one, args=(n,), daemon=True) for n in l if n != ME and n not in told]; [x.start() for x in t]; [x.join() for x in t]; UP["copies"].intersection_update(l)      # who was left behind is not asked any more
     import lineup
     if no_game(): return gaze()
     f = [n for n in UP["copies"] if n in lineup.GUESTS or n in (lineup.PERSON, lineup.boss())] if not lineup.starred() else ()      # on a star only the star has to know what everybody searches

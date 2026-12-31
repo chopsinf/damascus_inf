@@ -17,7 +17,7 @@ Invitations, answers and addresses are never logged."""
 import os, sys, time, json, re, socket, struct, subprocess, threading, queue, hashlib, secrets, ctypes, http.client
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault('D1_PARTY', '1'); import bridge, starkeys
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PEOPLE = (*range(7, 12), *range(26, 32)); HELP = (*range(2, 7), *range(20, 26)); MOST, CALM = len(HELP), 180; PORT, TUNNEL = 31200, 24454      # where the bridge listens; where the tunnel delivers on this PC
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PEOPLE, HELP = bridge.numbering.PEOPLE, bridge.numbering.BOTS; MOST, CALM = bridge.numbering.EACH, 180; PORT, TUNNEL = 31200, 24454      # where the bridge listens; where the tunnel delivers on this PC
 LOADING = float(os.environ.get('D1_LOADING') or 60)
 PUTTING = threading.Lock()
 def put(f, t):
@@ -43,7 +43,7 @@ def identity(user):
 def number(user):
     """The lasting number of this install, chosen at the first start."""
     n = get(os.path.join(user, 'number.txt'))
-    if not n.isdigit() or int(n) not in PEOPLE: n = secrets.choice(PEOPLE); put(os.path.join(user, 'number.txt'), str(n))
+    if not n.isdigit() or int(n) not in PEOPLE: n = secrets.choice(bridge.numbering.OLD); put(os.path.join(user, 'number.txt'), str(n))
     return int(n)
 def evening(user, new=False):
     """The code in the invitation: the same for the evening, also after a restart; another one the next day (a day begins at six) or when it is wished."""

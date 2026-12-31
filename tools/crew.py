@@ -6,7 +6,8 @@ The work is done by a second program, `crew.py serve`: it is started again when 
 person searches in, together again, out of what one gets stuck in) and roster.py (who they are) do their work here too.
 Try it beside a running game, from a terminal: crew.py PERSON=1 BOTS=3 [SECS=900]; then `want 5`, `state` or `stop` and Enter."""
 import ctypes, json, os, queue, re, subprocess, sys, threading, time, urllib.request; from ctypes import wintypes as w; from pathlib import Path
-FIRST = (2, 3, 4, 5, 6); MORE = (20, 21, 22, 23, 24, 25); MOST = len(FIRST) + len(MORE)      # with one person twelve, a full match of six against six. D1_MORE (tests): five wanted, and six more by themselves for such a list, as in bots.py
+sys.path.append(str(Path(__file__).resolve().parent.parent / 'server')); import numbering
+FIRST, MORE = numbering.BOTS[:5], numbering.BOTS[5:numbering.EACH]; MOST = len(FIRST) + len(MORE)      # with one person twelve, a full match of six against six. D1_MORE (tests): five wanted, and six more by themselves for such a list, as in bots.py
 EACH, FREE = 1.1, 3.0                                           # GB counted for a copy (measured 28 Dec 2026 with three in a Clash match: asks for 0.83 to 0.98, in memory 0.9 while loading, 0.13 to 0.25 while playing), and GB that must stay free for the person's game and the PC
 TOOLS = 'crew bots regroup roster people faces together player squad paths memory ground known netpack words team mood wits medic afoot lessons threat bar brain hands wheel'.split()      # the programs this needs, and what of server/data beside the server's own: for the packing of a release, and tools/crewtest.py plays with these alone
 DATA = ('ground.bin', 'zones', 'places.json', 'names.json', 'roster.json', 'faces.json', 'rift.json', 'control.json')
@@ -40,7 +41,7 @@ class Crew:
     def deal(s, l):
         """Only these numbers are ours: on a star somebody else brings the rest. (): all of them."""
         with s.lock:
-            s.numbers = tuple(int(n) for n in l if int(n) in (*FIRST, *MORE)); s.weighed = -1e9
+            s.numbers = tuple(int(n) for n in l if int(n) in numbering.BOTS); s.weighed = -1e9
             if s.wish and s.p and s.p.poll() is None: s._tell()
     def want(s, n):
         """So many from now on. How good each one is comes from the name (squad.py skill())."""
@@ -112,7 +113,7 @@ class Crew:
                 if s.next is not None and time.monotonic() >= s.next: s.next = time.monotonic() + 30; s._start()
 def sweep(root):
     """What a killed crew leaves lying about."""
-    for f in (*(root / 'logs').glob('.nowfar*'), *(root / 'logs' / 'crew').glob('far*.server.log'), *(root / 'logs' / f'.now{n}' for n in (*FIRST, *MORE)), root / 'logs' / 'seq' / 'more.off', *(root / f'user{n}' / x for n in (*FIRST, *MORE) for x in ('closet.txt', 'lineup.now'))):
+    for f in (*(root / 'logs').glob('.nowfar*'), *(root / 'logs' / 'crew').glob('far*.server.log'), *(root / 'logs' / f'.now{n}' for n in numbering.BOTS), root / 'logs' / 'seq' / 'more.off', *(root / f'user{n}' / x for n in numbering.BOTS for x in ('closet.txt', 'lineup.now'))):
         try: f.unlink()
         except OSError: pass
 
@@ -272,7 +273,7 @@ class Serve:
         s.root, s.person, s.standin = root, person, game; s.n = 0; s.copies = {}; s.head = None; s.playing = (); s.changed = 0; s.last = 0; s.said = None; s.words = ''; s.off = 0; s.big = s.small = 0; s.tried = -1e9; s.seated = set(); s.orders = queue.Queue(); s.live = []; s.lock = threading.Lock(); s.spare = 0; s.due = []; s.limit = 99, False, ''
         sys.argv = ['bots.py']; sys.path.insert(0, str(root / 'tools')); os.chdir(root); import bots, regroup, roster, together
         s.b, s.g, s.r, s.t = bots, regroup, roster, together; bots.CREW = ''; s.cycle = bots.Cycle(); import bar; s.bar = bar.Seats(roster, s.open, bots.PEOPLE, s.say); s.cycle.other = s.bar.another; s.watch = bots.Watch(); s.heads = bots.Heads()
-        regroup.C = []; regroup.ASK = person; regroup.BOTS = (*FIRST, *MORE); regroup.LEAD = False; regroup.MENUS = False; regroup.WAITS = True; regroup.QUICK[0] = True; regroup.a.clear(); roster.TELL = lambda n, l: regroup.live(n, l); s.group = regroup.Group()
+        regroup.C = []; regroup.ASK = person; regroup.BOTS = numbering.BOTS; regroup.LEAD = False; regroup.MENUS = False; regroup.WAITS = True; regroup.QUICK[0] = True; regroup.a.clear(); roster.TELL = lambda n, l: regroup.live(n, l); s.group = regroup.Group()
         (root / 'logs' / 'crew').mkdir(parents=True, exist_ok=True); (root / 'logs' / 'seq').mkdir(exist_ok=True)
     say = staticmethod(lambda t: print(time.strftime('%H:%M:%S'), t, flush=True))
     # -- one copy
@@ -298,9 +299,9 @@ class Serve:
         d = json.loads((s.root / 'start' / 'account.json').read_text(encoding='utf-8')); s.r.put(d, f'user{n}', 'account.json')
     def environ(s, n=None):
         e = {k: v for k, v in os.environ.items() if not k.startswith('D1_') and k not in ('STAND_IN', 'LIST', 'MAP', 'PLAYERS', 'CREW', 'PIC', 'PICTURE', 'WAIT', 'KNOWN', 'MERGE', 'MEMORY', 'EARLY', 'BOT_MEMORY') or k in KEEP}; e['D1_PERSON'] = str(s.person); e.setdefault('D1_CRUCIBLE_ONLY', '1')      # test players play in the Crucible and nowhere else: nothing of what lies outside (server/switches.py)
-        if n is None: e['D1_WITH'] = ','.join([*map(str, sorted({s.person, *FIRST, *MORE})), *(f'far{k}' for k in (*range(7, 12), *range(26, 32)) if k != s.person)]); return e      # whose logs player.py reads; far..: Far
+        if n is None: e['D1_WITH'] = ','.join([*map(str, sorted({s.person, *numbering.BOTS})), *(f'far{k}' for k in numbering.PEOPLE if k != s.person)]); return e      # whose logs player.py reads; far..: Far
         u = s.root / f'user{n}'; e.update(D1_ME=str(n), D1_RUN=f'run{n}', D1_USERDIR=f'user{n}', D1_USER=str(u), D1_GAME=str(s.root / 'game' / 'mount'), D1_LIVE='1', D1_LIVE_PORT=str(s.g.LIVE + n), D1_NO_RENDER='1', D1_PICTURES=os.environ.get('D1_PICTURES', '30'), D1_CARGODROP='1', D1_SPIN='0', D1_SOUND='0', D1_QUIET='1', D1_REPORT='0', D1_CLOCK='0', D1_START_WAIT='5', D1_MIN_PLAYERS=str(max(2, s.n + 1)), D1_PRESS=presses(), D1_OWN=str(u / 'own.txt'),
-                                                D1_WITH=','.join(map(str, (1, *sorted({s.person, *range(2, 12), *range(26, 32), *MORE} - {1})))))      # 1 first: test players come to people and make no group of their own (server/activity.py, without D1_PARTY)
+                                                D1_WITH=','.join(map(str, (1, *sorted({s.person, *numbering.PEOPLE, *numbering.BOTS} - {1})))))      # 1 first: test players come to people and make no group of their own (server/activity.py, without D1_PARTY)
         try: e['D1_PLAYER'] = str(json.loads((u / 'player.json').read_text(encoding='utf-8')).get('name', ''))
         except (OSError, ValueError): pass
         e.update({k: os.environ[k] for k in ('D1_CLOCK', 'D1_AHEAD') if k in os.environ}); return e      # a clock asked for (tests) comes through. Until 29 Dec 2026 both were dropped here without a word, and a test of days to come had shown the page without any clock

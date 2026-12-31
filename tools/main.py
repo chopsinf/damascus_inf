@@ -4,7 +4,7 @@ It talks to the exe in lines: PROGRESS percent text | NOTE text | OPEN folder-or
     app/ is R here, the folder above it is where the person puts the two folders of the game. Made here: game/made (both put together, tools/gamefiles.py), game/mount (a link to it), run/, user/, logs/, and the names and pictures in server/data.
 For tests: D1_NET, D1_NOBOX=1 (no message boxes), D1_ONLY_PREPARE=1 (stops before the game)."""
 import _winapi, ctypes, hashlib, json, os, re, secrets, shutil, subprocess, sys, threading, time, traceback; from ctypes import wintypes as w; from pathlib import Path
-R = Path(__file__).resolve().parent.parent; OUT = R.parent; U = R / 'user'; RUN = R / 'run'; EXE = 'tiger_release_final.exe'; PEOPLE = (*range(7, 12), *range(26, 32)); NET = f"127.0.{os.environ.get('D1_NET', '0')}."; HIDDEN = 0x08000000
+R = Path(__file__).resolve().parent.parent; OUT = R.parent; U = R / 'user'; RUN = R / 'run'; EXE = 'tiger_release_final.exe'; sys.path.append(str(R / 'server')); import numbering; PEOPLE = numbering.OLD; NET = f"127.0.{os.environ.get('D1_NET', '0')}."; HIDDEN = 0x08000000
 VC2012 = 'https://www.microsoft.com/download/details.aspx?id=30679'
 class Stop(Exception):
     """Something only the person can put right. open: a folder or a page that helps."""
@@ -150,7 +150,7 @@ def person():
     try: import party; return party.identity(str(U)), party.number(str(U)), party
     except ImportError as e:
         log('without party.py:', e); f = U / 'number.txt'; n = f.read_text().strip() if f.exists() else ''
-        if not n.isdigit() or int(n) not in PEOPLE: n = str(secrets.choice(PEOPLE)); put(f, n)
+        if not n.isdigit() or int(n) not in numbering.PEOPLE: n = str(secrets.choice(PEOPLE)); put(f, n)
         f = U / 'who.txt'; f.exists() or put(f, secrets.token_hex(16)); return f.read_text().split()[0], int(n), None
 
 # ---- beginning
@@ -215,7 +215,7 @@ def play(who, me, party, join=''):
     """One run of the game. -> the text to join with when it has to start again under another number (AGAIN: under the same), else None."""
     import together
     if together.taken(NET + str(me)): raise Stop('The game is still running from before, or is just ending. Wait half a minute and try again. If that does not help, restart the PC.')
-    progress(96, 'Starting the game ...'); say('NOTE', ''); e = dict(os.environ, D1_ME=str(me), D1_RUN='run', D1_USERDIR='user', D1_LIVE='1', D1_LIVE_PORT=str(8096 + me), D1_WITH=','.join(map(str, (*range(1, 12), *range(20, 32)))), D1_START_WAIT='5', D1_WHO=who)
+    progress(96, 'Starting the game ...'); say('NOTE', ''); e = dict(os.environ, D1_ME=str(me), D1_RUN='run', D1_USERDIR='user', D1_LIVE='1', D1_LIVE_PORT=str(8096 + me), D1_WITH=','.join(map(str, sorted({1, *numbering.PEOPLE, *numbering.BOTS}))), D1_START_WAIT='5', D1_WHO=who)
     if not e.get('D1_NET'): [e.pop(k, None) for k in ('D1_PRESS', 'D1_QUIET', 'D1_NO_RENDER', 'D1_MIN_PLAYERS')]
     crew = p = None; b = box(); kept = [0, False]; came = False; look = 0; os.environ.pop('D1_LOGBOX', None); since = time.time() - 1
     if b and b.on(): os.environ['D1_LOGBOX'] = str(OUT / 'logs')      # bridge.py: where a guest's package lies, and where the host's PC puts those of friends

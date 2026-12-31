@@ -14,7 +14,7 @@ if [ "$(id -u)" = 0 ]; then
     fi
     # root runs these copies: they belong to root and nobody else can change them
     /usr/bin/install -d -o root -g wheel -m 755 "$S" && /usr/bin/install -o root -g wheel -m 755 "$M/loopback.sh" "$S/loopback.sh" && /usr/bin/install -o root -g wheel -m 644 "$M/local.damascus.loopback.plist" "$L" && /bin/launchctl bootstrap system "$L" || { echo "That did not work."; exit 1; }
-    sleep 2; n=$(/sbin/ifconfig lo0 | grep -c "inet 127\."); [ "$n" -ge 62 ] && echo "Done: $n addresses, now and after every restart." || { echo "Only $n addresses are there."; exit 1; }
+    sleep 2; n=$(/sbin/ifconfig lo0 | grep -c "inet 127\."); [ "$n" -ge 508 ] && echo "Done: $n addresses, now and after every restart." || { echo "Only $n addresses are there."; exit 1; }
     exit 0
 fi
 A=$HOME/Library/LaunchAgents; U=gui/$(id -u); mkdir -p "$A"

@@ -1,22 +1,12 @@
-**You earn it now: experience, upgrades, bounties and quests outside the Crucible.**
+**More people and more bots on a star.**
 
-**Leveling and gear**
-- Kills of enemies give experience in missions and strikes.
-- Guns and armor you find from now on start without their upgrades. You earn them by playing and pay for them with materials. What you already have stays as it is, and what the Enclave makes comes complete.
-- Upgrade materials: harvest them on patrol, buy 20 for 10 marks from the vendors, take gear apart, or buy 5 Weapon Parts or Armor Materials for 250 Glimmer.
-- Finishing a step of a quest gives experience.
-- Missions give no Glimmer any more, as in the original.
+**Stars**
+- Up to 50 people can be on one star at a time, before it was 10. A star on a Mac needs one more step for that, described in "MAKE YOUR OWN STAR.md". Until then it has room for 18.
+- Up to 44 bots on one star, before it was 11. The PCs of its members bring them, up to 11 each.
+- Invitations from before this version no longer work. Your access key and your characters stay.
 
-**Bounties and quests**
-- Bounties and many quest steps outside the Crucible count now: kills of enemies and strikes. The bars move while you play.
-- SIVA bounties count medals from SIVA Crisis Strikes.
-- The bounty board only offers bounties that can be finished. The others come back when they work. What you carry stays with you.
-
-**Missions and strikes**
-- A new Guardian starts the first mission without a gun and finds the rifle and the second gun there, as in the original.
-- The score page of the SIVA Crisis Strikes and of the Nightfalls of Rise of Iron showed 0 kills. It should show yours now.
-
-**New and little played yet:** experience on patrol, whole SIVA strikes and those score pages were only simulated or tried in part. Tell us when a number looks wrong.
+**Leveling**
+- When you unlock an upgrade, the game tells you.
 
 **Known**
 - Some quests still stop at a step that isn't built yet, most often those from Tyra Karn, Cayde-6, Banshee-44, Zavala and Eris Morn. A few bounties you already carry may stay at 0 too.

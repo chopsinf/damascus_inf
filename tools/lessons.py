@@ -15,7 +15,8 @@ import sys, os, subprocess, types, gzip, zlib, json, math, random, threading, ti
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); HZ = 10; MOST = 200; MIN = 60      # MIN: seconds a match has to last to be kept
 TOLD = {'HEAD': ('', 'map', 'mode', ''), 'ROW': ('', 'where you stand', 'where you stand', 'where you stand', 'your health', 'crouching', 'shots', 'when the bots can see you'), 'GUN': 'the gun in your hands', 'T': '', 'K': 'kills', 'G': 'your team', 'B': 'your class, subclass, kinds of guns', 'B SKILLS': 'your active skills', 'B ARMOUR': 'what your exotic armor does', 'NAME': 'date and time'}      # everything that is written down of a person -> how the question names it (main.py ASK). A new kind of thing goes in here and into the question; tools/lessonstest.py looks at a recording and at both
 KINDS = (('melee', '1389b1ca', '1de23d6a', 'fb76245a'), ('super', '7225dcf5'), ('grenade', '2454d47c'), ('heavy', 'e73c1b15'), ('auto rifle', 'd0945716'), ('hand cannon', '2d48c7c1'), ('pulse rifle', '4fc93b16'), ('scout rifle', '10657965'), ('shotgun', '461f4620'), ('sniper', 'f56f6e6e'), ('fusion', '421ef1ad'), ('sidearm', 'cc4f434d'))
-PERSON = lambda n: n is not None and (n == 1 or 7 <= n < 12 or 26 <= n < 32)      # the numbers of people; all others are test players
+sys.path.append(os.path.join(R, 'server')); import numbering
+PERSON = lambda n: n == 1 or n in numbering.PEOPLE      # the numbers of people; all others are test players
 def wanted(root=R):
     """-> megabytes to keep, or 0: nothing is written."""
     for d in ('user', os.path.join('mac', 'user')):      # a PC, a star

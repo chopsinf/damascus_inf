@@ -2,7 +2,7 @@
 roster.py COPIES [SEED [MATCH]] : seats new ones in these copies (writes userN/account.json, player.json, own.txt and who.json, which tools/squad.py reads), classes too. Only for copies of test players, never copy 1.
 roster.py another COPIES : the same between two matches in the running games, each in the class it has."""
 import sys, os, json, random, time; R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, os.path.join(R, 'tools')); import faces; PLACE = {5263: 7, 2156: 7, 6314: 7}; HEAVY = (6323, 5084, 7378)      # Gjallarhorn, Truth, Harrowed Qullim's Terminus
-SEATS = (*range(2, 7), *range(20, 26))      # one crowd for all of these, so that nobody of a match is like another
+sys.path.append(os.path.join(R, 'server')); import numbering; SEATS = numbering.BOTS      # one crowd for all of these, so that nobody of a match is like another
 def identity(raw, cls, face=None):
     """The character's 50 bytes with another class (bits 19..26 of the message; 128 = Titan, 129 = Hunter, 130 = Warlock), and with a race, gender and face of its own if there is one (tools/faces.py). FACES=0: all keep the one they have."""
     if face and os.environ.get('FACES') != '0': raw = faces.put(raw, face)

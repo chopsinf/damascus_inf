@@ -95,7 +95,7 @@ def matchmaking(t, b):
         def left(l, reason, was): [why.__setitem__(a["copy"], reason) for a in was if a not in l]; return l
         l = left([a for a in l if lineup.rank(a["copy"]) < lineup.rank(near.ME)], "comes after us", l)      # only those below oneself: two who found each other both went on hosting, for up to 20 s; so the lowest number hosts, the user when they play
         if near.PARTY: own = {a["session"] for a in list(near.ADS.values())}; l = left([a for a in l if a["session"] not in own and (not star or a["copy"] in star) and (a["copy"] != lineup.boss() or lineup.boss() == lineup.person())], "our own, or not of our group", l)      # a host without a game only repeats what whoever brings the bots offers (near.py "ads"), for older versions
-        ours = (*range(2, 7), *lineup.MORE)
+        ours = near.HELP
         if near.ME in ours and near.PARTY: l = left([a for a in l if a["copy"] not in ours and (a["copy"] in star[:1] or a["copy"] == lineup.person() or not near.party().get("carrier") or near.ask(a["copy"], "seek") is not None)], "a test player, and so are we", l)      # with a host without a game a match may be held by somebody whose version cannot tell our heads how it goes (tools/crew.py Far)
         elif near.ME in ours and (os.environ.get("D1_WITH") or "1").split(",")[0] == "1": l = left([a for a in l if a["copy"] not in ours], "a test player, and so are we", l)      # the user's test players come to people only: a group of their own took up to 40 s to merge with the user's
         c = lineup.view()

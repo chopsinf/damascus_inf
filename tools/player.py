@@ -4,7 +4,8 @@ player.py COPIES=7,8 [SECS=600] [SKILL=K: all of them that good, for a test; els
 Legs: the way over walked cells; every step is checked, without ground there is no step. Eyes: only what is in front or loud. Head: look for them, fight, get behind something when hurt, come back."""
 import sys, os, re, json, glob, time, heapq, math, random, threading, traceback, collections; R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, os.path.join(R, 'tools'))
 import squad, memory, ground, words, team, mood, wits, medic, threat, wheel; from squad import up, wrap, step, dist, EYE, HEAD, CHEST
-BOTS = {p['name'] for n in (*range(2, 14), *range(20, 26)) if n != 7 and (p := squad.person(n)) and 'name' in p}      # their lines are no orders
+sys.path.append(os.path.join(R, 'server')); import numbering
+BOTS = {p['name'] for n in (*range(2, 14), *numbering.BOTS) if n != 7 and (p := squad.person(n)) and 'name' in p}      # their lines are no orders
 EARLY = os.environ.get('EARLY')                      # test: do they open a crate that is still shut?
 SUPERS = dict(striker=(5.5, 0, 'once'), defender=(12, 0, 'shield'), sunbreaker=(24, 12, 'throw'), gunslinger=(34, 8, 'throw'), nightstalker=(26, 0, 'once'), bladedancer=(9, 10, 'blade'), voidwalker=(22, 0, 'once'), sunsinger=(16, 9, 'grenades'), stormcaller=(13, 11, 'blade'))      # how near, how many seconds it lasts, how it is used
 import afoot      # his own way where none is known
@@ -1113,7 +1114,7 @@ class Player(threading.Thread):
     def passed(s): return s.__dict__.setdefault('passed_', {})      # whom not to try again until when
     def people(s):
         """Seats of my team where a person sits."""
-        seat = s.crates.seats.get(s.crates.now, {}) if s.crates else {}; return {i for i, n in list(seat.items()) if n == 1 or 7 <= n < 12 or n > 25} - {s.num} if seat.get(s.num) == s.n else set()
+        seat = s.crates.seats.get(s.crates.now, {}) if s.crates else {}; return {i for i, n in list(seat.items()) if n == 1 or n in numbering.PEOPLE} - {s.num} if seat.get(s.num) == s.n else set()
     def pick(s, now, feet, T, pals):
         """Somewhere people go often, 12 to 45 m away, not where one just was, and not where a friend is going."""
         s.picked = now
@@ -1191,7 +1192,7 @@ def main():
     while not world.name and time.time() < end: world.look(); time.sleep(.5)
     g = ground.load(world.name, seeds); print(world.name, 'usable cells', len(g.good), flush=True)
     if len(g.good) < 150: print('nobody has walked this map yet: no bots here'); return
-    for n in (*range(2, 14), *range(20, 26)):
+    for n in (*range(2, 14), *numbering.BOTS):
         if n not in copies and str(n) in os.environ.get('D1_WITH', '').split(','): BOTS.discard((squad.person(n) or {}).get('name'))      # a test: nobody of ours has this one, so it is the person
     crates = Crates(copies); crates.look(); threading.Thread(target=lambda: [(time.sleep(.4), crates.look()) for _ in iter(int, 1)], daemon=True).start()
     voice = collections.defaultdict(words.Words) if os.environ.get('D1_CHAT') != '0' else None

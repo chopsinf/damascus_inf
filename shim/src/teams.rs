@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! With the friend or against them. The group leader's game gives out the teams (exe+C587C0, which asks exe+C58A90 for one team per player and writes them into the group's list).
 //! This does the same and then, if user/friend.txt says "with" or "against", lets the friend and a test player change places, so both sides stay as many as they were.
-//! Test players are those on 127.0.0.2 to 127.0.0.6 and 127.0.0.20 to 127.0.0.25 (6v6); everybody else is a person. Somebody who comes into a running match gets the team the game gives them: nobody is moved in the middle of it.
+//! Test players are those on 127.0.0.2 to 127.0.0.6, 127.0.0.20 to 127.0.0.25 (6v6) and from 127.0.0.64 on; everybody else is a person. Somebody who comes into a running match gets the team the game gives them: nobody is moved in the middle of it.
 use super::*;
-fn ours(n: u8) -> bool { (2..7).contains(&n) || (20..26).contains(&n) }
+fn ours(n: u8) -> bool { (2..7).contains(&n) || (20..26).contains(&n) || n >= 64 }      // server/numbering.py
 fn me() -> u8 { env("D1_ME").and_then(|x| x.parse().ok()).unwrap_or(1) }
 /// The user's choice. A test player may be the one who leads the group: it asks the user's file, too.
 pub fn file() -> String { theirs("friend.txt") }
@@ -17,7 +17,7 @@ fn wished(t: &str, party: bool) -> usize { match t.trim() { "with" => 1, "agains
 /// The number of the person whose game it is. The user's PC was always number 1; with D1_PARTY=1 it is whoever hosts, and oneself when nobody does.
 fn person() -> u8 { if !pages::friends::on() { return 1 } let own = env("D1_PERSON").and_then(|x| x.parse().ok()).unwrap_or(if ours(me()) { 1 } else { me() }); match party().person { 0 => own, n => n } }
 /// The address in a peer's record (0x168 bytes), 127.a.b.c.
-unsafe fn who(p: usize) -> Option<[u8; 4]> { let b = std::slice::from_raw_parts(p as *const u8, 0x168); b.windows(4).step_by(1).find_map(|w| if w[0] == 127 && w[1] == 0 && w[2] < 4 && w[3] > 0 && w[3] < 32 { Some([w[0], w[1], w[2], w[3]]) } else if w[3] == 127 && w[2] == 0 && w[1] < 4 && w[0] > 0 && w[0] < 32 { Some([w[3], w[2], w[1], w[0]]) } else { None }) }
+unsafe fn who(p: usize) -> Option<[u8; 4]> { let b = std::slice::from_raw_parts(p as *const u8, 0x168); b.windows(4).step_by(1).find_map(|w| if w[0] == 127 && w[1] == 0 && w[2] < 4 && w[3] > 0 && w[3] < 255 { Some([w[0], w[1], w[2], w[3]]) } else if w[3] == 127 && w[2] == 0 && w[1] < 4 && w[0] > 0 && w[0] < 255 { Some([w[3], w[2], w[1], w[0]]) } else { None }) }
 /// Entries: which team, is it me, is it a test player. Changes places where that helps.
 pub fn arrange(t: &mut [i32], me: usize, bot: &[bool], wish: usize) -> usize {
     let mut n = 0; for f in 0..t.len() { if f == me || bot[f] || wish == 0 || (t[f] == t[me]) == (wish == 1) { continue }
