@@ -174,6 +174,8 @@ fn run(l: &str) -> String {
         "relief" => vk::RELIEF.store((a.get(1) == Some(&"1")) as u32, Relaxed),
         // back 0/1: a texture nobody drew with for a while is looked at at once; how often that found another one there
         "back" => { if let Some(x) = a.get(1) { vk::BACK[0].store((*x != "0") as u32, Relaxed); } return format!("looked at at once: {}, another texture found {} times", vk::BACK[0].load(Relaxed), vk::BACK[1].load(Relaxed)) }
+        // heirs 0/1: a new reflection takes the image of an old one
+        "heirs" => { if let Some(x) = a.get(1) { vk::HEIRS[0].store((*x != "0") as u32, Relaxed); } return format!("reflections: on {}, {} took an old image, {} let go", vk::HEIRS[0].load(Relaxed), vk::HEIRS[1].load(Relaxed), vk::HEIRS[2].load(Relaxed)) }
         "memory" => { if a.len() > 1 { pool::LIMIT.store(num(1, 0) << 20, Relaxed); } return pool::told() }
         "sizes" => vk::SIZES.store((a.get(1) == Some(&"1")) as u32, Relaxed),
         "shelf" => vk::SHELF.store((a.get(1) == Some(&"1")) as u32, Relaxed),

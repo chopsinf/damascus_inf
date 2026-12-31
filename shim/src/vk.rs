@@ -201,6 +201,21 @@ fn unlooked(frame: u64, seen: u64, still: u64, turn: u64, b: u64) -> (bool, bool
     for f in 1000..1008 { assert_eq!(unlooked(f, f - 1, 100, 0, 1), (f % 8 != 0, true)); assert!(!unlooked(f, 500, 100, 0, 1).1, "away for long: never as it is"); }      // drawn all the time: in its turn
     assert!(!unlooked(120, 119, 100, 0, 1).0, "changed a moment ago"); assert!(unlooked(1001, 997, 100, 0, 1).1 && !unlooked(1001, 996, 100, 0, 1).1); assert!(unlooked(4001, 3985, 100, 0, 4).1);
 }
+/// Reflections (cubes) come to a new address nearly every time, two or three a second, and each got an image of its own that stayed until the whole store was full: 3,000 of them in 25 minutes of patrol, 3 GB on the second PC (31 Dec 2026), 10 GB in an evening of matches.
+/// Now a new one takes the image of an old one of its kind, as all other textures do, and what nobody has drawn with for two minutes goes, one every fourth picture. D1_HEIRS=0, `heirs 0` on the live link: as before. HEIRS[1]: taken over, [2]: let go.
+pub static HEIRS: [AtomicU32; 3] = [AtomicU32::new(1), AtomicU32::new(0), AtomicU32::new(0)];
+/// All that has to be the same: size, format, levels, tiling, type and layers. Everything but the address and the way channels are chosen (views know that themselves).
+fn cube_kind(k: &[u32; 7]) -> Option<[u32; 4]> { (k[5] == 1 && k[6] == 0 && k[3] >> 28 == 11).then_some([k[1] & 0x3ff0_0000, k[2], k[3], k[4]]) }
+/// The one that has not been drawn with for longest, if that is at least `long` pictures of the game.
+fn heir<'a>(all: impl Iterator<Item = (&'a [u32; 7], u64)>, kind: Option<[u32; 4]>, frame: u64, long: u64) -> Option<[u32; 7]> {
+    all.filter(|(k, seen)| *seen != u64::MAX && seen + long <= frame && cube_kind(k).is_some_and(|c| kind.is_none_or(|w| w == c))).min_by_key(|x| x.1).map(|x| *x.0)
+}
+#[cfg(test)] #[test] fn an_old_reflection_gives_its_image_to_a_new_one_of_its_kind() {
+    let cube = |a: u32, fmt: u32, size: u32, w3: u32| [a, fmt << 20 | a >> 28, size, 11 << 28 | w3, 6, 1, 0]; let l = [(cube(1, 35, 100, 0x7_0000), 50u64), (cube(2, 35, 100, 0x7_0000), 20), (cube(3, 10, 100, 0x7_0000), 1), (cube(4, 35, 200, 0x7_0000), 1), (cube(5, 35, 100, 0x6_0000), 1), (cube(6, 35, 100, 0x7_0000), u64::MAX),
+        ([7, 35 << 20, 100, 10 << 28 | 0x7_0000, 6, 1, 0], 1), ([8, 35 << 20, 100, 11 << 28 | 0x7_0000, 6, 0, 3], 1)];      // a table of colours; one with levels
+    let want = cube_kind(&cube(0xf000_0009, 35, 100, 0x7_0000)); let find = |kind, frame, long| heir(l.iter().map(|x| (&x.0, x.1)), kind, frame, long).map(|k| k[0]);
+    assert_eq!(find(want, 1000, 900), Some(2), "the oldest of the same kind, whatever its address"); assert_eq!(find(want, 1000, 960), Some(2)); assert_eq!(find(want, 1000, 981), None, "drawn with too lately"); assert_eq!(find(None, 1000, 981), Some(3), "any cube"); assert_eq!(cube_kind(&l[6].0), None); assert_eq!(cube_kind(&l[7].0), None);
+}
 fn allowed(room: u64, kept: u64, idle: u64, used: u64, share: u64) -> u64 { if share == 0 { return room } (kept + idle + share / 100 * 92).saturating_sub(used).max(512 << 20).min(room) }
 #[cfg(test)] mod allow { use super::allowed;
     #[test] fn the_store_follows_what_windows_allows() { const M: u64 = 1 << 20;
@@ -259,7 +274,7 @@ impl Vk {
         if gcn::ubo() & 1 != 0 { let ps = [vk::DescriptorPoolSize { ty: vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC, descriptor_count: 2 }]; let pool = v.dev.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&ps), None)?; let set = v.dev.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&[dsl_blocks]))?[0];
             let bi = [vk::DescriptorBufferInfo { buffer: v.fa_buf, offset: 0, range: 16384 }]; let w: [_; 2] = std::array::from_fn(|i| vk::WriteDescriptorSet::default().dst_set(set).dst_binding(i as u32).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC).buffer_info(&bi)); v.dev.update_descriptor_sets(&w, &[]); v.rec.blocks(set, v.fa_dev); }
         l!("RENDERER constants: way {} (D1_UBO)", gcn::ubo());
-        if env("D1_RELIEF").is_some_and(|x| x == "0") { RELIEF.store(0, Relaxed); } if env("D1_BACK").is_some_and(|x| x == "0") { BACK[0].store(0, Relaxed); } if let Some(n) = env("D1_TEST_MEMORY").and_then(|x| x.parse::<u64>().ok()) { pool::LIMIT.store(n << 20, Relaxed); l!("TEST AID D1_TEST_MEMORY: images get {n} MB at most"); }
+        if env("D1_RELIEF").is_some_and(|x| x == "0") { RELIEF.store(0, Relaxed); } if env("D1_BACK").is_some_and(|x| x == "0") { BACK[0].store(0, Relaxed); } if env("D1_HEIRS").is_some_and(|x| x == "0") { HEIRS[0].store(0, Relaxed); } if let Some(n) = env("D1_TEST_MEMORY").and_then(|x| x.parse::<u64>().ok()) { pool::LIMIT.store(n << 20, Relaxed); l!("TEST AID D1_TEST_MEMORY: images get {n} MB at most"); }
         let small = env("D1_TEST_CARD").and_then(|x| x.parse::<u64>().ok()).unwrap_or(0); if small != 0 { even::SMALL.store(small, Relaxed); l!("TEST AID D1_TEST_CARD: this card counts as one of {small} MB"); }
         let follow = env("D1_BUDGET").is_some_and(|x| x != "0"); if follow || small != 0 { even::watch(follow); }
         v.room = env("D1_TEXTURES_MB").and_then(|x| x.parse::<u64>().ok()).map(|x| x << 20).unwrap_or_else(|| (0..v.mem.memory_heap_count as usize).map(|i| v.mem.memory_heaps[i]).filter(|h| h.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL)).map(|h| h.size).max().unwrap_or(8 << 30).min(if small == 0 { u64::MAX } else { small << 20 }) / 100 * 55);
@@ -677,6 +692,9 @@ impl Vk {
         if !fresh && self.texs.get(&key).map(|x| x.hash) != Some(sum) {
             let len: usize = maps.iter().map(|m| (m.len() * b + 255) & !255).sum(); if len + 4096 > UP_SEG { return None } if self.up_off + len + 256 > self.up_end() { self.roll(); }
             let (d, layers) = if ty == 10 { (n, 1) } else { (1, 6) };
+            // Filled in whole below, after a full stop of the chip, exactly as when the game changes one in its place.
+            if HEIRS[0].load(Relaxed) == 1 && !self.texs.contains_key(&key) { if let Some(k) = cube_kind(&key).and_then(|w| heir(self.texs.iter().map(|(k, t)| (k, t.seen)), Some(w), self.frame, 30 * pace::rate() as u64)) {
+                let mut t = self.texs.remove(&k).unwrap(); self.quick.remove(&k); self.spans.remove(&k); self.quick.remove(&key); t.hash = 0; t.seen = u64::MAX; self.texs.insert(key, t); HEIRS[1].fetch_add(1, Relaxed); } }
             if !self.texs.contains_key(&key) {
                 let _pc = prof::scope(14); let img = self.dev.create_image(&vk::ImageCreateInfo::default().image_type(if ty == 10 { vk::ImageType::TYPE_3D } else { vk::ImageType::TYPE_2D }).format(fmt).extent(vk::Extent3D { width: w, height: h, depth: d }).mip_levels(many).array_layers(layers).samples(vk::SampleCountFlags::TYPE_1).usage(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST).flags(if ty == 11 { vk::ImageCreateFlags::CUBE_COMPATIBLE } else { Default::default() }), None).ok()?;
                 // From our own pieces, as all streamed textures: a match brings a new cube about eight times a second, and each asked the driver for memory (30 Dec 2026). D1_CUBES=1 turns it on (no gain shown on 30 Dec).
@@ -1126,6 +1144,7 @@ impl Vk {
             let mut v: Vec<_> = self.texs.iter().filter(|(_, t)| t.seen != u64::MAX && t.seen + 2 * pace::rate() as u64 <= self.frame).map(|(k, t)| (t.seen, *k, t.im.size)).collect(); v.sort_by_key(|x| x.0); let mut left = all; self.old.clear(); for (_, k, size) in v { if left <= goal { break } left -= size; self.old.push(k); } self.old.reverse();
             l!("RENDERER textures: {} MB, letting go of {}{}", all >> 20, self.old.len(), if short { " (memory was short)" } else { "" }); } }
         for _ in 0..if self.old.len() > 400 { 30 } else { 12 } { let Some(k) = self.old.pop() else { break }; if !self.texs.get(&k).is_some_and(|t| t.seen + 2 * pace::rate() as u64 <= self.frame) { continue } self.drop_tex(k); } // a few per frame, so that nobody notices
+        if HEIRS[0].load(Relaxed) == 1 && self.frame % 4 == 1 { if let Some(k) = heir(self.texs.iter().map(|(k, t)| (k, t.seen)), None, self.frame, 120 * pace::rate() as u64) { self.drop_tex(k); HEIRS[2].fetch_add(1, Relaxed); } }
         if self.frame % 60 == 0 { IDLE.store(self.pool_.idle(), Relaxed); STORED.store(self.texs.values().map(|t| t.im.size).sum(), Relaxed); }
     }
     /// Show the surface the game asked for, scaled to the window.
