@@ -98,18 +98,27 @@ def posts():
 def down(n):
     """Is copy n in a match and not alive at this moment? As its head sees it (tools/player.py tick())."""
     w = live(n, 'eyes').split(); return bool(w) and w[0].isdigit() and int(w[0]) < 40000 and (int(w[0]) > 700 or not any(p[2] == '1' for x in w[1:] if len(p := x.split(',')) > 7))
+PLAIN = ('clash', 'control', 'supremacy', 'zone')      # where nobody carries anything (as the Spark in Rift) and nobody is helped up: only there may one leave alive. In the mixed lists nobody knows which mode it is
+LONG, FAR = 12, 35      # seconds until a bot that does not die may also leave alive, and how far everybody has to be then
+def unseen(n):
+    """Is copy n alive with nobody near and nobody in its sight, friend or enemy? Then nobody sees it go."""
+    w = live(n, 'eyes').split(); l = [p for x in w[1:] if len(p := x.split(',')) > 7]; me = next((p for p in l if p[2] == '1'), None)
+    try:
+        if not me or int(w[0]) >= 300 or any(p[3] != '0' or sum((float(p[k]) - float(me[k])) ** 2 for k in (4, 5, 6)) < FAR ** 2 for p in l if p is not me): return False
+        r = [' '.join(f'{float(q[4])} {float(q[5])} {float(q[6]) + 1.4}' for q in (me, p)) for p in l if p is not me and p[1] == me[1]]; return not r or live(n, 'rays ' + ' '.join(r)).strip() == '1' * len(r)      # the game tells a line of sight only to enemies: for friends a wall has to be between
+    except ValueError: return False
 BIG = (0x40cb1b93, 0x8431e527, 0xc60ca719, 0xfef612a9)      # tools/bots.py More.BIG: one of these among several searches, and the six more are wanted
 class Group:
     """What the watcher remembers between two looks."""
     def __init__(s): s.now = None; s.new, s.since = None, 0; s.idle = {}; s.still = {}; s.slow = {}; s.seen = {}; s.sent = {}; s.watch = set(); s.lost = {}; s.thread = None
     def spare(s):
         """Beside the rest: who of ours stands in a big match while somebody else's search has no bots leaves it as people do, when it is down, if the star says so (server/star.py spare()): never in front of somebody."""
-        gone = {}
+        gone, since = {}, {}
         while True:
-            time.sleep(.4)
+            time.sleep(.4); since = {n: since.get(n, time.time()) for n in s.watch}
             for n in [n for n in C if n in s.watch and time.time() - gone.get(n, 0) > 15]:
                 try:
-                    if 'in_world' in where(n) and down(n) and ask(n, 'spare') == 'go': a = live(n, 'leave world').strip(); gone[n] = time.time() if not a.startswith('not') else 0; say(f'copy {n} is down and leaves for another match: {a[:60]}')
+                    if 'in_world' in where(n) and ((d := down(n)) or time.time() - since.get(n, 1e12) > LONG and theirs(n) in PLAIN and unseen(n)) and ask(n, 'spare') == 'go': a = live(n, 'leave world').strip(); gone[n] = time.time() if not a.startswith('not') else 0; say(f'copy {n} {"is down" if d else "is seen by nobody"} and leaves for another match: {a[:60]}')
                 except Exception as e: say(f'spare: {e!r}')
     def deal(s, p):
         """On a star: every bot has a list of its own, several searches get bots at the same time."""
@@ -120,13 +129,13 @@ class Group:
             w = LISTS.get(go.get(n)); astray = go and 'matchmaking' in at[n] and (n not in go or w and theirs(n) not in ('', w)); s.lost.setdefault(n, now) if astray else s.lost.pop(n, None)
             if astray and now - s.lost[n] >= (0 if n in go else 4) and now - s.sent.get(n, 0) > 10: out.append(n)      # nobody wants it: a look later, the next search may be a moment away
         if out: say(f'{out} leave the search'); s.sent.update(dict.fromkeys(out, now)); leave(out); at.update({n: where(n) for n in out})
-        for n in C: s.idle[n] = s.idle.get(n, time.time()) if 'setup:orbit' in at[n] else time.time()
+        for n in C: s.idle[n] = s.idle.get(n, time.time()) if at[n].startswith('setup:orbit since') else time.time()      # not while orbit still loads: "not in orbit" was the answer
         mend(at, s.still, s.slow); strand(at, s.seen, BOTS or C); by = {}
         for n in C:
-            if n in go and 'setup:orbit' in at[n] and time.time() - s.idle[n] > (1.5 if n in p['lent'] else 8 if QUICK[0] else 25): by.setdefault(LISTS.get(go[n]) or LIST[0], []).append(n)      # a private match: any list will do
+            if n in go and at[n].startswith('setup:orbit since') and time.time() - s.idle[n] > (.3 if n in p['lent'] else 8 if QUICK[0] else 25): by.setdefault(LISTS.get(go[n]) or LIST[0], []).append(n)      # a private match: any list will do
         if by:
             say(f'search: {by}'); l = [threading.Thread(target=lead, args=(v, k), daemon=True) for k, v in by.items()]; [x.start() for x in l]; [x.join(40) for x in l]; time.sleep(2 if QUICK[0] else 9)
-            for n in sum(by.values(), []): s.idle[n] = 0 if 'setup:orbit' in where(n) else time.time()
+            for n in sum(by.values(), []): s.idle[n] = 0 if where(n).startswith('setup:orbit since') else time.time()
         return True
     def turn(s):
         """One look, about every second and a half. False: the server that is asked does not answer."""

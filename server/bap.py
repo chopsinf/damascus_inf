@@ -6,7 +6,7 @@ Requests are answered strictly in order: the game only matches replies against i
 import json, time, hmac, importlib, os, socket, struct, threading
 import near, objects, activity, aes, fireteam, resets
 LOGIN_KEYS = (bytes(16), bytes(16))          # must equal the two keys in the sign-on reply (d1server.signon)
-SAVE = os.path.join(os.environ['D1_USER'], 'account.json') if os.environ.get('D1_USER') else None
+PUTTING = threading.Lock(); SAVE = os.path.join(os.environ['D1_USER'], 'account.json') if os.environ.get('D1_USER') else None
 ACCOUNT = 0xD100000000000001                 # our made-up account number
 NAMES = {0x1e: "greeting", 0x19: "login", 0x79: "register for updates", 0x12e: "register relay client", 0xfa: "echo", 0x0a: "world server request", 0x0c: "subscribe",
          0x0e: "unsubscribe", 0x12: "client config", 0x15: "purchased offers", 0x17: "account id translation", 0x20: "user message", 0xab: "telemetry", 0x2a: "matchmaking", 0x22: "skill", 0x06: "start activity host", 0x10: "find activity host", 0x1d: "challenge answer"}
@@ -144,10 +144,11 @@ class Talk:
         d = os.path.dirname(s.player.path or "") or "."; f = os.path.join(d, "closet.txt")
         lone = told = made = has = worn = seen = ship = first = had = None; again = peek = 0; n = int(time.time() * 10); fresh_at = 0
         def put(n, t):
-            with open(os.path.join(d, n + ".new"), "w", encoding="utf-8") as h: h.write(t)
-            for _ in range(20):
-                try: return os.replace(os.path.join(d, n + ".new"), os.path.join(d, n))
-                except OSError: time.sleep(.02)      # the page is reading it
+            with PUTTING:      # after a broken line the thread of the old connection may still be writing the same page
+                with open(os.path.join(d, n + ".new"), "w", encoding="utf-8") as h: h.write(t)
+                for _ in range(20):
+                    try: return os.replace(os.path.join(d, n + ".new"), os.path.join(d, n))
+                    except OSError: time.sleep(.02)      # the page is reading it
         import chat; crowd = None; crowd_at = 0
         try: os.remove(os.path.join(d, "peek.txt"))      # from a game that ended while one was looked at
         except OSError: pass

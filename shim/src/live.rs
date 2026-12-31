@@ -121,7 +121,7 @@ fn run(l: &str) -> String {
         "turns" => return turns::told(),      // how far the menus' character was turned
         "scope" => return mouse::scoped(),      // how much the sight enlarges, and the mouse's share
         "mnk" => { if a.get(1) == Some(&"hand") { return mouse::hand(num(2, 5)) } if a.len() > 1 { mouse::NATIVE.store(num(1, 1) != 0, Relaxed); } return mouse::state() }      // mnk 0/1: the game's help for sticks with the mouse too, as before
-        "kick" => mouse::KICK.store(num(1, 1) != 0, Relaxed),      // kick 0/1: does the mouse take off recoil the game would take back once more
+        "kick" => { mouse::KICK.store(num(1, 1) != 0, Relaxed); mouse::BOTS.store(num(2, 1) != 0, Relaxed) }      // kick 0/1: does the mouse take off recoil the game would take back once more
         "flat" => pages::FLAT.store(num(1, 1) != 0, Relaxed), "fov" => view::FOV.store(num(1, 0) as u32, Relaxed), "shape" => view::TRY.store(a.get(1).and_then(|x| x.parse::<f32>().ok()).map_or(0, |x| (x * 10000.0) as u32), Relaxed),      // degrees across; the window's shape as a test, 2.37
         "flow" => { vk::FLOW.store(1, Relaxed); }      // copies, clears and passes of the next frame
         "keep" => { vk::keep::OFF.store(a.get(1) == Some(&"off"), Relaxed); vk::keep::SOME.store(a.get(1) == Some(&"some"), Relaxed); }      // geometry in the graphics card's memory: for comparing in one scene

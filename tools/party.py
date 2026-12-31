@@ -18,12 +18,14 @@ import os, sys, time, json, re, socket, struct, subprocess, threading, queue, ha
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault('D1_PARTY', '1'); import bridge, starkeys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); PEOPLE = (*range(7, 12), *range(26, 32)); HELP = (*range(2, 7), *range(20, 26)); MOST, CALM = len(HELP), 180; PORT, TUNNEL = 31200, 24454      # where the bridge listens; where the tunnel delivers on this PC
+PUTTING = threading.Lock()
 def put(f, t):
     """Written whole and replaced: whoever reads it never sees half."""
-    with open(f + '.new', 'w', encoding='utf-8', newline='\n') as h: h.write(t)
-    for _ in range(40):
-        try: return os.replace(f + '.new', f)
-        except OSError: time.sleep(.02)      # somebody is reading it
+    with PUTTING:      # two threads with one file: one took the other's half-written one away (server/objects.py save(), 31 Dec 2026)
+        with open(f + '.new', 'w', encoding='utf-8', newline='\n') as h: h.write(t)
+        for _ in range(40):
+            try: return os.replace(f + '.new', f)
+            except OSError: time.sleep(.02)      # somebody is reading it
 def get(f):
     try:
         with open(f, encoding='utf-8-sig', errors='replace') as h: return h.read().strip()

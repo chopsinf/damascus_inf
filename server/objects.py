@@ -422,7 +422,7 @@ def read_rolls():
     f = os.path.join(HERE, "data", "rolls.json")
     if not os.path.exists(f): return {}
     with open(f, encoding="utf-8") as h: return {int(k): v for k, v in json.load(h).items()}
-SEEDS, ROLLED = {}, {}      # the active character's own rolls: item -> seed bytes (hex); item -> [intellect, discipline, strength]
+SAVING = threading.RLock(); SEEDS, ROLLED = {}, {}      # the active character's own rolls: item -> seed bytes (hex); item -> [intellect, discipline, strength]
 LIGHTS = {}      # item -> its Light, written down when it comes (light.py). One without is from before 28 Dec 2026, when everything had 400, and keeps that
 LAID = {}      # rolls of what lies in the vault: item -> {seeds, stats, light, nodes}. They used to stay with the character who put it there, and another one who took it out got the plain roll
 def seeds_of(c):
@@ -893,6 +893,8 @@ class Player:
     def store(s):
         if s.slots: s.slots[s.at].update(character=s.raw, gear={str(k): v for k, v in s.gear.items()}, nodes={str(k): v for k, v in s.nodes.items()}, flags=s.flags, own=list(EXTRA), revs={str(k): v for k, v in REVS.items()}, seats={str(k): v for k, v in SEATS.items()}, gone=sorted(GONE), loadouts=s.loadouts, seeds={str(k): v for k, v in SEEDS.items()}, stats={str(k): v for k, v in ROLLED.items()}, **({"lights": {str(k): v for k, v in LIGHTS.items()}} if LIGHTS or "lights" in s.slots[s.at] else {}))
     def save(s):
+        with SAVING: s.write()      # the closet's thread and the game's connection saved at the same moment: one took the other's file away, FileNotFoundError ended the connection and the game had to sign in anew, 40 s (flown 31 Dec 2026)
+    def write(s):
         s.store()
         if not s.path: return
         t = s.path + ".new"; top = s.slots[s.at] if s.slots else {}
