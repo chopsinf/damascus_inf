@@ -12,7 +12,7 @@ pub fn character() -> bool { !open() && AT.load(Relaxed) == CHARACTER && !DEEPER
 /// CONNECT WITH A STAR, with D1_PARTY=1: tab 5, and the line in orbit.
 #[path = "friends.rs"] pub mod friends;
 /// Tab 7: every match added up.
-#[path = "stats.rs"] mod stats; #[path = "hint.rs"] mod hint;
+#[path = "stats.rs"] mod stats; #[path = "hint.rs"] mod hint; #[path = "message.rs"] mod message;
 // ---- what the game writes ----
 /// How far each of these is written; the letters come two or three times, the last time as the glyph's number (letter - 0x1e).
 const WORDS: [(&[u8], u32); 22] = [(b"SCREEN BOUNDS", SETTINGS), (b"SUBCLASS", CHARACTER), (b"Invoke the Director", DIRECTOR), (b"Return to Vendor", DIRECTOR), (b"SEARCHING IN", ARRIVED), (b"ELIMINATION", LAUNCH), (b"SKIRMISH", LAUNCH), (b"TRIALS OF OSIRIS", LAUNCH), (b"CONTROL", LAUNCH), (b"CLASH", LAUNCH), (b"SALVAGE", LAUNCH), (b"DOUBLES", LAUNCH), (b"SUPREMACY", LAUNCH), (b"RIFT", LAUNCH), (b"MAYHEM", LAUNCH), (b"ZONE CONTROL", LAUNCH), (b"INFERNO", LAUNCH), (b"IRON BANNER", LAUNCH), (b"RUMBLE", LAUNCH), (b"GAME OPTIONS", OPTIONS), (b"Snap Party App", ROSTER), (b"TOWER", DIRECTOR)];
@@ -300,7 +300,7 @@ pub static SWAPPED: AtomicBool = AtomicBool::new(false);
 /// Is this draw LAUNCH's black sheet? Then the draw of our button, which goes before it.
 pub unsafe fn hang(r: &pm4::Regs, d: &pm4::Draw) -> Option<(pm4::Regs, pm4::Draw)> {
     if FLAT.load(Relaxed) && matches!(AT.load(Relaxed), SETTINGS | ROSTER) { boxes(r, d); }
-    if d.count != 6 { return None } if let Some(x) = card(r, d) { return Some(x) } if friends::on() && !open() && mouse::pointing() { if let Some(x) = friends::hang(r, d) { return Some(x) } } if !covered() && mouse::pointing() { if AT.load(Relaxed) == ROSTER { if let Some(x) = hang6(r, d) { return Some(x) } } if !open() { if let Some(x) = hang7(r, d) { return Some(x) } } if ORBIT.load(Relaxed) != 2 { return hang4(r, d) } }
+    if d.count != 6 { return None } message::look(r, d); if let Some(x) = card(r, d) { return Some(x) } if friends::on() && !open() && mouse::pointing() { if let Some(x) = friends::hang(r, d) { return Some(x) } } if !covered() && mouse::pointing() { if AT.load(Relaxed) == ROSTER { if let Some(x) = hang6(r, d) { return Some(x) } } if !open() { if let Some(x) = hang7(r, d) { return Some(x) } } if ORBIT.load(Relaxed) != 2 { return hang4(r, d) } }
     if ORBIT.load(Relaxed) != 2 { return None } let (t, c, v, ink) = flat(r)?; if ink[0] != 0.0 || ink[1] != 0.0 || ink[2] != 0.0 || !(0.0..=0.5).contains(&ink[3]) || (c[0] - 1.0).abs() > 0.05 || v[0] != 0.0 || v[1] != 0.0 { return None } let (w, h) = (v[8], v[9]); let more = w - 365.0; if !(0.0..=6.5).contains(&more) || (h - 53.0 - more).abs() > 0.6 { return None }
     if !launching() { return None } let hot = over(); let mut b = HUNG.lock().ok()?; if b.mem == 0 { b.mem = mem::low(0x20000 + TURNS * ROOM, 0x10000, 0x3000, 4) as usize; if b.mem == 0 { return None } l!("PAGES the bots button hangs on LAUNCH at {},{}", c[3], c[7]); }
     { static LIT: AtomicU32 = AtomicU32::new(9); let n = (more > 3.0) as u32; if LIT.swap(n, Relaxed) != n { l!("PAGES LAUNCH lit {n}, cursor {:?}", mouse::CURSOR.lock().map(|c| (c.0, c.1)).ok()); } }
@@ -1174,8 +1174,10 @@ fn paint(b: &mut [u8], [bx, by, bw, bh]: [i32; 4], k: f32, a: &[(i32, Vec<Option
                 let mut at = x * k - bx as f32 - match side { -1 => 0.0, 0 => wide / 2.0, _ => wide }; let base = (y * k - by as f32 + p as f32 * 0.36).round() as i32;
                 for l in t.chars().filter_map(g) { let (lx, ly) = (at.round() as i32 + l.left, base - l.top); for j in 0..l.h { for i in 0..l.w { let (x, y) = (lx + i, ly + j); if x < 0 || y < 0 || x >= bw || y >= bh { continue } let m = l.px[(j * l.w + i) as usize] as u32; let n = ((y * bw + x) * 4) as usize; if b[n + 3] != 255 { onto(&mut b[n..n + 4], c.map(|v| v as f32), m as f32 / 255.0); continue } for q in 0..3 { b[n + q] = ((b[n + q] as u32 * (255 - m) + c[q] as u32 * m) / 255) as u8; } } } at += l.go; } } } }
 }
+/// What of ours lies on this picture, and never on a message of the game's (message.rs).
+pub unsafe fn picture(w: u32, h: u32, have: (u32, u32), put: impl FnOnce(&[u8]) -> bool) -> Option<([u32; 4], Vec<([f32; 4], f32)>)> { picture_(w, h, have, put).map(|(at, l)| (at, message::over(l, w as f32 / 1920.0))) }
 /// The page for a picture of this size: where it lies (x, y, width, height) and its pieces with how much each hides of the game. `put` gets its points (RGBA) when they are not those the card has (`have`: the size of its picture).
-pub unsafe fn picture(w: u32, h: u32, have: (u32, u32), put: impl FnOnce(&[u8]) -> bool) -> Option<([u32; 4], Vec<([f32; 4], f32)>)> {
+unsafe fn picture_(w: u32, h: u32, have: (u32, u32), put: impl FnOnce(&[u8]) -> bool) -> Option<([u32; 4], Vec<([f32; 4], f32)>)> {
     if !covers() { return if friends::wait::visible() { friends::wait::picture(w, h, have, put) } else { hint::picture(w, h, have, put) } }
     let k = w as f32 / 1920.0; let page = OPEN.load(Relaxed); let [bx, by, bw, bh] = PAGE.map(|v| (v * k).round() as i32); if (by + bh) as u32 > h || (bx + bw) as u32 > w { return None } let t = kmd::frames() * 2 / pace::rate() as u64; let v = CHANGED.load(Relaxed); let mut m = MADE.lock().unwrap();
     let leaves = page == 0; if !leaves && ((m.0, m.1) != (v, w) || m.2 != t) {

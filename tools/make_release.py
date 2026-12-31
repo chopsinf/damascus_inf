@@ -25,6 +25,9 @@ HOW TO START
    The program puts them together by itself. On the same drive that takes hardly any extra room.
 3. Double-click damascus_inf.exe. The first start reads names, pictures and missions out of your game files.
    That takes a minute or two on a quick PC and longer on a slow one. Later starts are quick.
+4. The first start asks how you want to begin: with a new Guardian of your own at level 1 and the first mission,
+   or with three finished ones at level 40. For a new one the Enclave has a Spark of Light: used in the Tower,
+   it raises that Guardian to level 40.
 
 If Windows says "Windows protected your PC": More info, Run anyway. Windows does not know this program yet.
 If the Windows firewall asks about Python: Allow. That is the connection to your friends.
@@ -39,7 +42,7 @@ Everybody needs their own copy of the game. For a mission, form a fireteam first
 You want a star of your own? app\\tools\\mac\\MAKE YOUR OWN STAR.md (for Windows and Mac).
 
 GOOD TO KNOW
-- Bots: the BOTS button above LAUNCH. Loadouts and armor: D-pad up (arrow up) on the character page.
+- Bots: the BOTS button above LAUNCH. The Enclave, for loadouts and gear: D-pad up (arrow up) on the character page.
 - Keys, controller, picture, name and clan: the game's settings page. F11 is full screen, Enter in a match is text chat.
 - What works and what does not yet stands in the notes of each version:
   https://github.com/chopsinf/damascus_inf/releases
