@@ -1,4 +1,4 @@
-**Raids that go on where they stopped, strikes alone on a star, and names that only the owner of a star gives out.**
+**Raids that go on where they stopped, strikes alone on a star, and matches that slow PCs get into.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
@@ -12,8 +12,7 @@ Copies from 0.1.5 on update themselves at the next start, and your characters st
 
 **On a star**
 - Strikes, story missions and raids start for somebody alone. Before, the search waited for a second player and never ended.
-- Names and clans: only the owner of a star decides who may carry a name of their own. Everybody else is called Guardian and four digits there, without a clan. Without a star nothing changes.
-- For owners: `star tier NAME owner`, `star tier NAME own` and `star tier NAME fixed` say who may do what, `star call NAME NEWNAME` gives somebody a name, `star names off` takes every name of their own back at once, except from owners.
+- For owners: `star tier NAME owner`, `star tier NAME own` and `star tier NAME fixed` say who may do what, `star call NAME NEWNAME` gives somebody a name, `star names off` takes every name of their own back at once, except from owners. For now this counts in the star's own list only, see Known.
 - A star with this version only lets in games with this version. An older game says that it needs a restart, and updates itself then.
 
 **Bots**
@@ -50,6 +49,7 @@ Picture
 - On some PCs a lamp shines through walls.
 
 Other things
+- Name plates and scoreboards still show the name that somebody's own game sends, not the one the star gave. Showing the star's names there kept matches from starting in our test, so it stays off until it is repaired.
 - The Record Book guide in the Iron Temple stays open on the first visit without a book. After a restart of the game it is gone.
 - How often engrams drop is not known from the original. The numbers are Project Tiger's.
 - The Grimoire score is always 0.

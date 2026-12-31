@@ -112,7 +112,7 @@ fn watch() {
 const GETS: [(usize, &[u8]); 2] = [(0x914250, &[0x48, 0x8b, 5]), (0x91425d, &[0x48, 0x8b, 0x50, 8, 0x4c, 0x69, 0xc9, 0xf0, 0x2a, 0, 0, 0x48, 0x81, 0xc2, 0xa8, 6, 0, 0])];
 unsafe fn same(b: usize) -> bool { GETS.iter().all(|(a, c)| std::slice::from_raw_parts((b + a) as *const u8, c.len()) == *c) && 0x914257 + *((b + 0x914253) as *const i32) as usize == 0x2867090 }
 pub unsafe fn install() {
-    if env("D1_CALLED").as_deref() == Some("0") { return } let b = base(); const COPY: [u8; 14] = [0x48, 0x89, 0x5c, 0x24, 8, 0x33, 0xdb, 0x4d, 0x63, 0xd8, 0x45, 0x8d, 0x53, 0xff]; let s = same(b); STRANGE.store(!s, Relaxed);
+    if !matches!(env("D1_CALLED").as_deref(), Some("1" | "log")) { return }      /* off by itself since 1 Jan 2027: with it three copies never got a match (join, leave within a second), without it after 52 s */ let b = base(); const COPY: [u8; 14] = [0x48, 0x89, 0x5c, 0x24, 8, 0x33, 0xdb, 0x4d, 0x63, 0xd8, 0x45, 0x8d, 0x53, 0xff]; let s = same(b); STRANGE.store(!s, Relaxed);
     let a = [0x9115fd, 0x9161f2, 0xc67e50].iter().filter(|p| party::instead(b, **p, 0x90f640, &TAKEN, taken as *const () as usize)).count(); let c = party::instead(b, 0xc20c1b, 0x4b8710, &BODY, body as *const () as usize); let d = *((b + 0x207140) as *const [u8; 14]) == COPY && gamelog::detour(0x207140, copied as *const () as usize);
     if s && a == 3 && c && d { l!("CALLED ready"); } else { l!("CALLED unexpected game code: records {s}, {a} of 3 ways in, group's list {c}, texts {d}. On a star not every name may be the star's"); } std::thread::spawn(watch);
 }
