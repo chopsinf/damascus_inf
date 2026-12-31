@@ -3,19 +3,34 @@
 Player.tick() asks:  aim, h, jump, run, fire, press = s.brain.decide(now, feet, all_, seen, foes, pals, T, floor).  D1_HANDS=0: the old duel(); D1_HAND=0: the new hands with the old steadiness.
 Measured without the game against somebody who plays like the very good people who had beaten the bots 15:0 to 15:2, two of him against three bots of skill 4, 300 rounds each: with it 17 of 100 rounds won (+-2), before 9 (+-2)."""
 import collections, math, os
+import json, threading
 import medic, team, hands
-from squad import up, step, HEAD
+from squad import up, step, HEAD, EYE
 START = os.environ.get('D1_START') != '0'      # D1_START=0: away from the start as before 31 Dec 2026
+PEEK = os.environ.get('D1_PEEK') != '0'      # D1_PEEK=0: whoever holds the place stands at his post without stepping back behind its edge
+CONTROL = os.environ.get('D1_CONTROL') != '0'      # D1_CONTROL=0: nobody sets out for the place that decides the map
+HELD_FOR = 1.7      # the game lets nobody go so long at the start of a round
 HELD, AWAY = 5, 7      # seconds the game may hold everybody still at the start; seconds of nothing but running once it lets go
 NEARLY = .7      # of 2.0: an enemy who is nearly down
 dist = math.dist
+R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); BOOK = {}
+def control(world):
+    """The place that decides this map: dict(box, posts, ways) out of server/data/control.json, or None. Which place that is says somebody who knows the map, never a sum (the user, 31 Dec 2026)."""
+    if not BOOK:
+        try:
+            with open(os.path.join(R, 'server', 'data', 'control.json'), encoding='utf-8') as f: BOOK.update(json.load(f))
+        except (OSError, ValueError): BOOK['-'] = None
+    return BOOK.get(world)
+class Hold:
+    """One for each side: by which way they go to that place in this round, and who stands where in it."""
+    def __init__(s): s.key = None; s.way = None; s.posts = {}; s.lock = threading.Lock(); s.last = None
 class Brain:
     """One for each Player."""
     near = False      # is somebody known close by? Then the sight goes up while walking (hands.py)
     def __init__(s, p): s.p = p; s.hands = hands.Hands(p); s.hands.fit(); s.reset(0)
     def reset(s, now):
         """A new life."""
-        s.cover = None; s.cover_at = -9; s.fought = -99; s.near = False; s.far = 0; s.born = None; s.at_ = None; s.first = None; s.hands.reset(now)
+        s.cover = None; s.cover_at = -9; s.fought = -99; s.near = False; s.far = 0; s.born = None; s.at_ = None; s.first = None; s.k = 0; s.goal = None; s.spot = None; s.mine = Hold(); s.corner_ = -9, None, (0, 0, 0); s.hands.reset(now)
     def decide(s, now, feet, all_, seen, foes, pals, T, floor):
         """-> aim (a point or None), h (direction to walk or None), jump, run, fire, press"""
         p = s.p; press = []; s.sees = bool(seen); START and s.starts(now, feet, T); s.far = 0; s.near = any(now - t < 3 and dist(q, feet) < 30 for t, q in list(T.seen.values())); p.calm = False; reach = s.hands.reach(); near = {i: q for i, q in seen.items() if dist(q, feet) < reach}
@@ -37,11 +52,17 @@ class Brain:
         """Nobody in sight: cover when hurt, else Player.search(); hit by somebody not seen: turn there. Where he stands and waits, the hands have gun and crosshair ready."""
         p = s.p; aim, jump, run = None, 0, False
         if p.hp < (1.6 if p.mad is None else .7) and not ('brave' in p.w and T.down and medic.rather(p, now, feet, T, pals)) and (p.hurt > now - 9 or p.hp < 1.0 or p.mode == 'hide') and not p.stands(now, feet) and not p.needed(now, feet) and (p.hide is not None or p.cover_now(now, feet)): p.mode = 'hide'; h, jump, run = (None, 0, False) if p.tucked(now, feet) else p.travel(now, feet, p.hide, floor); aim = up(p.lost[1], HEAD) if p.lost and h is None else None; p.load(now, press)
+        elif CONTROL and (a := s.holds(now, feet, pals, T, floor, press)): return a
         elif START and (a := s.away(now, feet, pals, T, floor)): return a
         else: aim, h, jump, run = p.search(now, feet, T, pals, floor, press)
         if p.alarm and p.react * .8 < now - p.alarm[2] and now - p.alarm[0] < 2.2 and not p.legs.leap and not (p.mode == 'hide' and (h is not None or p.hid)):
             aim = up(step(feet, p.alarm[1], 14), 1.3); run = False; p.mode = 'shot'; p.count['turned to the shots'] += 1
             if h is None: h = p.aside(now, feet, p.alarm[1])
+        if p.mode == 'follow' and p.lost and .6 < now - p.lost[0] < 4 and now > p.busy and now > p.sup and s.hands.charged(1) and now > s.hands.nade and 8 < dist(p.lost[1], feet) < 24:      # about to go in there: a grenade first
+            s.hands.nade = now + (p.r.uniform(6, 15) if p.r.random() < s.hands.k.wit else 3)
+            if s.hands.nade > now + 5: q = p.lost[1]; press.append('LB'); p.thrown = now; p.busy = now + .9; p.count['grenades after him'] += 1; s.lead = (q[0], q[1], q[2] + .4 + dist(q, feet) * .06)
+        if s.lead and now - p.thrown < .45: return s.lead, h, 0, False
+        s.lead = None
         s.far = dist(feet, p.lost[1]) if p.mode in ('watch', 'hide') and p.lost else dist(feet, p.blip[1]) if p.mode in ('listen', 'red') and p.blip and aim else 0
         if aim and s.far and p.mode in ('watch', 'listen', 'guard', 'stand', 'shot'): aim = s.hands.ready(now, feet, aim, s.far, press) or aim
         return aim, h, jump, run
@@ -77,3 +98,79 @@ class Brain:
             w = p.g.way(i, j, most=3000) if i is not None else None
             if w: o[j] = v[j] - 4 * (sum(dist(P[a].p, P[b].p) for a, b in zip(w, w[1:])) / dist(P[j].p, feet) - 1) - 1.5 * sum(b not in P[a].out for a, b in zip(w, w[1:]))
         return max(o or v, key=(o or v).get, default=None)
+    def inside(s, B, q, more=0): return all(a - more <= x <= b + more for x, a, b in zip(q, *B['box']))
+    def holds(s, now, feet, pals, T, floor, press):
+        """The place that decides the map: there at a run, together, by one way; then each at a post of his own with another way in before him, and nobody runs out of it after somebody. -> aim, h, jump, run or None"""
+        p = s.p; c = p.crates; B = control(p.g.name)
+        if not B or not c or p.alone or p.wish(now, feet, T, pals) is not None or p.people() and pals: return None
+        if not c.rounds and (p.duty(now, feet, pals) is not None or p.rifting(now, feet) or p.zone(now, feet, pals)): return None      # the mode says where
+        P = p.g.cells; K = [(t, q) for t, q in list(T.seen.values()) if now - t < 6]; near = [q for t, q in K if dist(q, feet) < 30 and now - t < 4]; in_ = s.inside(B, feet)
+        if T.down and (q := medic.turn(p, now, feet, T, pals, floor, press)): return q
+        if p.hurt > now - 2.5 or p.alarm or p.blip and p.blip[2] and now - p.blip[0] < 1.2: return None
+        if near and not in_: return None                                      # a fight on the way comes first, then on
+        if near and not all(s.inside(B, q, 2) for q in near): s.keep = now      # he is outside, we are in: he has to come
+        elif near: return None                                               # he is in here with us: after him
+        if not hasattr(T, 'hold'): T.hold = Hold()
+        L = T.hold; W_ = L if c.rounds else s.mine; key = (c.now, c.round_at) if c.rounds else (s.born and s.born[0],)      # with rounds one way for all; where one comes back alone, each has his own
+        crew = [q for q in p.crew or () if q.team == p.team and q.alive and (q is p or q.num in pals)]
+        near_ = None if c.rounds or min((dist(w['pts'][0], feet) for x in B['ways'] for w in x), default=0) < 32 else sorted((w for x in B['ways'] for w in x), key=lambda w: min(dist(q, feet) for q in w['pts']))[:2]      # come back somewhere else: in on the way that passes closest
+        with L.lock:
+            if W_.key != key and (c.rounds or not in_):
+                W_.key = key; from_ = (T.start or feet) if c.rounds else feet; W = min((x for x in B['ways'] if x), key=lambda x: min(dist(w['pts'][0], from_) for w in x), default=[]) if c.rounds or near_ is None else near_
+                if c.rounds: L.posts = {}
+                if any(w.get('wheel') for w in W) and (Z := p.legs.wheel) and Z.at: W = [w for w in W if not w.get('wheel') or Z.passes(now, w['wheel'] - 1, w['at'] + (max(0, HELD_FOR - now + c.round_at) if c.rounds else 0))] or W      # through a wheel only when it stands open on arrival: its turn is even
+                if W: q_ = min(w['secs'] for w in W); W = [w for w in W if w['secs'] < q_ + 3]      # the long ways round are for later, not for being there first
+                if W: g = [(.5 if w.get('tag') == W_.last else 1) * math.exp(-(w['secs'] - min(x['secs'] for x in W)) / 2.5) for w in W]; W_.way = p.r.choices(W, g)[0]; W_.last = W_.way.get('tag'); print(f'team {p.team}: to the place that counts, {W_.last}, {len(crew)} of us', flush=True)
+                else: W_.way = None
+        if s.goal is None or s.goal[0] != W_.key: s.goal = [W_.key, 0, None, False]
+        if in_: s.goal[3] = True      # been in there: from now on his post counts, some are at its edge
+        elif s.goal[3] and dist(feet, [min(max(a, x), b) for x, a, b in zip(feet, *B['box'])]) > 28: s.goal = [W_.key, 0, None, False]
+        if not s.goal[3] and W_.way:
+            w = W_.way['pts']; i = max(s.goal[1], min(range(len(w)), key=lambda i: dist(w[i], feet)))
+            while i < len(w) and dist(w[i][:2], feet[:2]) < 3.5 and abs(w[i][2] - feet[2]) < 3: i += 1
+            while i + 1 < len(w) and (dist(feet, w[i + 1]) < dist(w[i], w[i + 1]) + 1 or dist(w[i], feet) < 7 and abs(w[i][2] - feet[2]) < 1.5 and abs(w[i + 1][2] - feet[2]) < 1.5 and p.legs.clear(feet, w[i + 1])): i += 1      # past it already, or a free line to the next: never back to a point, and no slowing down before one
+            i = min(i, len(w)); j = None
+            if i >= len(w): s.goal[3] = True      # at the end of the way: his post now, also where the way ends above the place
+            if i < len(w):
+                if s.goal[1] != i or s.goal[2] is None: s.goal[1] = i; s.goal[2] = s.cell(w[i], 4)
+                j = s.goal[2]
+            if j is not None:
+                p.mode = 'look'; p.count['to the place that counts'] += 1; h, jump, run = p.travel(now, feet, j, floor); z = w[-1]
+                if dist(z, feet) < 3.5:      # the last steps: the gun up, on what lies behind the way in
+                    m = [(a + b) / 2 for a, b in zip(*B['box'])]; t = (m[0], m[1], z[2] + HEAD); s.near = True; s.far = max(8, dist(t, feet)); return s.hands.ready(now, feet, t, s.far, press) or t, h, jump, False
+                return None, h, jump, run
+        if (q := p.supply(now, feet, pals)) and p.fetch and dist(q[0], feet) < (25 if p.fetch[0] else 12) and s.inside(B, q[0], 6) and (p.fetch[0] or not (p.k.ammo and p.k.ammo[1][0] + p.k.ammo[1][2])): return None      # the heavy crate in there is ours; the other one only for an empty gun
+        if c.rounds and 0 < len(p.bars) < len(crew): p.count['more of us: after them'] += 1; return None      # they are fewer than we are: nobody waits for the last one with a sniper, we go and get him
+        # there: a post of my own. One whose way in lies in the reach of my gun: whoever stands at the end of a long lane with a hand cannon is only somebody's target
+        g = p.guns[1] if len(p.guns) > 1 and p.guns[1].kind == 'sniper' and p.k.ammo and p.k.ammo[1][0] else p.guns[0]; lo, hi = g.best; hi += 2
+        def bad(k): d = min((dist(B['posts'][k]['p'], a) for a in B['posts'][k]['look']), default=40); return max(0, d - hi, lo - 3 - d)
+        with L.lock:
+            taken = {k: v for k, v in L.posts.items() if any(m.num == k for m in crew)}; L.posts = taken; i = taken.get(p.num)
+            if i is None or not s.spot or now > s.spot[1]:
+                free = [k for k in range(len(B['posts'])) if k not in taken.values() and k != i] or list(range(len(B['posts']))); E = K[-1][1] if K else None
+                i = min(free, key=lambda k: 1.5 * bad(k) + dist(B['posts'][k]['p'], feet) - (6 if 0 < (c_ := B['posts'][k].get('cover') or 0) < 3 else 0 if c_ else -8) + (0 if not E else 8 * min(1.5, abs(math.remainder(math.atan2(B['posts'][k]['look'][0][1] - B['posts'][k]['p'][1], B['posts'][k]['look'][0][0] - B['posts'][k]['p'][0]) - math.atan2(E[1] - feet[1], E[0] - feet[0]), 2 * math.pi)) if B['posts'][k]['look'] else 1.5) if not any(v == k for v in taken.values()) else 9)); L.posts[p.num] = i; s.spot = i, now + p.r.uniform(9, 15), s.cell(B['posts'][i]['p'], 4)
+        if not s.spot or s.spot[2] is None: return None
+        # nobody stands in the open waiting for a sniper: out for a look, back behind the edge, and after a shot out at another one
+        x = B['posts'][i]; back = None
+        if PEEK and x.get('heal') and dist(x['heal'], x['p']) < 4.5:
+            if s.out is None or s.out[0] != i or now - s.out[3] > 3: s.out = [i, True, now + p.r.uniform(1.6, 3.4), now]
+            s.out[3] = now
+            if s.out[1] and p.shot_at > now - .8 and now - p.shot_at > .25: s.out[2] = min(s.out[2], now); s.spot = s.spot[0], min(s.spot[1], now + 1.0), s.spot[2]
+            if now > s.out[2]: s.out[1] = not s.out[1]; s.out[2] = now + (p.r.uniform(1.6, 3.4) if s.out[1] else p.r.uniform(.9, 1.8))
+            if not s.out[1]: back = s.cell(x['heal'], 2)
+        x = B['posts'][i]; q = P[s.spot[2]].p; l = sorted(x['look'], key=lambda a: abs(dist(a, x['p']) - (lo + hi) / 2)); n = now % 5.2; look = l[0 if n < 4 or len(l) < 2 else 1 + int(now / 5.2) % (len(l) - 1)] if l else None      # mostly the one way in, now and then a look at the others
+        if s.keep > now - 5 and K: look = min(x['look'], key=lambda a: abs(math.remainder(math.atan2(a[1] - feet[1], a[0] - feet[0]) - math.atan2(K[-1][1][1] - feet[1], K[-1][1][0] - feet[0]), 2 * math.pi)), default=None)
+        if look: s.far = dist(look, feet)
+        if back is not None and dist(q, feet) < 6:
+            z = P[back].p; p.mode = 'stand'; p.count['back behind the edge'] += 1; a = s.hands.ready(now, feet, look or q, s.far, press) or look
+            if dist(z[:2], feet[:2]) < .7: return a, None, 0, False
+            h, jump, run = p.travel(now, feet, back, floor); p.mode = 'stand'; return a, h, jump, False
+        if dist(q[:2], feet[:2]) < (.8 if PEEK else 1.5) and abs(q[2] - feet[2]) < 1.8:
+            p.mode = 'stand'; p.count['held the place that counts'] += 1; return (s.hands.ready(now, feet, look, s.far, press) or look) if look else p.view(feet), None, 0, False
+        h, jump, run = p.travel(now, feet, s.spot[2], floor); p.mode = 'look'; far = dist(q, feet) > 9
+        return (None if far or not look else s.hands.ready(now, feet, look, s.far, press) or look), h, jump, run and far
+    keep = -99; lead = None; out = None
+    def cell(s, q, r=4):
+        g = s.p.g; j = g.near(q, r)
+        if j is not None and j in g.good: return j
+        return min((k for k in g.good if abs(g.cells[k].p[2] - q[2]) < 2 and dist(g.cells[k].p, q) < r + 2), key=lambda k: dist(g.cells[k].p, q), default=None)

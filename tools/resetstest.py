@@ -13,6 +13,6 @@ r.AHEAD = 7 * r.DAY; want('the test clock, a week ahead', r.week() - r.week(time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); os.environ['D1_CLOCK'] = '1'; import bap, tempfile; x = 1798542000      # the reset of 29 Dec 2026: before it, after it and in the weeks to come the game gets the true date, and with it the flag every list of the Crucible page goes by
 for t in (x - 1, x + 1, x + 7 * r.DAY + 300, x + 14 * r.DAY + 300):
     r.AHEAD = t - time.time()
-    for m in (503, 205): p = bap.world(m, range(9000, 9100)); want(f'the date in {m}', bap.date(p), time.strftime('%a %Y-%m-%d %H:%M', time.gmtime(r.game(t)))); want(f'Control\'s flag in {m}', f'1{5810 ^ 0x8000:016b}111' in ''.join(f'{b:08b}' for b in p), True)
+    for m in (503, 205): p = bap.world(m, [*bap.FLAGS, *range(9000, 9100)]); want(f'the date in {m}', bap.date(p), time.strftime('%a %Y-%m-%d %H:%M', time.gmtime(r.game(t)))); want(f'Control\'s flag in {m}', f'1{5810 ^ 0x8000:016b}111' in ''.join(f'{b:08b}' for b in p), True)
 r.AHEAD = 0.0
 print('resets test: pass' if not bad else '\n'.join(bad[:9]) + '\nresets test: FAIL')

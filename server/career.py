@@ -66,6 +66,7 @@ def renew(player, now=None, home=False):
     if not player.slots: return False
     with player.lock:
         k = of(player); full = k["wins"] >= FULL
+        if full and near.doing().startswith("match"): return False      # a flawless card whose week ends on Tuesday at noon was exchanged in the middle of a match, and that match then counted on the new card (31 Dec 2026)
         if flawless(k) or not (full or k["losses"] >= END) or (now or time.time()) - k.get("ended", 0) < (600 if full else 0 if home else 90): return False
         k.update(fresh()); player.save(); return True
 def rank(fame):

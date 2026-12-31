@@ -79,6 +79,8 @@ class Hands:
         """The game counts how often the trigger went. With that shot the gun's own pause begins, no other. A pull after which the magazine is as full as before was none: at once again."""
         p = s.p; w = said.split()[-1:]; n = int(w[0]) if w and w[0].isdigit() else None; was, p.pulls = p.pulls, n; g = p.guns[p.gun]; a = p.k.ammo
         had, s.had = s.had, a and [x[0] for x in a]; p.sheet and p.sheet.look(p, now, n, was); p.kept = ''
+        if had and a and a[p.gun][0] < had[p.gun]: s.vain = 0
+        elif fire and now > p.busy: s.vain += 1 / 15
         if s.pull and now - s.pull[0] > .2:
             if a and s.pull[1] == p.gun and a[p.gun][0] >= s.pull[2] and not g.hold and now > p.busy: s.next = p.next = min(s.next, now); p.count['a pull that was none'] += 1
             s.pull = None
@@ -94,8 +96,11 @@ class Hands:
         """Loaded, and good for a shot at this distance?"""
         if i >= len(s.p.guns) or s.ammo(i)[0] <= 0: return False
         g = s.p.guns[i]; return d < g.far and not (g.kind == 'rocket' and d < 7.5) and not (g.kind == 'sniper' and d < 9)
+    vain = 0
     def loads(s, now, press): p = s.p; press.append('X'); p.busy = now + p.guns[p.gun].load
-    def takes(s, now, i, press): s.p.busy = min(s.p.busy, now - .01); s.p.swap(now, i, press); s.swapped = now
+    def takes(s, now, i, press):
+        if now - s.p.y_at < .45: return      # two taps so close are one long press for the game, and that brings up the heavy gun, empty or not
+        s.p.busy = min(s.p.busy, now - .01); s.p.swap(now, i, press); s.swapped = now
     def tidy(s, now):
         p = s.p; p.in_hand(now)
         if p.doing == 'load' and p.loading and now < p.busy and p.loading[0] == p.gun and s.ammo(p.gun)[0] > p.loading[1]: p.busy = now - .01; p.loading = None      # full sooner than thought
@@ -184,7 +189,9 @@ class Hands:
         a, b = s.p.speed(s.p.num), s.p.speed(i); return ((b[0] - a[0]) * (q[0] - feet[0]) + (b[1] - a[1]) * (q[1] - feet[1])) / max(.5, math.dist(feet[:2], q[:2])) < -1.5
     def arm(s, now, feet, i, q, d, bar, press):
         """What is in the hands stays there. Another gun only when this one is empty or can do nothing here, or when the other one ends it at once; a punch and a grenade where the gun cannot."""
-        p = s.p; g = p.guns[p.gun]; mag = s.ammo(p.gun)[0]; other = [j for j in range(len(p.guns)) if j != p.gun and s.fits(j, d)]; loading = now < p.busy and p.doing == 'load'
+        p = s.p; g = p.guns[p.gun]; mag = s.ammo(p.gun)[0]
+        if s.vain > 1.5 and p.gun < 2 and len(p.guns) > 2 and not s.ammo(2)[0]: s.vain = 0; press.append('Y'); p.y_at = now; p.gun = 0; p.busy = now + .7; p.count['the empty heavy gun was up'] += 1; return      # the finger pulls and nothing leaves the gun: the empty heavy one is in the hands
+        other = [j for j in range(len(p.guns)) if j != p.gun and s.fits(j, d)]; loading = now < p.busy and p.doing == 'load'
         if d < PUNCH and (now > p.busy or loading) and not (g.kind == 'shotgun' and mag and not loading) and (bar < 1.35 or not mag or loading or g.kind in ('sniper', 'rocket', 'fusion')): press.append('RB'); p.busy = now + .85; p.count['punches'] += 1; return
         if now <= p.busy:
             if loading and p.busy - now > .7 and other: s.takes(now, max(other, key=lambda j: mine(p.guns[j], d)), press)      # in the middle of loading: the other one is quicker

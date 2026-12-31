@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """What damascus_inf.exe runs (launcher/src/main.rs), with the release's own Python and without a window: makes the folder ready at the first start, starts our server and the game, keeps the party going (tools/party.py), and clears up. Nobody has to type anything.
-It talks to the exe in lines: PROGRESS percent text | NOTE text | OPEN folder-or-address | ERROR text (\\n: a new line) | RUNNING window | ASK first (the exe answers with a line on our stdin: new or ready). Everything else goes to logs/start.txt.
+It talks to the exe in lines: PROGRESS percent text | NOTE text | OPEN folder-or-address | ERROR text (\\n: a new line) | RUNNING window. Everything else goes to logs/start.txt.
     app/ is R here, the folder above it is where the person puts the two folders of the game. Made here: game/made (both put together, tools/gamefiles.py), game/mount (a link to it), run/, user/, logs/, and the names and pictures in server/data.
 For tests: D1_NET, D1_NOBOX=1 (no message boxes), D1_ONLY_PREPARE=1 (stops before the game)."""
 import _winapi, ctypes, hashlib, json, os, re, secrets, shutil, subprocess, sys, threading, time, traceback; from ctypes import wintypes as w; from pathlib import Path
@@ -108,7 +108,7 @@ def books():
     for l in p.stdout:
         log('books:', l.rstrip()); k = l.strip().partition(':')[0]
         if 'did not work' in l: bad.append(k)
-        if k in STEPS: progress((27, 34, 37, 52, 58)[STEPS.index(k)], text)
+        if k in STEPS: progress((28, 45, 50, 80, 92)[STEPS.index(k)], text)
     done = not p.wait() and not bad and all((D / n).is_file() for n in BOOKS); put(f, json.dumps(dict(how=how, tries=was['tries'] + 1, done=done))); say('NOTE', '' if done else 'Some names or pictures are missing. You can play all the same.')
 def switches():
     """server/switches.py: what is wanted outside the Crucible."""
@@ -120,33 +120,19 @@ def story():
     p = subprocess.Popen([sys.executable, '-u', str(P), 'start'], cwd=R, env=dict(os.environ, D1_USER=str(U)), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8', errors='replace', creationflags=HIDDEN); said = False
     for l in p.stdout:
         log('worlds:', l.rstrip()); a, _, b = l.strip().partition(' '); x, _, w = b.partition(' ')
-        if a == 'PART' and w: said or say('NOTE', 'Only once: half a minute on a quick PC, some minutes on a slow one. If you stop it, it goes on from there next time.'); said = True; progress(60 + int(35 * float(x)), f'Reading your game files: {w} ...')
+        if a == 'PART' and w: said or say('NOTE', 'Only once: half a minute on a quick PC, some minutes on a slow one. If you stop it, it goes on from there next time.'); said = True; progress(93 + int(2 * float(x)), f'Reading your game files ({100 * float(x):.0f} %): {w} ...')
     if p.wait() or said: say('NOTE', '' if not p.returncode else 'Not everything for the missions could be read. The Crucible works all the same.')
 
 # ---- who this is
-PLAYED = ('account.json', 'account.json.broken-*', 'account.before-estate.json', 'account-before-*.json', 'player.json', 'who.txt', 'number.txt', 'deleted.json', 'stats.json')      # what only a folder has in which an account was made once
-def account():
-    """The account, made once. Somebody new is asked by the start window how they want to begin (launcher/src/ask.rs; the user, 30 Dec 2026): with a Guardian of their own from the first mission, or with the three finished ones. What is there is never touched nor asked about; when it cannot be read, or is gone although somebody has played here, nothing is made in its place."""
-    f = U / 'account.json'
-    if isinstance(load(f), dict): return
-    if l := [p.name for n in PLAYED for p in U.glob(n)]: log('no account, but', l); raise Stop(f'Your characters could not be read. The file with them is {"damaged" if f.exists() else "missing"}:\n{f}\n\nNothing was changed. If you have a copy of this file, put it back there; the folder opens now.\n\nIf you want to begin anew instead: give the folder "user" another name, then start damascus_inf.exe again.', U)
-    how = {'0': 'blank'}.get(os.environ['READY'], 'ready') if 'READY' in os.environ else ask() if os.environ.get('D1_ASKS') == '1' else 'ready'      # READY: tests. Without a window that can ask (an exe from before 1.0.0 that has just updated itself, tools without one) the three, as before
-    base = load(R / 'start' / 'account.json')
-    if how != 'ready': import starter; base = starter.blank(base)      # nobody in it: the game makes a character with you
-    if how == 'new': base['fresh'] = 1      # and that one begins at the beginning (server/objects.py create)
-    if not any((U / n).exists() for n in ('lineup.txt', 'crew.txt')): put(U / 'lineup.txt', 'both')      # somebody new has bots from the start (the user, 29 Dec 2026)
-    put(f, json.dumps(base, indent=1)); log('a new account:', how)
-def ask():
-    """-> new or ready. The window closed: nothing is decided, and the next start asks again."""
-    say('ASK', 'first'); a = (sys.stdin.readline() if sys.stdin else '').strip()
-    if a not in ('new', 'ready'): log('no answer'); sys.exit(0)
-    return a
 def person():
     """Number, account and name of this install, made once; a newer release leaves them alone."""
-    account(); n = 'player.json'
-    if load(U / n) is None:
-        if (U / n).exists(): os.replace(U / n, U / (n + f'.broken-{int(time.time())}'))
-        shutil.copyfile(R / 'start' / n, U / (n + '.new')); os.replace(U / (n + '.new'), U / n)
+    if load(U / 'account.json') is None and not (U / 'lineup.txt').exists() and not (U / 'crew.txt').exists(): put(U / 'lineup.txt', 'both')      # somebody new has bots from the start (the user, 29 Dec 2026); who has played before keeps what they have
+    for n in ('account.json', 'player.json'):
+        if load(U / n) is None:
+            if (U / n).exists(): os.replace(U / n, U / (n + f'.broken-{int(time.time())}'))
+            shutil.copyfile(R / 'start' / n, U / (n + '.new'))
+            if n[0] == 'a' and os.environ.get('READY') == '0': import starter; put(U / (n + '.new'), json.dumps(starter.blank(load(R / 'start' / n)), indent=1))      # nobody in it: the game makes a character with you. Only with READY=0, until the creation has been seen working from start to end; without it, the three of start/
+            os.replace(U / (n + '.new'), U / n)
     try: import party; return party.identity(str(U)), party.number(str(U)), party
     except ImportError as e:
         log('without party.py:', e); f = U / 'number.txt'; n = f.read_text().strip() if f.exists() else ''
@@ -169,10 +155,10 @@ def prepare():
         for bad, t in ready.graphics(ready.cards(), os.environ.get('D1_GPU') or '') + ready.room(ready.memory(), shutil.disk_usage(R).free):      # before the long part. run.py asks again at every start
             if bad: raise Stop(ready.words(t))
             log('note:', t)
-        account(); compare(m, s32, load(R / 'start' / 'expected.json')); progress(21, 'Getting the game ready ...'); (RUN / 'BUILD_OK').unlink(missing_ok=True); ours(); system_files(s32); (RUN / 'BUILD_OK').touch()
+        compare(m, s32, load(R / 'start' / 'expected.json')); progress(21, 'Getting the game ready ...'); (RUN / 'BUILD_OK').unlink(missing_ok=True); ours(); system_files(s32); (RUN / 'BUILD_OK').touch()
         if not whole(): raise Stop(ready.words(ready.programs(R, RUN)[0][1]), RUN)
         put(f, json.dumps(now))
-    account(); books(); story()
+    books(); story()
 
 # ---- the game
 def window():
@@ -266,7 +252,7 @@ def newer():
     except ImportError as e: log('no updates:', e); return False
     v = update.update(OUT, log, progress, page or None, plain=page.startswith('http://127.0.0.1:'))
     if not v: return False
-    progress(99, f'Version {v} is there. Starting it ...'); r = subprocess.run([sys.executable, '-u', str(R / 'tools' / 'main.py')], cwd=R, env=dict(os.environ, D1_UPDATED='1'), stdin=sys.stdin or subprocess.DEVNULL, creationflags=HIDDEN)      # the window's answer goes along
+    progress(99, f'Version {v} is there. Starting it ...'); r = subprocess.run([sys.executable, '-u', str(R / 'tools' / 'main.py')], cwd=R, env=dict(os.environ, D1_UPDATED='1'), stdin=subprocess.DEVNULL, creationflags=HIDDEN)
     if r.returncode: sys.exit(r.returncode)
     return True
 def main():

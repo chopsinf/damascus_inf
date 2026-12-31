@@ -13,6 +13,7 @@ class Legs:
     def __init__(s, g, rng): s.g, s.r = g, rng; s.goal = None; s.avoid = None; s.way = []; s.leap = None; s.count = collections.Counter(); s.best = (1e9, 0); s.mark = None; s.back = None; s.asked = -9; s.been = collections.deque([(0, (1e9, 0, 0))])
     railing = None      # (feet, landing) -> how high to jump over what stands before the edge: 0 nothing, None a wall. Set by the player, who can look
     void = None         # (feet, a point) -> nothing in between, and no floor below it? Set by the player, who can look
+    off = {}
     wheel = None        # tools/wheel.py: the turning wheels of The Burning Shrine. Set by the player, who can look
     felt = 0.0
     def stop(s): s.goal, s.way, s.leap, s.back = None, [], None, None
@@ -27,13 +28,18 @@ class Legs:
         s.felt = now
         if not s.void(feet, q): return False
         s.back = (math.atan2(-v[1], -v[0]), now + .3); s.count['braked'] += 1; return True
+    def off_wheel(s, cell):      # nobody stops before a wheel or in it: the nearest ground beside it instead
+        k = id(s.g), cell
+        if k not in s.off: P = s.g.cells; q = P[cell].p; s.off[k] = cell if not s.wheel.beside(q) else min((i for i in s.g.good if math.dist(P[i].p, q) < 12 and not s.wheel.beside(P[i].p)), key=lambda i: math.dist(P[i].p, q), default=cell)
+        return s.off[k]
     def go(s, now, feet, cell, avoid=None):
         """True: there is a way."""
         if cell is None: return False
+        if s.wheel and s.wheel.at: cell = s.off_wheel(cell)
         s.avoid = avoid
         if s.goal == cell and s.way: return True
         if s.leap: return bool(s.way)
-        if s.wheel: s.wheel.check(now)
+        if s.wheel: s.wheel.check(now, feet)
         if s.wheel and s.wheel.shut: plain = avoid; avoid = lambda q: (plain(q) if plain else 0) + s.wheel.dear(now, q)
         a = s.g.near(feet); w = s.g.way(a, cell, avoid) if a is not None else None
         if not w: s.count['no way'] += 1; return False
@@ -283,7 +289,7 @@ QUICK = {1: (.95,), 2: (.75,), 3: (.40,), 4: (.30,), 5: (.22,)}      # seconds u
 BEST = 4, .28, .36, .010, .9      # D1_BEST_AIM=1, off: a hand that hits as often as a very good person does (logs/you, 26 and 27 Dec 2026: 51 to 63 of 100 moments with a shot under 30 m), for skill 5, less of it from 4.5 on
 HANDS = os.environ.get('D1_HANDS', '1')      # 0: off; t0, t1: a test, on one side only
 class Player(threading.Thread):
-    brainy = HANDS != '0'; brain = None; lives_ = 0      # whom he sees he fights with hands.py, by way of brain.py; D1_HANDS=0: the old duel()
+    brainy = HANDS != '0'; brain = None; lives_ = 0; y_at = -9      # whom he sees he fights with hands.py, by way of brain.py; D1_HANDS=0: the old duel()
     alone = property(lambda s: s.crates.alone if s.crates else os.environ.get('LIST') == 'rumble')      # everybody against everybody
     body_at = body_seen = body_way = 0; sup = 0; thrown = 0; supers = None
     own = None; fell_at = 0      # what is remembered of this map (memory.py)
@@ -569,7 +575,7 @@ class Player(threading.Thread):
         if s.does('D1_LATE_NADE') and a and a[s.gun][1] and a[s.gun][0] > a[s.gun][1] * .34 and any(now - u < 3 and dist(q, s.feet) < 25 for u, q in s.known()): return      # he may be back any moment
         if a and now > s.busy and a[s.gun][1] and a[s.gun][0] < a[s.gun][1] * (.75 if 'lull' not in s.w or not any(now - u < 4 and dist(q, s.feet) < 15 for u, q in s.known()) else .34) and (s.gun == 0 or a[s.gun][2]): press.append('X'); s.busy = now + s.guns[s.gun].load
     def swap(s, now, i, press):
-        if s.gun != i and now > s.busy: press.append('HEAVY' if i == 2 else 'Y'); s.gun = i; s.busy = now + s.guns[i].swap; s.mags = None
+        if s.gun != i and now > s.busy: s.y_at = now; press.append('HEAVY' if i == 2 else 'Y'); s.gun = i; s.busy = now + s.guns[i].swap; s.mags = None
     def stands(s, now, feet):
         """Hit once by somebody not found yet, and good for another hit: turn round and answer, not run for cover with the back to him, unless the cover is a step or two away. Two and a half seconds; then he does look for cover."""
         return s.does('D1_STAND') and s.hp > .95 and bool(s.alarm) and now - s.alarm[2] < 2.5 and not s.hid and (s.hide is None or dist(s.g.cells[s.hide].p, feet) > 3.5)
@@ -1202,7 +1208,7 @@ def main():
         eye.turn(); sheet.turn(time.time())
         print(time.strftime('%H:%M:%S'), ' '.join(f'{p.n}:{p.mode}@%d,%d,%d' % p.feet for p in l), len(g.good), 'cells', flush=True)
     for p in l: print(p.n, dict(p.count), 'legs', dict(p.legs.count))
-SWITCHES = 'LEARNT READY_FINGER NOTICE KEEP_GUN LATE_NADE ARRIVE STAND SAFE_HELP FIT DODGE SCOPE REACT OUTRANGED FAR_HOLD TWO_SHOTS COVERED_WAY SHOOT HOLD_DOOR OTHER_EDGE LANE_SENSE SENSE BEST_AIM HANDS HAND START'.split()      # on by themselves, each off with D1_...=0
+SWITCHES = 'LEARNT READY_FINGER NOTICE KEEP_GUN LATE_NADE ARRIVE STAND SAFE_HELP FIT DODGE SCOPE REACT OUTRANGED FAR_HOLD TWO_SHOTS COVERED_WAY SHOOT HOLD_DOOR OTHER_EDGE LANE_SENSE SENSE BEST_AIM HANDS HAND START CONTROL PEEK'.split()      # on by themselves, each off with D1_...=0
 DOOR = 3      # seconds the scope stays on an opening nobody comes out of
 SHOOT = 25      # metres: nearer than this somebody in plain view is shot at first (D1_SHOOT)
 DOING = {'SUPER': 'super', 'LB': 'grenade', 'RB': 'punch', 'X': 'load', 'Y': 'swap', 'HEAVY': 'swap'}      # what the hands are at while the gun cannot shoot

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The two folders of the game as people have them: the disc's version (Mount and EmbeddedXvd, whole files) and the update to build 56578 (mount and embeddedxvd: new packages, and changes as .gdiff). Puts them together in app/game/made.
 The person's folders are only read. The packages (50 GB) are hard links, so that they take no room; only where Windows cannot link (another drive) they are copied. It does not matter how the folders are called or how deep they lie."""
-import ctypes, os, shutil, struct
+import os, shutil, struct
 from pathlib import Path
 import gdiff
 EXE = 'tiger_release_final.exe'; SKIP = {'datamine', 'temp', 'test.tmp', 'system volume information'}; KIND = dict(mount='mount', embeddedxvd='xvd', xvd='xvd')
@@ -40,26 +40,22 @@ class Found:
     def missing(s):
         """Names that must be there to begin with: what the changes belong to."""
         return [f'{k}/{n}' for k in ('mount', 'xvd') for n in s.changes[k] if n not in s.whole[k]]
-def mark(p): return os.stat(p).st_file_attributes
-def marked(p, was):
-    """A hard link, and every new name of it, sets Windows' archive mark on the person's own file: put back as it was."""
-    if mark(p) != was: ctypes.windll.kernel32.SetFileAttributesW(str(p), was)
 def same_drive(a, b): return os.stat(a).st_dev == os.stat(b).st_dev
 def make(found, out, progress=lambda part, of: 0):
     """Everything in its place below out. May be stopped at any moment and begun anew. -> (linked, copied, changed)"""
     jobs = [(k, n, p) for k in ('mount', 'xvd') for n, p in found.whole[k].items() if n not in found.changes[k]]; big = [p for _, n, p in jobs if n.endswith('.pkg')]; out.mkdir(parents=True, exist_ok=True); n = [0, 0, 0]
     try:
-        t = out / '.try'; t.unlink(missing_ok=True); was = mark(big[0]); os.link(big[0], t); t.unlink(); marked(big[0], was); link = True
+        t = out / '.try'; t.unlink(missing_ok=True); os.link(big[0], t); t.unlink(); link = True
     except (OSError, IndexError): link = False
     if not link and (need := sum(p.stat().st_size for p in big if not (out / 'mount/packages' / p.name.lower()).exists())) > shutil.disk_usage(out).free - (5 << 30): raise Wrong(f'room {need >> 30}')
     todo = len(jobs) + sum(map(len, found.changes.values())); i = 0
     for k, name, p in jobs:
         i += 1; i % 25 or progress(i, todo); d = out / k / name; d.parent.mkdir(parents=True, exist_ok=True); size = p.stat().st_size
         if d.exists() and d.stat().st_size == size: continue
-        x = d.with_name(d.name + '.new'); x.unlink(missing_ok=True); was = mark(p)
+        x = d.with_name(d.name + '.new'); x.unlink(missing_ok=True)
         if link and name.endswith('.pkg') and same_drive(p, out): os.link(p, x); n[0] += 1
         else: shutil.copyfile(p, x); n[1] += 1
-        os.replace(x, d); marked(p, was)
+        os.replace(x, d)
     for k in ('mount', 'xvd'):
         for name, p in found.changes[k].items():
             i += 1; progress(i, todo); d = out / k / name; d.parent.mkdir(parents=True, exist_ok=True)

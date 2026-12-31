@@ -821,11 +821,10 @@ class Player:
     look, raw, gear, nodes and flags are always the active one's; they also stand at the top of the file, where the tools for test players read and write them."""
     MOST = 3
     def __init__(s, key, path=None):
-        s.key, s.path, s.look, s.raw, s.settings, s.chosen, s.version, s.flags, s.gear, s.nodes = key, path, None, "", "", False, 0, [], {}, {}; s.fresh = False      # fresh: the first character made here begins at the beginning (tools/main.py account)
+        s.key, s.path, s.look, s.raw, s.settings, s.chosen, s.version, s.flags, s.gear, s.nodes = key, path, None, "", "", False, 0, [], {}, {}
         s.slots, s.at, s.vault, s.loadouts, s.lock = [], 0, [], {}, threading.RLock(); s.place = 0xFFFF; s.rolls, s.ring, s.track, s.lying, s.serial, s.given, s.money, s.found = {}, [], None, {}, 0, {}, {}, []
         if path and os.path.exists(path):
             with open(path, encoding="utf-8") as f: d = json.load(f)
-            s.fresh = bool(d.get("fresh"))
             if ESTATE and "serial" not in d: s.before(path)
             s.serial = d.get("serial", 0); s.money = dict(d.get("money", {})); s.found = list(d.get("found", [])); s.vault = list(d.get("vault", [])); s.rolls = dict(d.get("rolls", {})); s.settings = d.get("settings", ""); top = {k: d.get(k) or e for k, e in (("character", ""), ("gear", {}), ("nodes", {}), ("flags", []), ("own", []))}
             s.slots = [dict(x) for x in d.get("slots", [])]; s.at = min(max(0, d.get("active", 0)), max(0, len(s.slots) - 1))
@@ -897,7 +896,7 @@ class Player:
         s.store()
         if not s.path: return
         t = s.path + ".new"; top = s.slots[s.at] if s.slots else {}
-        with open(t, "w", encoding="utf-8") as f: json.dump({"character": s.raw, "settings": s.settings, "flags": s.flags, "gear": s.gear, "nodes": s.nodes, "own": top.get("own", []), "vault": s.vault, "rolls": s.rolls, **({"serial": s.serial, "money": s.money, "found": s.found} if ESTATE or s.serial or s.money or s.found else {}), "revs": {str(k): v for k, v in VREVS.items()}, "active": s.at, "slots": s.slots, **({"fresh": 1} if s.fresh else {}), "ornaments": 1, "saved": time.strftime("%Y-%m-%d %H:%M:%S")}, f, indent=1)
+        with open(t, "w", encoding="utf-8") as f: json.dump({"character": s.raw, "settings": s.settings, "flags": s.flags, "gear": s.gear, "nodes": s.nodes, "own": top.get("own", []), "vault": s.vault, "rolls": s.rolls, **({"serial": s.serial, "money": s.money, "found": s.found} if ESTATE or s.serial or s.money or s.found else {}), "revs": {str(k): v for k, v in VREVS.items()}, "active": s.at, "slots": s.slots, "ornaments": 1, "saved": time.strftime("%Y-%m-%d %H:%M:%S")}, f, indent=1)
         for n in range(20):      # never leaves a half-written file
             try: os.replace(t, s.path); break
             except PermissionError:      # somebody has it open at this very moment: seen once in a test on 27 Dec 2026
@@ -907,11 +906,7 @@ class Player:
         """The character with this id is played from now on. False: there is none."""
         n = next((n for n, x in enumerate(s.slots) if x["id"] == i), None)
         if n is None: return False
-        s.store(); s.at = n; s.load(); s.apart(); s.afresh(); s.chosen = True; s.ring, s.track, s.lying = [], None, {}; s.__dict__.pop("rec", None); s.__dict__.pop("undo", None); s.save(); return True
-    def afresh(s):
-        """Whoever left the first mission halfway is sent into it again, films and all, whenever he is chosen: the recordings show it four times (Ad Astra, 28 May 2026, 23:48 to 00:57; 2838 stays on until the mission is done). For the game 836 says that all of it is over; here it comes with the opening film (WATCHED)."""
-        import story
-        if story.prologue(s) and 836 in s.flags: s.flags.remove(836)
+        s.store(); s.at = n; s.load(); s.apart(); s.chosen = True; s.ring, s.track, s.lying = [], None, {}; s.__dict__.pop("rec", None); s.__dict__.pop("undo", None); s.save(); return True
     def leave(s):
         """Back to the character choice; everything stays saved."""
         s.save(); s.chosen = False
@@ -935,11 +930,7 @@ class Player:
         free = next((CHARACTER + n for n in range(s.MOST) if all(x["id"] != CHARACTER + n for x in s.slots)), None)
         if free is None: return None
         Look(raw); s.store(); seen = [f for f in s.WATCHED.values() if any(f in x.get("flags", []) for x in s.slots)]      # the opening film belongs to the first one
-        s.slots.append(dict(id=free, character=raw[:50].hex(), gear={}, nodes={}, flags=seen, own=[], **begun())); s.at = len(s.slots) - 1; s.load(); s.basics(); s.outfit(); s.chosen = True
-        if s.fresh:      # chosen in the start window already; where the tables for it are missing the page in the game asks, as for every other one
-            import story; s.fresh = False
-            if story.ON() and story.outfit(s): story.start(s)
-        s.save(); return free
+        s.slots.append(dict(id=free, character=raw[:50].hex(), gear={}, nodes={}, flags=seen, own=[], **begun())); s.at = len(s.slots) - 1; s.load(); s.basics(); s.outfit(); s.chosen = True; s.save(); return free
     def basics(s):
         """What everybody is handed out has the Light of a beginner on a new character; on the ones from before it stays at 400."""
         for c in s.has(): s.handed(c, rules.START)
@@ -1357,13 +1348,7 @@ class Player:
         import schema, story
         m, absent, _ = schema.decode(CARD, card); w = s.worn(); l, z = story.level(s), story.light(s)
         for k in range(20):
-            if k not in w: m[0x218+64*k:0x258+64*k] = m[0x218+64*18:0x258+64*18]; m[0x222+64*k:0x224+64*k] = b"\xff\xff"      # no object: 0, as it stands in the kit's own empty places, is one (real servers: -1), and the button for the other gun reached for it: the hand stayed empty for good (Razer, 31 Dec 2026)
-        for k, (stats, perks) in GUNS.items():      # an empty gun place has no perks and no numbers either, as on the real servers (Ad Astra, 28 May 2026, 07:01:06 and 07:04:03). The kit's stood there
-            if k in w: continue
-            less = sum(struct.unpack_from("<i", m, stats + 8 * i + 4)[0] for i in range(16) if m[stats + 8 * i] == 28); m[perks:perks+32] = b"\xff" * 32; m[stats:stats+128] = (b"\xff" + bytes(7)) * 16
-            for i in range(16):      # the sum of the sights of all three
-                at = 0x838 + 8 * i
-                if m[at] == 28: n = struct.unpack_from("<i", m, at + 4)[0] - less; struct.pack_into("<i", m, at + 4, n); n > 0 or m.__setitem__(slice(at, at + 8), b"\xff" + bytes(7))
+            if k not in w: m[0x218+64*k:0x258+64*k] = m[0x218+64*18:0x258+64*18]
         struct.pack_into("<i3f", m, 0x30, l, l, max(l, z / 5 if z <= 200 else 20 + z / 10), z); return schema.encode(CARD, m, absent)
     def stands(s):
         """Level and Light as the plate shows them (+0x10, +0x14; 40 and 385 stood there for everybody). Only looked at, never reckoned with."""
@@ -1409,7 +1394,7 @@ class Player:
         q = s.lying; [q.pop(c) for c in list(q) if c not in s.post()]; [q.__setitem__(c, next(k for k in POST if k not in q.values())) for c in s.post()[:len(POST)] if c not in q]; more = [(k, c, THING + c, ()) for c, k in q.items() if c not in s.vault]      # who lies where stays
         if NOVICE[0]:
             import story; own_ = {*s.planes()[3]} | {place for f in (*story.gone(s), *story.crests(s)) for k, place in [story.places().get(f, (0, 0))] if k == 3}
-            return __import__("engrams").on_ground(s, news(purse(__import__("record").shown(s, s.marked(s.recall(level_40(plain_profile(p, s.worn(), jobs.places(s) + more, career.held(s), (*story.unlocked(s), *career.weekly(s), *own_)), career.tracks(s))))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
+            return __import__("engrams").on_ground(s, news(purse(__import__("record").shown(s, s.marked(s.recall(level_40(plain_profile(p, s.worn(), jobs.places(s) + more, career.held(s), (*story.LOCKS, *career.weekly(s), *own_)), career.tracks(s))))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
         return __import__("engrams").on_ground(s, news(purse(__import__("record").shown(s, s.marked(s.recall(level_40(open_slots(dress_profile(p, s.worn(), jobs.places(s) + more, career.held(s)), (*SLOTS, *DONE, *career.weekly(s), *s.planes()[3])), career.tracks(s))))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
     def marks(s): return s.slots[s.at].setdefault("marks", {}) if s.slots else {}
     def fixed(s):
