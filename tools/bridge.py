@@ -446,7 +446,7 @@ class Link:
         while w and isinstance(w.c, Pipe) and (w.c.fly or w.c.q) and time.time() < e: time.sleep(.02)
         time.sleep(.15)
     def close(s):
-        s.up = False; s.wire and s.wire.close()
+        s.up = False; w = s.wire; w and w.close()      # looked at once: halt() may take it away meanwhile, and then the ports below stayed taken
         with s.gate: s.shut = list(s.shut)      # nobody is opening one just now
         for x in s.shut:
             try: x.close()

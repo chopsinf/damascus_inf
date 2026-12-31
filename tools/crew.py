@@ -413,8 +413,8 @@ class Serve:
             time.sleep(1.5)
             with s.lock: s.g.C = list(s.live)
             if s.g.C or s.n:
-                s.bar.ask(s.person)
                 try:
+                    s.bar.ask(s.person)      # in here: an answer that breaks off is no OSError, and it ended the thread that sends the bots into a search
                     if s.g.C: s.group.turn()
                     else: s.g.sought()
                 except Exception as e: s.say(f'regroup: {e!r}')
