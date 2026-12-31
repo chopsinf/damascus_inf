@@ -156,14 +156,14 @@ def pals():
                 if a and re.fullmatch(b"9[0-9a-f]{12}", a): IDS[n] = int(a, 16)
     return "\n".join(f"{IDS.get(int(x[1]), MADE + int(x[1]))}\t{0 if x[3] == 'offline' else 2}\t{x[2]}" for x in l)
 MADE = 0x0009400000000000; NATIVE = os.environ.get("D1_NATIVE_FRIENDS") == "1"; TOGETHER = NATIVE or os.environ.get("D1_FIRETEAM") == "1"
-HEARD = {}      # number -> (when, what that person's server said about them last)
+NEWS = {}      # number -> (when, what that person's server said about them last). Not HEARD: that is adverts()'s, further down, and in a search it put plain numbers in here
 def heard(n):
     """What another person's server says about them (now_), not older than three seconds. For the friends list and the fireteam's panel; the star asks for itself (gaze)."""
-    if time.time() - HEARD.get(n, (0,))[0] > 3:
+    if time.time() - NEWS.get(n, (0,))[0] > 3:
         try: x = json.loads(ask(n, "now", .7) or b"")
         except (ValueError, RecursionError): x = None
-        HEARD[n] = time.time(), x if isinstance(x, dict) else {}
-    return HEARD[n][1]
+        NEWS[n] = time.time(), x if isinstance(x, dict) else {}
+    return NEWS[n][1]
 def emblem():
     """The emblem our player wears, as its item number; 0: not known yet."""
     t = game(); e = t.player.emblem() if t else None; return e if isinstance(e, int) and 0 < e < 65536 else 0

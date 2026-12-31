@@ -2,6 +2,7 @@
 
 **Repaired**
 - In 0.1.58 a connection that dropped, for instance when the Wi-Fi was gone for a moment, was only noticed after a minute. Now it takes 4 seconds again. Please update, everybody.
+- The Fireteam page could break the connection after a search. It no longer does.
 
 **Bots**
 - When your bots are switched off, the page says so while you search, and where to turn them on.

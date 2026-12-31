@@ -18,7 +18,12 @@ import jobs; jobs.live = lambda *a: False; career.track = lambda *a: None
 near.game = lambda: Game
 def fresh():
     settle()
-    for f in os.listdir(D): os.remove(os.path.join(D, f))
+    for i in range(100):      # a page may still be on its way to the disk (a slow PC, 31 Dec 2026): only then again
+        settle()
+        try: [os.remove(os.path.join(D, f)) for f in os.listdir(D)]; break
+        except (PermissionError, FileNotFoundError):
+            if i == 99: raise
+            time.sleep(.05)
     stats.BOOK.clear(); SENT.clear(); LOG.clear(); near.COUNTED.clear(); near.HELD.clear(); Game.player.at = 0
 def settle():
     time.sleep(.15)
