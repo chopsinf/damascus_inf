@@ -79,7 +79,7 @@ class Brain:
     def away(s, now, feet, pals, T, floor):
         """The first seconds: run. No waiting for the others, no ammunition, no place to stand, until somebody is met or shot at. In rounds one goal for the whole team, 25 to 45 m off, towards the others' side; in the other modes to what the mode wants, else the same. -> aim, h, jump, run or None"""
         p = s.p; b = s.born; c = p.crates
-        if not b or now - (b[2] or now) > AWAY or b[2] is None and now - b[0] > HELD or s.sees or p.hurt > b[0] or p.alarm or T.down or p.blip and p.blip[2] and now - p.blip[0] < 1.5 or any(t > b[0] and now - t < 4 and dist(q, feet) < 35 for t, q in list(T.seen.values())) or p.wish(now, feet, T, pals) is not None: return None
+        if not b or now - (b[2] or now) > AWAY or b[2] is None and now - b[0] > HELD or s.sees or p.hurt > b[0] or p.alarm or T.down and p.crates and p.crates.revives or p.blip and p.blip[2] and now - p.blip[0] < 1.5 or any(t > b[0] and now - t < 4 and dist(q, feet) < 35 for t, q in list(T.seen.values())) or p.wish(now, feet, T, pals) is not None: return None
         if c and not c.rounds and (p.duty(now, feet, pals) is not None or p.rifting(now, feet) or p.zone(now, feet, pals)): p.wait = 0; return None
         P = p.g.cells; j = s.first[1]
         if j is None:
@@ -116,7 +116,7 @@ class Brain:
         near_ = None if c.rounds or min((dist(w['pts'][0], feet) for x in B['ways'] for w in x), default=0) < 32 else sorted((w for x in B['ways'] for w in x), key=lambda w: min(dist(q, feet) for q in w['pts']))[:2]      # come back somewhere else: in on the way that passes closest
         with L.lock:
             if W_.key != key and (c.rounds or not in_):
-                W_.key = key; from_ = (T.start or feet) if c.rounds else feet; W = min((x for x in B['ways'] if x), key=lambda x: min(dist(w['pts'][0], from_) for w in x), default=[]) if c.rounds or near_ is None else near_
+                W_.key = key; from_ = feet; W = min((x for x in B['ways'] if x), key=lambda x: min(dist(w['pts'][0], from_) for w in x), default=[]) if c.rounds or near_ is None else near_
                 if c.rounds: L.posts = {}
                 if any(w.get('wheel') for w in W) and (Z := p.legs.wheel) and Z.at: W = [w for w in W if not w.get('wheel') or Z.passes(now, w['wheel'] - 1, w['at'] + (max(0, HELD_FOR - now + c.round_at) if c.rounds else 0))] or W      # through a wheel only when it stands open on arrival: its turn is even
                 if W: q_ = min(w['secs'] for w in W); W = [w for w in W if w['secs'] < q_ + 3]      # the long ways round are for later, not for being there first
@@ -148,7 +148,9 @@ class Brain:
             taken = {k: v for k, v in L.posts.items() if any(m.num == k for m in crew)}; L.posts = taken; i = taken.get(p.num)
             if i is None or not s.spot or now > s.spot[1]:
                 free = [k for k in range(len(B['posts'])) if k not in taken.values() and k != i] or list(range(len(B['posts']))); E = K[-1][1] if K else None
-                i = min(free, key=lambda k: 1.5 * bad(k) + dist(B['posts'][k]['p'], feet) - (6 if 0 < (c_ := B['posts'][k].get('cover') or 0) < 3 else 0 if c_ else -8) + (0 if not E else 8 * min(1.5, abs(math.remainder(math.atan2(B['posts'][k]['look'][0][1] - B['posts'][k]['p'][1], B['posts'][k]['look'][0][0] - B['posts'][k]['p'][0]) - math.atan2(E[1] - feet[1], E[0] - feet[0]), 2 * math.pi)) if B['posts'][k]['look'] else 1.5) if not any(v == k for v in taken.values()) else 9)); L.posts[p.num] = i; s.spot = i, now + p.r.uniform(9, 15), s.cell(B['posts'][i]['p'], 4)
+                far = B['foot'][i] if i is not None and 'foot' in B and dist(B['posts'][i]['p'], feet) < 6 else W_.way['foot'] if W_.way and 'foot' in W_.way and dist(W_.way['pts'][-1], feet) < 8 else None; walk = lambda k: far[k] if far else dist(B['posts'][k]['p'], feet)      # on foot: the balcony overhead may be a minute away
+                free = [k for k in free if walk(k) < 30] or [min(range(len(B['posts'])), key=walk)]
+                i = min(free, key=lambda k: 1.5 * bad(k) + walk(k) - (6 if 0 < (c_ := B['posts'][k].get('cover') or 0) < 3 else 0 if c_ else -8) + (0 if not E else 8 * min(1.5, abs(math.remainder(math.atan2(B['posts'][k]['look'][0][1] - B['posts'][k]['p'][1], B['posts'][k]['look'][0][0] - B['posts'][k]['p'][0]) - math.atan2(E[1] - feet[1], E[0] - feet[0]), 2 * math.pi)) if B['posts'][k]['look'] else 1.5) if not any(v == k for v in taken.values()) else 9)); L.posts[p.num] = i; s.spot = i, now + p.r.uniform(9, 15), s.cell(B['posts'][i]['p'], 4)
         if not s.spot or s.spot[2] is None: return None
         # nobody stands in the open waiting for a sniper: out for a look, back behind the edge, and after a shot out at another one
         x = B['posts'][i]; back = None

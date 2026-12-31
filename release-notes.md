@@ -5,6 +5,8 @@
 - Several searches get bots at the same time.
 - While you wait, the page says so: "Bots are coming from another match." or "All bots are in another match. They come when it ends."
 - For this everybody who brings bots needs this version.
+- On The Burning Shrine they now stay in the middle after they get there, instead of running on.
+- They leave the spawn quickly in matches of six against six too, also while a friend is down.
 
 **Menus**
 - When the question about joining a Fireteam is up, no other page opens over it any more.

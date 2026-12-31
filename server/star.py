@@ -81,7 +81,7 @@ def share():
         least = max(0, {"both": 6 - len(g.people), "enemy": 3, "mine": 2, "off": 0}[g.way]); lack = min(left, max(0, least - len(free))) if g in wants else 0      # what a match of three a side still lacks: from a big one that can spare them
         g.maybe = set(sorted((b for b in pool if b not in taken), key=lambda b: b not in g.bots)[:lack]); g.bots = tuple(b for b in g.bots if b not in g.maybe)      # whoever is out takes the place, not who was named while still in the other match: bot 3 came out, 2 was named, and 3 sat in orbit (flown 31 Dec 2026)
         g.need, g.bots = seats(g, free + sorted(g.maybe)); g.maybe &= set(g.bots); left -= len(g.maybe); DUE[0] += len(g.maybe); taken |= set(g.bots); mine[g] = set(g.bots)
-        g.short = "" if g not in wants else "coming" if any(b in g.maybe or b in out or b in late and b in busy for b in g.bots) else "taken" if len(g.bots) < least and busy else ""
+        g.short = "" if g not in wants else "coming" if any(b in g.maybe or b in out or b in late and b in busy for b in g.bots) else "taken" if not g.bots and least and busy else ""
     near.LED[0] = BOT[0].lead if BOT[0] else 0; near.SOUGHT[:] = (BOT[0].what, BOT[0].began) if BOT[0] else (0, 0.0)
 # ---- a big match gives bots up for a search that would find none (31 Dec 2026: one person in Clash had all eleven, two searched Trials and waited for "one more player")
 LENT, FRESH, LEAST = 120, 9, int(near.os.environ.get("D1_LEAST") or 3)      # seconds: until somebody else is asked in the place of a bot that does not come out; that a word about the sides counts. LEAST: nobody's match gets smaller than three a side (D1_LEAST: for tests with few copies)
