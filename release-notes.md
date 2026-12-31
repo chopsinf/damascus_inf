@@ -5,13 +5,14 @@
 - As soon as they are more than you, they come after you together instead of waiting.
 - Nobody stands in the open at his place any more: a short look out, back behind the edge, and out somewhere else after a shot.
 - The turning wheels: they go through when the way is open on arrival, otherwise they take another way from the start.
+- On Last Exit they run up the middle escalator instead of hanging at the one beside the wall.
 - They no longer keep an empty heavy weapon in their hands in a fight.
 
 **Engrams**
 - Majors and bosses have their own chance for an engram again. Before, every enemy counted as a common one.
 
 **Menus**
-- A message at the bottom right is no longer covered on the pages for settings, stats and the Enclave.
+- A message at the bottom right is no longer covered while the Enclave is open.
 - Numbers on the armor pages of the Enclave are easier to read.
 
 **Trials**

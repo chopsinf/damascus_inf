@@ -8,6 +8,7 @@ BOTS = {p['name'] for n in (*range(2, 14), *range(20, 26)) if n != 7 and (p := s
 EARLY = os.environ.get('EARLY')                      # test: do they open a crate that is still shut?
 SUPERS = dict(striker=(5.5, 0, 'once'), defender=(12, 0, 'shield'), sunbreaker=(24, 12, 'throw'), gunslinger=(34, 8, 'throw'), nightstalker=(26, 0, 'once'), bladedancer=(9, 10, 'blade'), voidwalker=(22, 0, 'once'), sunsinger=(16, 9, 'grenades'), stormcaller=(13, 11, 'blade'))      # how near, how many seconds it lasts, how it is used
 import afoot      # his own way where none is known
+HANGS = {'pvp_subway': ((-11, -31.7, 49.2), (-2.5, -29, 54.6))}      # the escalator of Last Exit bots hang on (three of three, 4 to 11 s, 31 Dec 2026); on the one beside it 22 of 22 ran up in 1.2 s
 class Legs:
     """From here to there on walked ground. Knows nothing of the game: steer(now, feet, on the floor?) -> (heading or None, jump, run?). Tested by tools/playertest.py."""
     def __init__(s, g, rng): s.g, s.r = g, rng; s.goal = None; s.avoid = None; s.way = []; s.leap = None; s.count = collections.Counter(); s.best = (1e9, 0); s.mark = None; s.back = None; s.asked = -9; s.been = collections.deque([(0, (1e9, 0, 0))])
@@ -39,6 +40,7 @@ class Legs:
         s.avoid = avoid
         if s.goal == cell and s.way: return True
         if s.leap: return bool(s.way)
+        if b := HANGS.get(getattr(s.g, 'name', '')): plain0 = avoid; avoid = lambda q: (plain0(q) if plain0 else 0) + 15 * all(x <= a <= y for a, x, y in zip(q, *b))
         if s.wheel: s.wheel.check(now, feet)
         if s.wheel and s.wheel.shut: plain = avoid; avoid = lambda q: (plain(q) if plain else 0) + s.wheel.dear(now, q)
         a = s.g.near(feet); w = s.g.way(a, cell, avoid) if a is not None else None
