@@ -2,7 +2,7 @@
 
 **Stars**
 - Up to 50 people can be on one star at a time, before it was 10. A star on a Mac needs one more step for that, described in "MAKE YOUR OWN STAR.md". Until then it has room for 18.
-- Up to 44 bots on one star, before it was 11. The PCs of its members bring them, up to 11 each.
+- Up to 44 bots on one star, before it was 11. The PCs of its members bring them, up to 11 each. A star on a Mac needs the same step for that.
 - Invitations from before this version no longer work. Your access key and your characters stay.
 
 **Leveling**

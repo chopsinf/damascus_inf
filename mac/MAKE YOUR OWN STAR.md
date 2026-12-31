@@ -21,6 +21,7 @@ No Destiny is needed on the star. It carries the line between your friends and k
 2. `python3 app/tools/mac/star.py setup`      makes the folder `damascus-star` in your home folder.
 3. `cd ~/damascus-star`
 4. `sudo sh mac/autostart.sh`      once; asks for your Mac's password. It gives the Mac a few addresses that exist only inside it, now and after every restart.
+   Your star is older than 0.1.63? Do this step once more, then `./star restart`: until then it has room for 18 people and 11 bots, afterwards for 50 and 44.
 5. `./star name NAME`, then `./star on`. macOS may ask whether Python may take connections: yes.
 
 From here on `star` on Windows is `./star` on a Mac. After a restart the star comes back when you have signed in, not before.

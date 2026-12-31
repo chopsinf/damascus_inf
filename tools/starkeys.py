@@ -6,7 +6,7 @@ Whoever steals starkeys.json can therefore not write down anybody's key, but cou
 Files in the star's folder: starkeys.json the keys (only this module writes it), starplaces.txt the star's addresses (tools/party.py), starseats.json who had which number and when (only the bridge). None of it is ever logged."""
 import base64, json, os, re, secrets, struct, sys, time, zlib
 sys.path += [os.path.join(os.path.dirname(os.path.abspath(__file__)), *x) for x in (('..', 'server'), ())]; from aes import hkdf
-KEYS, PLACES, SEATS, MOST = 'starkeys.json', 'starplaces.txt', 'starseats.json', 60; LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+KEYS, PLACES, SEATS, MOST = 'starkeys.json', 'starplaces.txt', 'starseats.json', 250; LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 def folder(user=None): return os.path.abspath(user or os.environ.get('D1_USER') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mac', 'user'))
 def read(f):
     try:

@@ -585,13 +585,14 @@ def free(n):
 def addresses(guests, what='people'):
     """Those of them this computer has the addresses for. Windows has all of 127.*, a Mac only what mac/loopback.sh has given it, and that takes the owner's password: until they have run it again a star there has room for fewer."""
     def has(n):
+        if n > int(os.environ.get('D1_ADDRESSES') or 254): return False      # tests: as on a Mac that has not got all of them yet
         for a in (ADDR(n), FAR(n)):
             x = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             try: x.bind((a, 0))
             except OSError: return False
             finally: x.close()
         return True
-    l = guests if os.name == 'nt' else tuple(n for n in guests if has(n)); say(f'room for {len(l)} {what}' + (f'; {len(guests) - len(l)} more after "sudo sh mac/autostart.sh" and a new start' if len(l) < len(guests) else '')); return l
+    l = guests if os.name == 'nt' and not os.environ.get('D1_ADDRESSES') else tuple(n for n in guests if has(n)); say(f'room for {len(l)} {what}' + (f'; {len(guests) - len(l)} more after "sudo sh mac/autostart.sh" and a new start' if len(l) < len(guests) else '')); return l
 def host(port, mine, guests, codes, also=0):
     if PARTY: guests = addresses(guests); mine = (mine[0], *addresses(mine[1:], 'bots'))
     friends = Friends()
