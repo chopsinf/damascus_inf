@@ -21,7 +21,7 @@ No Destiny is needed on the star. It carries the line between your friends and k
 2. `python3 app/tools/mac/star.py setup`      makes the folder `damascus-star` in your home folder.
 3. `cd ~/damascus-star`
 4. `sudo sh mac/autostart.sh`      once; asks for your Mac's password. It gives the Mac a few addresses that exist only inside it, now and after every restart.
-   Your star is older than 0.1.63? Do this step once more, then `./star restart`: until then it has room for 18 people and 11 bots, afterwards for 50 and 44.
+   Your star is older than 0.1.66? Do this step once more, then `./star restart`: until then it has room for 18 people, afterwards for 50. More than 11 bots need this step too.
 5. `./star name NAME`, then `./star on`. macOS may ask whether Python may take connections: yes.
 
 From here on `star` on Windows is `./star` on a Mac. After a restart the star comes back when you have signed in, not before.
@@ -55,6 +55,8 @@ All that your friends' games send each other passes through your internet line, 
 
 ## Bots
 Whoever of your members has bots switched on in the game brings them for everybody. A star of its own cannot do it yet: on a Mac bots come as far as the orbit and not into a match; on Windows it is not built in.
+
+A star deals out 11 bots altogether. For more, write a number up to 44 into the file `mac/user/bots.txt` in your star's folder, then `star restart`. More than 11 has not been tried in a real evening yet.
 
 ## What you can see, and what you cannot
 You run the computer everything passes through. Be fair about it and tell your friends:

@@ -3,7 +3,7 @@
 #   sh autostart.sh          the host and the playit tunnel, as you, when you log in (~/Library/LaunchAgents)
 #   sudo sh autostart.sh     the addresses inside this Mac, at every start (/Library/LaunchDaemons)
 # mac/star.py on and off do the first one for you.
-#   sudo sh autostart.sh 31  only the addresses for the numbers up to 31, as before 0.1.63
+#   sudo sh autostart.sh 31  only the addresses for the numbers up to 31, as before 0.1.66
 # Each with "off" at the end takes its half away again. Nothing in ~/damascus is deleted.
 M=$(cd "$(dirname "$0")" && pwd); D=$(dirname "$M"); OFF=$1
 if [ "$(id -u)" = 0 ]; then
