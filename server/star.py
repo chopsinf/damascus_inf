@@ -20,7 +20,7 @@ def heard(n):
     if t and time.time() - t[1] < SOON: return t[0], "searching"
     sought = number(u("sought"), 16); ago = number(u("since")) if u("since").isdigit() else 1e9; seek = number(u("seek"), 16) if u("seek") not in ("none", "loading") else 0; state = u("doing").partition(" ")[0]
     if n in near.UP["old"]: return (sought, "searching") if sought in shared() and ago < 300 else (0, "orbit")      # cannot say what it does at this moment
-    if sought in alone() and near.party().get("carrier") in (0, n) and (state != "orbit" or ago < 600): return sought, "searching"      # a private match, from the moment it is opened to its end: the bots stay
+    if sought in alone() and (not near.party().get("carrier") or n in (near.party()["carrier"], *near.party().get("carriers", ()))) and (state != "orbit" or ago < 600): return sought, "searching"      # a private match, from the moment it is opened to its end: the bots stay
     if seek in shared(): return seek, "searching"
     if state != "match" and sought in shared() and ago < SOON: return sought, "searching"      # its game has asked for the settings and is not in the search yet
     return 0, state or ("orbit" if u("seek") == "none" else "menu")

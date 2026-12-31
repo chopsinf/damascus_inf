@@ -615,16 +615,40 @@ def host(port, mine, guests, codes, also=0):
     carrier = [None]; calm = [time.time()]
     def offered(k, x):
         """A guest says how many bots they would bring: who of them is here or on the way, and their names. Only words; what they may speak for is lend()'s business."""
-        few = lambda v, a, b: max(a, min(b, v)) if type(v) is int else a; l = x.get('expect'); w = x.get('names'); k.offer = dict(tells='expect' in x, fits=x.get('fits') is True, bots=few(x.get('bots'), 0, len(HELPERS)), expect=[n for n in HELPERS if n in (l if isinstance(l, list) else ())], names={n: clean_name(str(w[str(n)]).encode()) or f'Bot {n}' for n in HELPERS if str(n) in w} if isinstance(w, dict) else {}, friend=x.get('friend') if x.get('friend') in ('with', 'against') else 'with', write=x.get('write') == 'yes')
+        few = lambda v, a, b: max(a, min(b, v)) if type(v) is int else a; l = x.get('expect'); w = x.get('names'); k.offer = dict(tells='expect' in x, fits=x.get('fits') is True, deals=x.get('deals') == 'yes', bots=few(x.get('bots'), 0, len(HELPERS)), expect=[n for n in HELPERS if n in (l if isinstance(l, list) else ())], names={n: clean_name(str(w[str(n)]).encode()) or f'Bot {n}' for n in HELPERS if str(n) in w} if isinstance(w, dict) else {}, friend=x.get('friend') if x.get('friend') in ('with', 'against') else 'with', write=x.get('write') == 'yes')
     gave = {}      # number -> when it handed the bots on
     void = {}      # number -> when the bots were taken from it because none came
     def none_came(k, sec): return time.time() - void.get(k.theirs[0], -1e9) < sec
+    def share(c):
+        """Several bring bots together (31 Dec 2026: whoever could carry six made a match for twelve one of three against three). The first, c, gets the front numbers, as many as they promise, the others the rest from the end, so that nobody's change and no number is ever with two. Only c may have a version that does not know this: its test players always begin at 2 (tools/crew.py)."""
+        ups = [k for k in list(links.values()) if k.up]; now = time.time()
+        def give(k, l): k.lend(l); k.frame(CARRY, 0, json.dumps(dict(numbers=l, skill=SKILL)).encode())
+        for k in [k for k in links.values() if k.lent]:
+            try:
+                o = k.offer or {}; miss = k.__dict__.setdefault('miss', {}); here_ = set(o.get('expect') or ()) if o.get('tells') else set(k.lent); [miss.pop(n, None) for n in list(miss) if n in here_ or n not in k.lent]; [miss.setdefault(n, now) for n in k.lent if n not in here_]
+                if k is not c and (not k.up or not o.get('bots') or OWN_BOTS()): k.lend(()) if not k.up else give(k, ()); say(f'player {k.theirs[0]} brings no bots any more')      # theirs alone: the others' stay
+                elif k is not c and k.lent and len(miss) == len(k.lent) and min(now - t for t in miss.values()) > EMPTY: void[k.theirs[0]] = now; give(k, ()); say(f'player {k.theirs[0]} promised bots, but none came')
+                elif len(miss) < len(k.lent) and o.get('deals') and (late := {n for n, t in miss.items() if now - t > EMPTY}): k.least = len(k.lent) - len(late), now; give(k, tuple(n for n in k.lent if n not in late)); say(f'player {k.theirs[0]} has room for {k.least[0]} only')
+            except OSError: pass
+        if not c or OWN_BOTS(): return
+        free_ = lambda: [n for n in HELPERS if n in mine and not any(n in k.lent for k in links.values())]
+        def room(k): n, t = k.__dict__.get('least', (99, 0)); return min(k.offer['bots'], n if now - t < BACK else 99) - len(k.lent)
+        idle = lambda k: not str(states.get(k.theirs[0]) or '').startswith('match')      # nobody's own match is slowed down by copies that load
+        rest = [k for k in ups if k is not c and k.offer and k.offer['bots'] > 0 and k.offer['deals'] and k.offer['fits'] and (k.key or not (ring and ring.keys)) and not none_came(k, BACK) and idle(k)]
+        for k in [c, *sorted(rest, key=lambda k: (-k.offer['bots'], k.born))]:
+            l = free_(); m = room(k) if k is not c or not k.lent or idle(k) else 0
+            if k is c and not k.offer['deals']: l = [n for i, n in enumerate(HELPERS) if n in l and all(q in l or q in k.lent for q in HELPERS[:i])]      # an unbroken row from the front
+            if m <= 0 or not l: continue
+            new = l[:m] if k is c else l[-m:]
+            try: give(k, tuple(n for n in HELPERS if n in k.lent or n in new)); say(f'player {k.theirs[0]} brings the bots {", ".join(map(str, new))}')
+            except OSError: pass
+    def carriers(): c = carrier[0]; return [k for k in sorted(list(links.values()), key=lambda k: (k is not c, k.theirs[0])) if k.up and k.lent and k.offer]
     def choose():
         """Whose bots? The one who offers most, of several the first, for as long as they do and are here; then the next one. The numbers are taken from the one before the other gets them."""
         good = lambda k: k.up and k.offer and k.offer['bots'] > 0 and not OWN_BOTS(); c = carrier[0]
         def give(k, l): k.lend(l); k.frame(CARRY, 0, json.dumps(dict(numbers=l, skill=SKILL)).encode())      # SKILL: up to 0.1.18 one number said how good all bots are, and those versions still want to hear one. Now every bot has its own, by its name; what others wish is not read
         able = [k for k in list(links.values()) if good(k) and k.offer['fits'] and (k.key or not (ring and ring.keys)) and time.time() - gave.get(k.theirs[0], 0) > BACK and not none_came(k, BACK)]; best = min(able, key=lambda k: (-k.offer['bots'], k.born), default=None)      # an older version promises what the person once wished for, not what fits; and whoever handed them on does not get them back at once
-        more = c and good(c) and best and best.offer['bots'] > c.offer['bots'] + 1      # one more is not worth two minutes of loading; on a star with keys only a member takes them from another
+        more = c and good(c) and best and not best.offer['deals'] and best.offer['bots'] > c.offer['bots'] + 1      # one more is not worth two minutes of loading; on a star with keys only a member takes them from another
         if not more or not resting({n: states.get(n) for n, k in list(links.items()) if k.up and n in guests}): calm[0] = time.time()
         if more and time.time() - calm[0] > REST:      # who offers more was away for a moment (their game had crashed: eleven bots became five, and stayed five, 29 Dec 2026). Only while nobody plays or searches: whoever is in a match keeps its bots
             carrier[0] = None; say(f'player {c.theirs[0]} hands the bots on')
@@ -646,10 +670,10 @@ def host(port, mine, guests, codes, also=0):
             except OSError: pass
         l = [k for k in list(links.values()) if good(k)]; l = [k for k in l if not none_came(k, BACK)] or [k for k in l if not none_came(k, 2 * EMPTY)]      # who had none is asked last, and not at once
         if not carrier[0] and l:
-            c = best if best in l else min(l, key=lambda k: (-k.offer['bots'], k.born))      # who can bring most: a laptop that carries one must not keep a big PC's eleven out
+            c = next((k for k in carriers() if k in l), None) or (best if best in l else min(l, key=lambda k: (-k.offer['bots'], k.born)))      # whoever has some already goes on with theirs; otherwise who can bring most: a laptop that carries one must not keep a big PC's eleven out
             c.__dict__['idle'] = 0
-            try: give(c, tuple(n for n in HELPERS if n in mine)); carrier[0] = c; say(f'player {c.theirs[0]} brings the bots')
-            except OSError: pass
+            carrier[0] = c; say(f'player {c.theirs[0]} brings the bots')
+        share(carrier[0])
         return carrier[0]
     def seat(who, want, key=None):
         """A number for this guest: the one it had, the one it wants, or the first free one. The last to be given away is one that belongs to somebody who has only just gone."""
@@ -759,13 +783,13 @@ def host(port, mine, guests, codes, also=0):
         while True:
             ring and (ring.look(), [(k.__dict__.update(ended=True), threading.Thread(target=out, args=(k,), daemon=True).start()) for k in list(links.values()) if k.up and k.key and k.key not in ring.keys and not k.__dict__.get('ended')])
             c = choose() if NOGAME else None; l = [[n, k.person, round(k.trip * 1000)] for n, k in sorted(list(links.items()), key=lambda y: y[0]) if k.up and n in k.open]
-            if c: l += [[n, c.offer['names'].get(n) or f'Bot {n}', round(c.trip * 1000)] for n in sorted(list(c.open)) if n in HELPERS]
-            x = dict(carry=dict(by=c.theirs[0], bots=c.offer['bots'], expect=c.offer['expect']) if c else None, port=port, on=l, taken=sorted({n for k in list(links.values()) if k.up for n in k.taken}), public=stun.me(), nat=stun.kind(), ways={n: k.way for n, k in list(links.items()) if k.up}, star=dict(name=own_name() or 'Star', people=star(), coming=teams.told()[2], **(dict(writes=sorted(n for n, k in list(links.items()) if k.up and k.offer and k.offer['write'])) if collects() else {})) if teams else None); y = dict(x, on=[z[:2] for z in l], star=teams and ([z[:4] for z in x['star']['people']], *teams.told(), place[0]))
+            z = carriers(); l += [[n, k.offer['names'].get(n) or f'Bot {n}', round(k.trip * 1000)] for k in z for n in sorted(list(k.open)) if n in HELPERS]
+            x = dict(carry=dict(by=c.theirs[0], all=[k.theirs[0] for k in z], bots=sum(min(k.offer['bots'], len(k.lent)) for k in z), expect=[n for n in HELPERS if any(n in k.lent and n in k.offer['expect'] for k in z)]) if c else None, port=port, on=l, taken=sorted({n for k in list(links.values()) if k.up for n in k.taken}), public=stun.me(), nat=stun.kind(), ways={n: k.way for n, k in list(links.items()) if k.up}, star=dict(name=own_name() or 'Star', people=star(), coming=teams.told()[2], **(dict(writes=sorted(n for n, k in list(links.items()) if k.up and k.offer and k.offer['write'])) if collects() else {})) if teams else None); y = dict(x, on=[z[:2] for z in l], star=teams and ([z[:4] for z in x['star']['people']], *teams.told(), place[0]))
             if y != was or time.time() - at > 2:
                 was, at = y, time.time(); tell(**x); b = dict(here=[[mine[0], own_name(), 0], *l, *([n, w, 0] for n, w in list(helpers.items())[:11])], friend=c.offer['friend'] if c else own_wish(), direct=DIRECT, **(dict(carry=c.theirs[0] if c else 0, plays=SKILL if c else 0) if NOGAME else {}))
                 for k in list(links.values()):
                     m = k.theirs[0]      # everybody gets the same, except for what is theirs alone: who has invited them, and with a key where the star can be found
-                    try: k.up and k.frame(ROSTER, 0, json.dumps(dict(b, direct=may_see(DIRECT, ring.keys if ring else {}, k.key), star=dict(x['star'], own=OWN_BOTS(), can=['bring', 'in'], knows=m in teams.told()[3], invited=teams.invited(m), say=teams.words.get(m), at=place[0] if k.key else '')) if teams else b).encode())
+                    try: k.up and k.frame(ROSTER, 0, json.dumps(dict(b, **(dict(carry=m) if NOGAME and k.lent else {}), direct=may_see(DIRECT, ring.keys if ring else {}, k.key), star=dict(x['star'], own=OWN_BOTS(), can=['bring', 'in'], knows=m in teams.told()[3], invited=teams.invited(m), say=teams.words.get(m), at=place[0] if k.key else '')) if teams else b).encode())
                     except OSError: pass
             time.sleep(.25)
     if PARTY: orders(order); [threading.Thread(target=f, daemon=True).start() for f in (dig, news)]
@@ -982,14 +1006,14 @@ def join_party(l, code, me, hole):
     wish = [{}]
     def bring(k):
         """Our own bots for a party whose host has no game: told to such a host only, again when something about them changes, and now and then."""
-        x = dict(wish[0], friend=own_wish(), fits=True, skill=SKILL) if k.carrier is not None and wish[0].get('bots') else dict(bots=0)
+        x = dict(wish[0], friend=own_wish(), fits=True, deals='yes', skill=SKILL) if k.carrier is not None and wish[0].get('bots') else dict(bots=0)
         if k.star and k.star['asks']: x['write'] = own_yes()      # to a star that collects only
         was, at = k.__dict__.get('said', (dict(bots=0), 0))
         if x != was or x['bots'] and time.time() - at > 5: k.said = x, time.time(); k.frame(CARRY, 0, json.dumps(x).encode())
     def lent(k, x): l = tuple(n for n in HELPERS if n in x['numbers']) if wish[0].get('bots') else (); l != k.lent and k.lend(l)
     def news():
         while True:
-            k = link[0]; x = dict(now, public=hole.stun.me(), nat=hole.stun.kind(), carry=dict(by=k.carrier, mine=bool(k.lent), own=bool(k.star and k.star['own'])) if k and k.up and k.carrier is not None else None)
+            k = link[0]; x = dict(now, public=hole.stun.me(), nat=hole.stun.kind(), carry=dict(by=k.carrier, mine=bool(k.lent), numbers=list(k.lent), own=bool(k.star and k.star['own'])) if k and k.up and k.carrier is not None else None)
             try: k and k.up and bring(k)
             except OSError: pass
             if k and k.up: ms = round(k.trip * 1000); x.update(ways={k.theirs[0]: k.way}, person=k.theirs[0], friend=k.wish, star=k.star, on=[[n, (k.roster.get(n) or ('', 0))[0] or (HOST[0] if n == k.theirs[0] else ''), ms and ms + (k.roster.get(n) or ('', 0))[1]] for n in sorted(list(k.open))], taken=sorted(k.taken))

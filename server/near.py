@@ -8,7 +8,7 @@ ME = int(os.environ.get("D1_ME") or 1); HOST = f"127.0.0.{ME}"; NET = f"127.0.{o
 PARTY = os.environ.get("D1_PARTY") == "1"      # who is here changes while the game runs: user/party.txt, written by tools/party.py, says it
 PEOPLE = (*range(7, 12), *range(26, 32)); HELP = (*range(2, 7), *range(20, 26))      # numbers of people; of the hosting PC's test players
 def no_game(): return os.environ.get("D1_NO_GAME") == "1"      # this computer hosts and nobody plays on it (mac/host.py): what the party searches is what its guests search, and one of them may bring the bots
-ALONE = dict(state="solo", me=ME, person=ME, host=ME, carrier=0, nogame=False, bots=0, there=frozenset(), expect=frozenset()); NOW = [0.0, None, ALONE, 0.0]      # when it was looked at, the file's stamp, what it says, when it was written
+ALONE = dict(state="solo", me=ME, person=ME, host=ME, carrier=0, carriers=frozenset(), nogame=False, bots=0, there=frozenset(), expect=frozenset()); NOW = [0.0, None, ALONE, 0.0]      # when it was looked at, the file's stamp, what it says, when it was written
 def party_file():
     """A test player's server reads the file of the one whose PC it runs on."""
     d = os.environ.get("D1_USER") or "."; return os.environ.get("D1_PARTY_FILE") or os.path.join(*((os.path.dirname(os.path.abspath(d)), "user") if ME in HELP else (d,)), "party.txt")
@@ -20,8 +20,8 @@ def party():
         s = os.stat(party_file()); k = s.st_mtime_ns, s.st_size
         if k != NOW[1]:
             with open(party_file(), encoding="utf-8") as h: l = [x.rstrip("\n").split("\t") for x in h]
-            o = {x[0]: x[1] for x in l if len(x) > 1 and x[0] != "player" and (x[0] != "person" or len(x) == 2)}; p = dict(teams={int(x[1]): int(x[4]) if x[4].isdigit() else 0 for x in l if x[0] == "person" and len(x) > 4}, coming=frozenset(int(n) for n in o.get("coming", "").split(",") if n.isdigit()), state=o["state"], me=int(o["me"]), host=int(o.get("host") or o["person"]), carrier=int(o.get("carrier") or 0), nogame=no_game() or o.get("nogame") == "yes", bots=int(o.get("bots") or 0), expect=frozenset(int(n) for n in o.get("expect", "").split(",") if n.isdigit()) & {*HELP}, there=frozenset(int(x[1]) for x in l if x[0] == "player" and len(x) > 4) - {ME})
-            p["person"] = p["carrier"] or p["host"]; NOW[1:] = k, p if p["state"] in ("hosting", "joined") else dict(p, person=p["me"], host=p["me"], carrier=0, nogame=no_game(), there=frozenset()), s.st_mtime
+            o = {x[0]: x[1] for x in l if len(x) > 1 and x[0] != "player" and (x[0] != "person" or len(x) == 2)}; p = dict(teams={int(x[1]): int(x[4]) if x[4].isdigit() else 0 for x in l if x[0] == "person" and len(x) > 4}, coming=frozenset(int(n) for n in o.get("coming", "").split(",") if n.isdigit()), state=o["state"], me=int(o["me"]), host=int(o.get("host") or o["person"]), carrier=int(o.get("carrier") or 0), nogame=no_game() or o.get("nogame") == "yes", bots=int(o.get("bots") or 0), carriers=frozenset(int(n) for n in (o.get("carriers") or o.get("carrier") or "").split(",") if n.isdigit()), expect=frozenset(int(n) for n in o.get("expect", "").split(",") if n.isdigit()) & {*HELP}, there=frozenset(int(x[1]) for x in l if x[0] == "player" and len(x) > 4) - {ME})
+            p["person"] = p["carrier"] or p["host"]; NOW[1:] = k, p if p["state"] in ("hosting", "joined") else dict(p, person=p["me"], host=p["me"], carrier=0, carriers=frozenset(), nogame=no_game(), there=frozenset()), s.st_mtime
         if time.time() - NOW[3] > 20: NOW[1:3] = None, ALONE
     except FileNotFoundError: NOW[1:3] = None, ALONE
     except (OSError, ValueError, KeyError, IndexError): pass      # just being replaced: what it said before still counts

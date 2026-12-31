@@ -134,7 +134,7 @@ class Party:
     def __init__(s, user, number, log, crew=None):
         s.user, s.me, s.log, s.crew = os.path.abspath(user), int(number), log, crew; s.file = lambda n: os.path.join(s.user, n); s.who = identity(s.user); s.q = queue.Queue(); s.over = threading.Event(); s.again = None
         s.state, s.words, s.note, s.child, s.last, s.where, s.join, s.tries = 'solo', '', ('', 0), None, {}, None, '', 0; s.tunnel = Tunnel(s.user, log); s.there, s.names, s.due = 0, {}, []; s.since = 0; s.outside = ''; s.told = None, 0; s.lined = None, 0, ''; s.offered = '', 0; s.waits = None; s.star = Star(s.user); s.docked = False; s.shine = 'connecting', ''; s.dim = False; s.next = 0; s.slips = 0; s.wrong = '', 0; s.does = ''; s.apart = False; s.came = 0; s.heard = 0; s.held = s.placed = None; s.played = False      # docked: the bridge that runs is the one to the star; shine: how that stands; dim: not now (star off); does: what our game is at, by our server; apart: a search or match began here without the star
-        w = get(s.file('crew.txt')).split(); w = w if len(w) in (1, 2) and all(x.isdigit() for x in w) else []; s.owned = min(MOST, int(w[0])) if w and bridge.NOGAME else 0; s.asked = None; s.had = -1e9
+        w = get(s.file('crew.txt')).split(); w = w if len(w) in (1, 2) and all(x.isdigit() for x in w) else []; s.owned = min(MOST, int(w[0])) if w and bridge.NOGAME else 0; s.asked = None; s.had = -1e9; s.dealt = ()
         if len(w) == 2 and not bridge.NOGAME:      # as versions up to 0.1.16 wrote it, the number before the skill: 0 was none, whatever the button said. Once only: then the file goes. A number alone (0.1.17, 0.1.18) was the skill, and nobody reads it
             way = get(s.file('lineup.txt')).strip(); new = 'off' if not int(w[0]) else way if way in ('both', 'enemy', 'mine', 'off') else 'both'; new != way and put(s.file('lineup.txt'), new)
             try: os.remove(s.file('crew.txt'))
@@ -151,6 +151,8 @@ class Party:
         if s.docked and s.state == 'joined' and not s.carrying() and not (c or {}).get('by') and not (c or {}).get('own') and time.time() - s.came < 5: return      # the star is just about to ask for ours: not away and back again
         n = 0 if s.state in ('joining', 'again') or s.state == 'joined' and not s.carrying() else s.bots      # in a party on a computer without the game one guest brings them, once the host has given that guest their numbers
         if s.star.key and s.asked is not None and n > s.asked and s.does == 'match': return      # the line to the star broke in a match: ours do not load in the middle of it
+        l = tuple((c or {}).get('numbers') or ()) if s.carrying() else ()
+        if l != s.dealt and hasattr(s.crew, 'deal'): s.dealt = l; s.crew.deal(l)      # on a star several may bring some: which ones are ours
         if n != s.asked: s.asked = n; s.want(n)
     def carry(s): return s.last.get('carry') if s.state in ('hosting', 'joined') else None
     def carrying(s): return s.state == 'joined' and bool((s.carry() or {}).get('mine'))
@@ -413,7 +415,7 @@ class Party:
         else: o.append(('star', 'away', s.star.name or '-', 'Switched off for now.' if s.dim else 'You are in another game. When you leave it the star comes back.'))
         o += [('person', n, g(n, w), t or '-', l or '-', '-' if n == s.me or t == 'offline' else ms(z + self_ms if z and s.state == 'joined' else z), 'you' if n == s.me else 'friend') for self_ms in [next((y[2] for y in d.get('on', ()) if y[0] == host), 0) or 0] for n, w, t, l, z in (x or {}).get('people', ())]; o += [('can', c) for c in (x or {}).get('can', ())]; 'writes' in (x or {}) and o.append(('writes', ','.join(map(str, x['writes'])) or '-')); (x or {}).get('coming') and o.append(('coming', ','.join(map(str, x['coming'])))); o += [('invited', n, next((g(n, p[1]) for p in x['people'] if p[0] == n), f'Guardian {n}')) for n in (x or {}).get('invited', ())]
         s.state == 'joined' and getattr(s, 'tale', None) and o.append(('told', *s.tale))
-        o += [('state', s.state), ('me', s.me), ('person', person), ('host', host), ('words', words)]; by and o.append(('carrier', by)); (c or bridge.NOGAME) and o.append(('nogame', 'yes')); s.waits and o.append(('waiting', *s.waits))
+        o += [('state', s.state), ('me', s.me), ('person', person), ('host', host), ('words', words)]; by and o.append(('carrier', by)); (c or {}).get('all') and o.append(('carriers', ','.join(map(str, c['all'])))); (c or bridge.NOGAME) and o.append(('nogame', 'yes')); s.waits and o.append(('waiting', *s.waits))
         if s.state == 'hosting': o += [('invite', s.invite), ('way', s.way)]
         if s.state == 'joining' and s.answer: o += [('answer', s.answer)]
         if s.asked: o += [('expect', ','.join(map(str, s.due)) or '-'), ('short', getattr(s.crew, 'words', '') or '-')]      # who of them is here or on the way (server/lineup.py waits for these), and why not all

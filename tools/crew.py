@@ -33,9 +33,15 @@ class Job:
         left = sum(bool(K.WaitForSingleObject(h, max(0, int((stop - time.monotonic()) * 1000)))) for h in l); [K.CloseHandle(h) for h in l]; K.CloseHandle(s.h); s.h = None; return not left
 class Crew:
     GAME = None      # tests: a Python file that stands in for the game
+    numbers = ()      # deal()
     def __init__(s, root, person, log=None):
         s.root, s.person, s.log = Path(root).resolve(), int(person), log or (lambda t: None); s.wish = 0; s.state = {}; s.lock = threading.RLock(); s.p = s.job = None; s.tries = 0; s.next = 0; s.beside = Beside(s.root, s.person, s.log); s.limit = None; s.look = 0; s.can = 0; s.weighed = -1e9
         threading.Thread(target=s._keep, daemon=True).start()
+    def deal(s, l):
+        """Only these numbers are ours: on a star somebody else brings the rest. (): all of them."""
+        with s.lock:
+            s.numbers = tuple(int(n) for n in l if int(n) in (*FIRST, *MORE)); s.weighed = -1e9
+            if s.wish and s.p and s.p.poll() is None: s._tell()
     def want(s, n):
         """So many from now on. How good each one is comes from the name (squad.py skill())."""
         n = max(0, min(MOST, int(n)))
@@ -49,7 +55,8 @@ class Crew:
         """So many can run here beside the person's own game, as far as is known: what a party may be promised, and by what it chooses the PC that brings them. What the memory and the processor carry, and what Beside has learned. While they run: how many of them are here or on the way.
         Until 29 Dec 2026 only what Beside had learned: the number came from a setting, and a PC could promise more than it has room for."""
         now = time.monotonic()
-        if s.p and s.wish >= MOST and (l := s.expect()): s.can = len(l); s.weighed = now
+        k = len(s.numbers) or MOST; l = [n for n in s.expect() if not s.numbers or n in s.numbers]
+        if s.p and s.wish >= MOST and l and (len(l) < k or k == MOST): s.can = len(l); s.weighed = now      # all that were dealt to us are here: there may be room for more, so it is weighed anew
         elif now - s.weighed > 60: s.can = min(cores(), len(s.copies()) + room(memory(), 0.0, len(s.copies()))); s.weighed = now      # not at every look: other programs take and give memory all the time
         return max(0, min(MOST, s.beside.limit()[0], s.can))
     def there(s): return len(s.copies())
@@ -68,7 +75,7 @@ class Crew:
         """None any more, as want(0). Whoever hosts again just wants some again."""
         s.want(0)
     def _tell(s):
-        try: s.limit = s.beside.limit(time.monotonic() - s.began); s.p.stdin.write('most %d %d %s\n' % s.limit + 'want %d\n' % s.wish); s.p.stdin.flush()
+        try: s.limit = s.beside.limit(time.monotonic() - s.began); s.p.stdin.write('most %d %d %s\n' % s.limit + f'who {",".join(map(str, s.numbers)) or "-"}\n' + 'want %d\n' % s.wish); s.p.stdin.flush()
         except (OSError, ValueError): pass      # it has just ended: _keep sees to it
     def _start(s):
         try:
@@ -250,6 +257,7 @@ class Far:
     def over(s, n): s.file.pop(n, None); (s.root / 'logs' / f'.nowfar{n}').unlink(missing_ok=True)
 class Serve:
     held = [], 0.0      # who waits for room, and when the log was told
+    who = ()      # the numbers that are ours, (): all
     STEP = 1.3      # seconds between two starts
     def __init__(s, root, person, game=None):
         s.root, s.person, s.standin = root, person, game; s.n = 0; s.copies = {}; s.head = None; s.playing = (); s.changed = 0; s.last = 0; s.said = None; s.words = ''; s.off = 0; s.big = s.small = 0; s.tried = -1e9; s.seated = set(); s.orders = queue.Queue(); s.live = []; s.lock = threading.Lock(); s.spare = 0; s.due = []; s.limit = 99, False, ''
@@ -317,7 +325,7 @@ class Serve:
         except OSError: off = False
         s.off = (s.off or now) if off else 0
         if s.off and now - s.off > 180: return []      # the bots modifier says none: they sit in orbit for three minutes, in case the person thinks again, and then make room
-        l = list((*FIRST, *MORE)[:s.n])
+        l = list((s.who or (*FIRST, *MORE))[:s.n])
         if os.environ.get('D1_MORE') and s.n == 5: l += s.six(now)
         return l
     def six(s, now):
@@ -417,6 +425,7 @@ class Serve:
             s.step(); time.sleep(.5)
     def order(s, l):
         if len(l) == 4 and l[0] == 'most': s.limit = int(l[1]), l[2] == '1', l[3]
+        if len(l) == 2 and l[0] == 'who': s.who = tuple(int(n) for n in l[1].split(',') if n.isdigit())
         if len(l) == 2 and l[0] == 'want': s.n = int(l[1]); s.say(f'wanted: {s.n}')
 def main():
     if sys.argv[1:2] == ['serve']: sys.stdout.reconfigure(encoding='utf-8', errors='replace'); sys.stderr = sys.stdout; return Serve(Path(sys.argv[2]), int(sys.argv[3]), (sys.argv + [None])[4]).run()
