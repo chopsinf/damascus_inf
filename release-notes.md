@@ -21,6 +21,7 @@ Copies from 0.1.5 on update themselves at the next start, and your characters st
 - A PC whose graphics are part of the processor says from the start how many bots it can bring. Before, it could promise eleven and bring one.
 
 **Connection**
+- A PC that takes long to load the map gets into the match. Before, whoever needed more than about 90 seconds stood at the loading map for ever, above all when the same PC also loaded bots.
 - A match goes on when Windows sets the clock of a PC. Before, that could end it for everybody.
 
 **Known**
@@ -28,6 +29,7 @@ Copies from 0.1.5 on update themselves at the next start, and your characters st
 Missions, strikes and raids
 - No raid has been seen to its end in the game yet. In Wrath of the Machine nobody has been past Vosik's room, in Crota's End nobody past the Abyss. Please report where they stop.
 - Vault of Glass: how Atheon sends players away has not been seen in the game yet.
+- After a wipe, and above all after two in a row, a few rooms can stand still for minutes, for example the garden in The Undying Mind. Going to orbit and back in helps. The next version repairs this.
 - Crota's End: a used lamp stays used after a wipe.
 - Vault of Glass: the game crashed once after a wipe at Atheon. The cause is not known.
 - Wrath of the Machine: Vosik leaves after three rounds of damage. In the real raid strong teams needed fewer.

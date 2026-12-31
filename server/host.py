@@ -184,7 +184,7 @@ class Host:
                     g = s.game.__dict__.get("gen", 0)
                     if s.playing and g != getattr(s, "epoch", 0): s.epoch = g; s.raw(42, bytes([g, 0]))      # from now on only lists of this generation count; without this they are thrown away
                     if s.game.roster != s.knows: s.knows = s.game.roster; s.say(11, MEMBERS, s.members(), True)        # somebody came, left or finished loading
-                    if s.playing or time.time() - full > 1 and s.gone < 90:    # the full list is dropped without a word until the map is loaded; the game then answers with its senses (6)
+                    if s.playing or time.time() - full > (1 if s.gone < 90 else 3) and s.gone < 700:    # the full list is dropped without a word until the map is loaded; the game then answers with its senses (6). Half an hour: whoever loads longer than we go on telling them stands before a loading map for ever. Until 31 Dec 2026 it was a minute and a half, and a PC that loaded the map for itself and five bots at once never got into a match
                         p = s.game.message(s)
                         if p: s.raw(5, p, s.gone == 0 or s.playing and len(p) > 8); s.gone += not s.playing; full = time.time()
                 if time.time() - state > 5 and s.playing and s.tower(): s.raw(11, schema.encode(MEMBERS, s.members(), lead=True), False)      # asked for again only when its number changes
