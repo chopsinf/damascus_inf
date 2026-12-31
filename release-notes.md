@@ -7,7 +7,7 @@
 - PCs with 8 cores or more can bring up to 11 bots now, if there is enough memory. Before it was often only 5.
 - A match of two teams ends when all enemies have left and nobody is coming back.
 - Bots get out of a running match faster when somebody searches.
-- While bots load, the page tells you how many and how long it takes.
+- While bots load on your PC, the page tells you how many and how long it takes.
 
 **Fireteam**
 - When two people invite you at the same time, the name on the screen is now the one you join.
