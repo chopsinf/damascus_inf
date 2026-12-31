@@ -260,11 +260,12 @@ class Serve:
     who = ()      # the numbers that are ours, (): all
     STEP = 1.3      # seconds between two starts
     def fights(s, now):
-        """Is the person in a match? Then one copy loads after another: their pictures count more than the seconds (31 Dec 2026)."""
+        """Is the person in a match with somebody to play against? Then one copy loads after another: their pictures count more than the seconds. Once the enemies are gone or the match has its results, the bots are what they wait for (31 Dec 2026). A match on somebody else's PC, and one without sides, counts as a fight to its end."""
         if now - s.__dict__.get('asked_at', 0) > 3:
             s.asked_at = now
-            try:
-                with urllib.request.urlopen(f"http://127.0.{os.environ.get('D1_NET', '0')}.{s.person}:8090/local/now", timeout=2) as r: s.fight = str(json.loads(r.read(999)).get('doing', '')) == 'match'
+            def one(q):
+                with urllib.request.urlopen(f"http://127.0.{os.environ.get('D1_NET', '0')}.{s.person}:8090/local/{q}", timeout=2) as r: return json.loads(r.read(9999))
+            try: s.fight = str(one('now').get('doing', '')).startswith('match') and (not (t := one('teams')) or len(set(t.values())) > 1 and bool(one('seats')))      # "match LIST"; server/chat.py here(), seats()
             except (OSError, ValueError, AttributeError): s.fight = False
         return s.__dict__.get('fight', False)
     def __init__(s, root, person, game=None):

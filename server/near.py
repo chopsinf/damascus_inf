@@ -300,20 +300,20 @@ def seek():
     if s.startswith(("bootflow", "character")) or not s and ME in HELP: return "loading"
     return f"{what:x}" if what and (s in ("setup:matchmaking", "setup:activity_session_creation") or not s and time.time() - SOUGHT[1] < 600) else "none"      # without a game's log: the game gives up after ten minutes
 def waiting():
-    """'HAVE NEED REASON' while our own game searches: how many search the same list, people and bots, how many the match waits for, and why it does not begin: 'players' people are missing, 'loading' the bots are not in it yet, 'bots' one is alone where the host has no game and nobody brings bots, 'coming' bots are on their way out of another match, 'taken' all of them are in matches that keep them, '-' enough are there (shim/src/wait.rs says it). tools/party.py asks every second and a half; nobody else is asked anything while nothing is searched."""
+    """'HAVE NEED REASON' while our own game searches: how many search the same list, people and bots, how many the match waits for, and why it does not begin: 'players' people are missing, 'loading' the bots are not in it yet, 'bots' one is alone where the host has no game and nobody brings bots, 'coming' bots are on their way out of another match, 'taken' all of them are in matches that keep them, 'off' the bots are switched off by whoever searches, '-' enough are there (shim/src/wait.rs says it). tools/party.py asks every second and a half; nobody else is asked anything while nothing is searched."""
     mine = seek()
     if mine in ("none", "loading"): return "none"
     import lineup, activity; v = lineup.view()
     if v and len(v) > 4:      # on a star, which knows it all
         have, need = max(1, v[5]), v[1]; why = (ask(lineup.of(), "supply", .7) or b"").decode(errors="replace") if have < need and lineup.of() else ""
         if why in ("coming", "taken"): return f"{have} {need} {why}"
-        return f"{have} {need} {'-' if have >= need else 'bots' if len(v[4]) < 2 and not v[2] else 'players' if have < len(v[4]) or not v[2] else 'loading'}"
+        return f"{have} {need} {'-' if have >= need else 'off' if v[0] == 'off' else 'bots' if len(v[4]) < 2 and not v[2] else 'players' if have < len(v[4]) or not v[2] else 'loading'}"
     need = v[1] if v else activity.few(); bots = set(v[2]) if v else set(); said = {n: a.decode(errors="replace") for n, a in others("seek")}
     for n in [n for n in tuple(UP["copies"]) if n in PEOPLE and n not in said]:      # a version from before this question: what it searched last, if that was not long ago
         a = UP["since"].get(n); a and a.isdigit() and int(a) < 600 and said.__setitem__(n, (ask(n, "sought?own") or b"none").decode(errors="replace"))
     alone = party().get("nogame") and not party().get("carrier") and not any(n in PEOPLE and n != lineup.boss() for n in tuple(UP["copies"]))
     have = 1 + sum(a == mine and (n in PEOPLE or n in bots) for n, a in said.items()); late = [b for b in bots if b != ME and said.get(b) != mine]
-    return f"{have} {need} {'-' if have >= need else 'bots' if alone else 'players' if need - have > len(late) else 'loading'}"
+    return f"{have} {need} {'-' if have >= need else 'off' if v and v[0] == 'off' else 'bots' if alone else 'players' if need - have > len(late) else 'loading'}"
 TALE = re.compile(rb"MATCH: [^\r\n]*(world \w+)|GAME: (?:[A-Z][\w ]*, teams: \d+|a new round|everybody back to the start|seat \d+(?:, team \d+| is in team \d+| is held for account \w+| killed seat \d+| died by their own hand| was killed by somebody who has left)|(?:special|heavy) ammo \d+ (?:is there|was taken|is coming)|zone \d+(?: place \d+)? is (?:nobody|team \d+)|zone \d+ is gone|phase \d|the Spark is (?:there|lost|in the Rift|seat \d+'s, to rift \d))")
 def tale(at):
     """The match this server holds, for the heads of bots on another PC (tools/crew.py Far): what tools/player.py reads in the server's log, and nothing else of it. First line: from where to ask on."""

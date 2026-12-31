@@ -454,7 +454,7 @@ class Link:
         for q in list(s.streams.values()): q.put(None)
 BACK = float(os.environ.get('D1_BACK') or 600)      # whoever handed the bots on gets them back at the earliest after this many seconds, unless nobody else has any: two PCs that both carry fewer than they thought would pass them to and fro
 EMPTY = float(os.environ.get('D1_EMPTY') or 45)      # so long somebody may bring the bots without one of them being there or on the way; then the next one is asked
-QUIET = float(os.environ.get('D1_QUIET') or 60)      # seconds of rest after which somebody new gets some of the bots of the one who carries all (share())
+CALM = float(os.environ.get('D1_QUIET') or 60)      # not QUIET, that is the silence of a dead line above: 0.1.58 noticed one after 60 seconds instead of 4. Seconds of rest after which somebody new gets some of the bots of the one who carries all (share())
 REST = float(os.environ.get('D1_REST') or 30)      # seconds that nobody may play or search before the bots change hands: up to 0.1.16 a match that loads looks like orbit for some seconds, on a slow PC for longer
 MISSES = 3
 def still(up, before, missed):
@@ -644,7 +644,7 @@ def host(port, mine, guests, codes, also=0):
         # Nobody brings all of them while another could bring some: whoever brings all may leave, and then the others began from nothing, two minutes without bots (31 Dec 2026). So up to five are for the others; from somebody who has them all already they are only taken after a minute in which nobody plays or searches.
         kept = min(5, sum(len(k.lent) + max(0, room(k)) for k in rest if k.offer['deals'] and (k.lent or not k.__dict__.get('moved')))) if c.offer['deals'] else 0; most = lambda: len([n for n in HELPERS if n in mine]) - kept
         if not resting({n: states.get(n) for n, k in list(links.items()) if k.up and n in guests}): still[0] = now
-        if kept and now - still[0] > QUIET and len(c.lent) > most():      # once for each who comes: what was moved stays there until somebody leaves, and at least six are always there
+        if kept and now - still[0] > CALM and len(c.lent) > most():      # once for each who comes: what was moved stays there until somebody leaves, and at least six are always there
             try: l = tuple(sorted(c.lent, key=HELPERS.index)[:most()]); say(f'player {c.theirs[0]} leaves some of the bots to others'); give(c, l); [k.__dict__.update(moved=True) for k in rest]
             except OSError: pass
         for k in [c, *sorted(rest, key=lambda k: (-k.offer['bots'], k.born))]:
