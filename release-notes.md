@@ -5,6 +5,9 @@
 - A star deals out 11 bots, as before. Its owner can raise that up to 44 with a number in the file bots.txt, then restarts the star. The PCs of the members bring them, up to 11 each. A star on a Mac needs the same step for more than 11.
 - Invitations from before this version no longer work. Your access key and your characters stay.
 
+**Bots**
+- When a star answered late, all bots of a PC could vanish at once and load again. That is repaired.
+
 **Leveling**
 - When you unlock an upgrade, the game tells you.
 - The two bounties for generating Orbs of Light count now.

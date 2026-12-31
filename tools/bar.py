@@ -63,9 +63,9 @@ class Seats:
         return s.r.another(n, {*taken, *met()}, f'{base}:bar', match, need=x, mark=dict(against=s.people[1], carried=x[n] == WEAK))
     def turn(s):
         """Between two matches. -> did somebody change?"""
-        x = s.plan(); done = False
-        if s.told is None: return False
-        wrong = [n for n in x if not s.fits(n)] + [n for n in s.r.SEATS if n not in x and (x or not s.told['trials']) and (s.r.sits(n) or {}).get('against') is not None]      # and whoever was one of them goes when another list is searched, or when they are beside the person now
+        x = s.plan(); done = False; told = s.told      # once: ask() runs beside this and sets it to None when the star does not answer in time. Between two looks that ended the whole program and all the bots of this PC with it (seen eleven times in tools/herdtest.py, 31 Dec 2026)
+        if told is None: return False
+        wrong = [n for n in x if not s.fits(n)] + [n for n in s.r.SEATS if n not in x and (x or not told['trials']) and (s.r.sits(n) or {}).get('against') is not None]      # and whoever was one of them goes when another list is searched, or when they are beside the person now
         for n in wrong:
             if not s.free(n): continue
             try: w = s.another(n, [p['name'] for m in s.r.SEATS if m != n and (p := s.r.sits(m))], *s.people); done = done or bool(w); w and s.say(f'copy {n} is {w["name"]} now' + (f", {'carried' if x[n] == WEAK else 'at least %g' % x[n][0]} for a flawless card" if n in x else ''))
