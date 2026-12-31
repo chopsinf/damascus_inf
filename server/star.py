@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Who plays with whom on a star: a host without a game (mac/host.py) with many people on it, of whom not all belong together. Runs only in the star's own server (near.no_game()); everybody else asks it (near.py "lineup", lineup.view()).
 A group is a match that is being gathered: people who search the same list, whole fireteams, as many as the list has room for. Several stand side by side: other lists, or one list with too many people. Who sits in orbit is waited for only by the own fireteam, and GRACE seconds at most.
-The bots are one crew and gather in one list at a time (tools/regroup.py): they belong to one group, the first that wants them, until they are in its match; the next group gets them afterwards, or is made of people alone.
+Every group has bots of its own, the smaller lists first (share()); when none are free, a running match of a list for twelve gives some up, never below three a side (spare()). The first group that wants bots is BOT[0]: older carriers know only that one.
 In a group everybody finds only those before them (lineup.rank()), so the first one's PC holds the match: whoever brings the bots, otherwise the first who began and whose version can tell the bots how it goes (near.py tale())."""
 import threading, time
 import near
 GRACE, START, SOON, LOST = 45, 40, 6, 8      # seconds: a fireteam waits for one of its own; a group stays together while its match loads; what somebody has just told us counts; somebody who does not answer still counts
 LOCK = threading.RLock(); GROUPS = []; PAST = []; TOLD = {}; BOT = [None]
 class Group:
-    def __init__(s, what): s.what = what; s.people = []; s.began = time.time(); s.last = {}; s.since = {}; s.closed = False; s.lead = 0; s.bots = (); s.way = 'both'; s.need = 2; s.seen = set(); s.away = {}; s.full = False      # last: when they were last seen to search; since: when they came in; closed: its match has begun; seen: lineup.choose(); away: which of its bots are in another match, since when; full: all its bots have been in its match
+    def __init__(s, what): s.what = what; s.people = []; s.began = time.time(); s.last = {}; s.since = {}; s.closed = False; s.lead = 0; s.bots = (); s.way = 'both'; s.need = 2; s.seen = set(); s.away = {}; s.full = False; s.maybe = set(); s.short = ''      # maybe: bots still in another match that somebody will come for; short: why there are too few (supply()); last: when they were last seen to search; since: when they came in; closed: its match has begun; seen: lineup.choose(); away: which of its bots are in another match, since when; full: all its bots have been in its match
 def shared(): import activity; return activity.lists()
 def alone(): import activity; return activity.private()
 def number(x, base=10):
@@ -64,18 +64,75 @@ def order(g):
     if not g.closed: g.lead = c if c in l else g.lead if g.lead in l and g.lead not in old else next((n for n in l if n not in old), g.lead if g.lead in l else l[0] if l else 0)
     g.people.sort(key=lambda n: (n != g.lead, n not in g.last))
 def share():
-    """Who gets the bots, and how many each group waits for."""
-    old = near.UP["old"]; all_ = crew(); busy = {b for b in all_ if near.UP.get("doing", {}).get(b, b"").startswith(b"match")}; open_ = [g for g in GROUPS if not g.closed]
-    for g in GROUPS: g.way = way(g)
-    for g in GROUPS: g.full = g.full or g.closed and not set(g.bots) & set(all_) - busy
+    """Who gets the bots, and how many each group waits for. Several groups at once have bots of their own; with a carrier from before 0.1.54 (its bots do not say "knows") its bots go to one group at a time, BOT[0], as they always did."""
+    old = near.UP["old"]; all_ = crew(); busy = {b for b in all_ if near.UP.get("doing", {}).get(b, b"").startswith(b"match")}; open_ = [g for g in GROUPS if not g.closed]; new = knowing(); now = time.time()
+    for g in GROUPS: g.way = way(g); g.full = g.full or g.closed and not set(g.bots) & set(all_) - busy
+    single(); [RUNS.pop(n) for n in list(RUNS) if n not in SIDES]; [RUNS.setdefault(n, Run()) for n in SIDES]
+    for m in RUNS.values(): m.lent = {b: t for b, t in m.lent.items() if b in busy and now - t < LENT}
     loading = next((g for g in GROUPS if g.closed and not g.full), None)                 # its match has begun and they are on their way into it: nobody calls them away. Once: those who come out of it again are free
     wants = [g for g in open_ if g.way != "off" and g.lead not in old and len(g.people) < room(g.what)]      # held by a version that cannot tell the bots how it goes: without them
     BOT[0] = loading or (BOT[0] if BOT[0] in wants else min(wants, key=lambda g: g.began, default=None))
-    for g in GROUPS:
-        if g.closed: continue
-        g.away = {b: g.away.get(b, time.time()) for b in busy if b in g.bots or b in g.away}; mine = {b for b in g.bots if b not in g.away or time.time() - g.away[b] < START}
-        free = [b for b in all_ if b not in busy or b in mine]; free += [b for b in soon(busy) if b not in free and b not in g.away]; g.need, g.bots = seats(g, free if g is BOT[0] else [])
+    for g in open_: g.away = {b: g.away.get(b, now) for b in busy if (b in g.bots or b in g.away) and b not in g.maybe}
+    mine = {g: {b for b in g.bots if b in all_ and b not in g.maybe and (b not in g.away or now - g.away[b] < START)} for g in open_}; taken = {b for g in GROUPS if g.closed and not g.full for b in g.bots}; out = {b for m in RUNS.values() for b in m.lent}; late = soon(busy)
+    can = {n: give(n, 99) for n in RUNS if lends(n)}; pool = [b for n in can for b in sorted(SIDES[n][1]) if b in new and b not in RUNS[n].lent]; left = sum(can.values()); DUE[0] = 0
+    for g in sorted(open_, key=lambda g: (room(g.what) == 12, g.began)):      # three a side first: they need theirs, a list for twelve also plays with fewer
+        others = taken | {b for o, l in mine.items() if o is not g for b in l}; may = lambda b: b not in others and (g is BOT[0] or b in new)
+        free = [b for b in all_ if may(b) and (b not in busy or b in mine[g])] if g in wants else []; free += [b for b in late if g in wants and may(b) and b not in free and b not in g.away]; free += [b for b in sorted(out) if g in wants and may(b) and b not in free]
+        least = max(0, {"both": 6 - len(g.people), "enemy": 3, "mine": 2, "off": 0}[g.way]); lack = min(left, max(0, least - len(free))) if g in wants else 0      # what a match of three a side still lacks: from a big one that can spare them
+        g.maybe = set(sorted((b for b in pool if b not in taken), key=lambda b: b not in g.bots)[:lack]); g.need, g.bots = seats(g, free + sorted(g.maybe)); g.maybe &= set(g.bots); left -= len(g.maybe); DUE[0] += len(g.maybe); taken |= set(g.bots); mine[g] = set(g.bots)
+        g.short = "" if g not in wants else "coming" if any(b in g.maybe or b in out or b in late and b in busy for b in g.bots) else "taken" if len(g.bots) < least and busy else ""
     near.LED[0] = BOT[0].lead if BOT[0] else 0; near.SOUGHT[:] = (BOT[0].what, BOT[0].began) if BOT[0] else (0, 0.0)
+# ---- a big match gives bots up for a search that would find none (31 Dec 2026: one person in Clash had all eleven, two searched Trials and waited for "one more player")
+LENT, FRESH, LEAST = 120, 9, int(near.os.environ.get("D1_LEAST") or 3)      # seconds: until somebody else is asked in the place of a bot that does not come out; that a word about the sides counts. LEAST: nobody's match gets smaller than three a side (D1_LEAST: for tests with few copies)
+SIDES, DUE = {}, [0]      # who holds a match -> (when, {number: side}), asked in near.gaze(); how many bots are still wanted out of the big matches
+def knowing(): return set(near.UP.get("knows", ()))
+RUNS = {}      # who holds a match for twelve that is running -> Run. The groups above are over some seconds after their match has begun (START), so this goes by what everybody does
+class Run:
+    def __init__(s): s.lent = {}; s.gave = False      # lent: who may leave it, since when; gave: has it given somebody up at all
+def big():
+    """Who may hold a match that can spare bots: everybody in one of a list for twelve. Never Trials, Elimination or another with three a side, never a private match, nor one whose bots are still on their way into it."""
+    d = near.UP.get("doing", {}); load = {n for g in GROUPS if g.closed and not g.full for n in g.people}
+    return [n for n in here() if n not in load and d.get(n, b"").startswith(b"match ") and (w := number(d[n].decode(errors="replace")[6:], 16)) in shared() and room(w) == 12]
+def single():
+    """Two who both say they hold a match with the same people in it are one match (the holder has changed, and the old one still answers): the newer word counts, and who has left already stays counted."""
+    kept = []
+    for n in sorted(SIDES, key=lambda n: -SIDES[n][0]):
+        o = next((o for o in kept if set(SIDES[o][1]) & set(SIDES[n][1])), None)
+        if o is None: kept.append(n); continue
+        del SIDES[n]; m = RUNS.pop(n, None)
+        if m: k = RUNS.setdefault(o, m); k.lent = {**m.lent, **k.lent}; k.gave = k.gave or m.gave
+def lends(n): return n in RUNS and time.time() - SIDES.get(n, (0,))[0] < FRESH
+def stand(n):
+    """The two sides of a match without those who are on their way out: [[numbers], [numbers]]."""
+    l = SIDES[n][1]; return [[b for b, t in l.items() if t == x and b not in RUNS[n].lent] for x in (0, 1)]
+def next_(a, b):
+    """Whose turn it is, a and b being (how many, bots among them): the bigger side, never below three. None: nobody's."""
+    l = [t for t, (n, k) in enumerate((a, b)) if n > LEAST and k > 0 and n >= max(a[0], b[0])]; return max(l, key=lambda t: (a, b)[t][1]) if l else None
+def give(g, n):
+    """How many of n this match can spare so that both sides are alike afterwards, one more where that takes one more."""
+    new = knowing(); s = [[len(l), len(new & set(l))] for l in stand(g)]; k = best = 0
+    while (t := next_(*s)) is not None:
+        s[t][0] -= 1; s[t][1] -= 1; k += 1
+        if s[0][0] == s[1][0]: best = k
+        if best >= n: break
+    return best
+def spare(b):
+    """A bot of a big match is down and asks whether it may go home now: whoever falls first goes, left and right in turn. -> b"go" or b"stay"."""
+    with LOCK:
+        single()
+        for n, m in RUNS.items():
+            if b in m.lent: return b"go"
+            if not lends(n) or b not in SIDES[n][1] or b not in knowing(): continue
+            new = knowing(); l = stand(n); t = SIDES[n][1][b]; uneven = m.gave and len(l[0]) != len(l[1])
+            if (DUE[0] > 0 or uneven) and next_(*((len(x), len(new & set(x))) for x in l)) is not None and len(l[t]) > LEAST and len(l[t]) >= len(l[1 - t]): m.lent[b] = HOME[b] = time.time(); m.gave = True; DUE[0] = max(0, DUE[0] - 1); return b"go"
+        return b"stay"
+def posts():
+    """For tools/regroup.py: which list each bot is to search, who of those in a big match shall ask spare() when they are down, and who has got leave already."""
+    with LOCK: turn(); return dict(go={b: f"{g.what:x}" for g in GROUPS if not g.closed or not g.full for b in g.bots}, watch=sorted(b for n in RUNS if lends(n) and (DUE[0] > 0 or RUNS[n].gave and len({len(x) for x in stand(n)}) > 1) for b in SIDES[n][1] if b in knowing() and b not in RUNS[n].lent), lent=sorted({b for m in RUNS.values() for b in m.lent} | {b for b, t in list(HOME.items()) if time.time() - t < 60}))
+HOME = {}      # who got leave: no pause in orbit for them
+def supply(n):
+    """Why somebody's search has too few bots: "coming" from another match, "taken" by one that keeps them, or nothing."""
+    with LOCK: g = group(n); return (g.short if g else "").encode() or b"-"
 def soon(busy):
     """Bots who are still in a match that every person has left: they are free in some seconds (tools/regroup.py strand()). The game is told once how many to wait for, when its search begins, so they count from then on; otherwise somebody with five bots began one against two."""
     d = near.UP.get("doing", {}); l = here(); old = near.UP["old"]
@@ -109,7 +166,7 @@ def answer(n, query):
         if number(query, 16) in shared(): TOLD[n] = number(query, 16), time.time(); near.UP["old"].discard(n)
         else: fresh(n)
     with LOCK:
-        far and turn(); g = group(n) if far else BOT[0] or next((g for g in GROUPS if g.lead not in near.UP["old"]), None) or next(iter(GROUPS), None)
+        far and turn(); g = group(n) if far else next((g for g in GROUPS if n in g.bots and (not g.closed or not g.full)), None) or BOT[0] or next((g for g in GROUPS if g.lead not in near.UP["old"]), None) or next(iter(GROUPS), None)
         if not g:
             if far: c = (max(2, 1 + len(mates(n))), ()); w = "both"; l = [n]
             else: w = lineup.way(); c = lineup.cast(w); w = w or "both"; l = []

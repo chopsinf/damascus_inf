@@ -2,7 +2,7 @@
 """Keeps waiting test players searching: regroup.py COPIES=1,2,3,4,5 [ASK=COPY whose server knows the bots modifier, the first of them] [FOLLOW=7: the person whose list they go to, when that is not the copy asked for the modifier: the stand-in's player 1 is a test player itself] [LEAD=1: a test player leads the group, so a change of the modifier means gathering anew] [SECS=7200]
 The game gives up a search after ten minutes and goes back to orbit; and a group gathered for one choice does not fit another.
 Also a module: tools/crew.py sets C, ASK, MENUS and WAITS itself and calls Group.turn()."""
-import os, sys, json, subprocess, time, socket, urllib.request, shutil; from concurrent.futures import ThreadPoolExecutor; from pathlib import Path
+import os, sys, json, subprocess, threading, time, socket, urllib.request, shutil; from concurrent.futures import ThreadPoolExecutor; from pathlib import Path
 R = Path(__file__).resolve().parent.parent; os.chdir(R); a = dict(x.split('=', 1) for x in sys.argv[1:] if '=' in x); C = [int(x) for x in a.get('COPIES', '').split(',') if x]; ASK = int(a.get('ASK', C[0] if C else 1)); LEAD = a.get('LEAD') == '1'
 BASH = shutil.which('bash') or ''; BASH = BASH if BASH and 'system32' not in BASH.lower() and 'windowsapps' not in BASH.lower() else r'C:\Program Files\Git\bin\bash.exe'
 BOTS = ()      # every number that is a bot's, where the caller knows more than its own
@@ -52,18 +52,18 @@ def leave(l):
         time.sleep(2); l = [n for n in l if 'matchmaking' in where(n)]
         if not l: return
         [live(n, 'press A') for n in l]
-def queue(l):
-    """Into the search for LIST[0]: by the game's own way, all at once; whoever that does not move goes through the menus."""
-    with ThreadPoolExecutor(len(l) or 1) as x: r = dict(zip(l, x.map(lambda n: live(n, f'search {LIST[0]}'), l)))
+def queue(l, what=None):
+    """Into the search for what, or LIST[0]: by the game's own way, all at once; whoever that does not move goes through the menus."""
+    with ThreadPoolExecutor(len(l) or 1) as x: r = dict(zip(l, x.map(lambda n: live(n, f'search {what or LIST[0]}'), l)))
     QUICK[0] = QUICK[0] or any(t.startswith('searching') for t in r.values()); l = [n for n in l if not r[n].startswith(('searching', 'on its way'))]
     if l and not MENUS: say(f'did not begin to search: { {n: r[n].strip()[:80] for n in l} }')
     if not l or not MENUS: return
-    say(f'by the menus: { {n: r[n].strip()[:60] for n in l} }'); p = [subprocess.Popen([BASH, 'tools/queue.sh'], env=dict(os.environ, D1_ME=str(n), D1_LIVE_PORT=str(LIVE + n), D1_NO_RENDER='1', FAST='1', LIST=LIST[0]), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for n in l]; [x.wait() for x in p]
-def lead(go):
+    say(f'by the menus: { {n: r[n].strip()[:60] for n in l} }'); p = [subprocess.Popen([BASH, 'tools/queue.sh'], env=dict(os.environ, D1_ME=str(n), D1_LIVE_PORT=str(LIVE + n), D1_NO_RENDER='1', FAST='1', LIST=what or LIST[0]), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for n in l]; [x.wait() for x in p]
+def lead(go, what=None):
     """The first one opens the group; the others come when it is there. All at once, each opens its own and they take half a minute to merge."""
-    first, rest = go[:1], go[1:]; queue(first); stop = time.time() + 12
+    first, rest = go[:1], go[1:]; queue(first, what); stop = time.time() + 12
     while rest and time.time() < stop and 'matchmaking' not in where(first[0]): time.sleep(.5)
-    time.sleep((1 if QUICK[0] else 2.5) if rest else 0); rest and queue(rest)
+    time.sleep((1 if QUICK[0] else 2.5) if rest else 0); rest and queue(rest, what)
 def mend(at, still, slow):
     """What a test player gets into and does not leave by itself. Never the person's copy: only those of COPIES are touched."""
     t = time.time()
@@ -87,12 +87,52 @@ def strand(at, seen, bots):
         elif not l: seen.pop(h, None)
         elif h in seen and t - seen[h] > 5:
             go = [n for n in l if n in C and 'in_world' in at[n]]; go and say(f'every person has left the match: {go} go home'); [live(n, 'leave world') for n in go]; seen.pop(h)
+def ask(n, path):
+    try:
+        with urllib.request.urlopen(f"http://127.0.{os.environ.get('D1_NET', '0')}.{n}:8090/local/{path}", timeout=2) as r: return r.read().decode()
+    except (OSError, ValueError): return ''
+def posts():
+    """What a star says about each bot (server/star.py posts()); None: not on a star, or one from before 0.1.54, and then all go to one list."""
+    try: x = json.loads(ask(ASK, 'posts')); return dict(go={int(k): int(v, 16) for k, v in x['go'].items()}, watch={int(n) for n in x['watch']}, lent={int(n) for n in x['lent']})
+    except (ValueError, KeyError, TypeError, AttributeError): return None
+def down(n):
+    """Is copy n in a match and not alive at this moment? As its head sees it (tools/player.py tick())."""
+    w = live(n, 'eyes').split(); return bool(w) and w[0].isdigit() and int(w[0]) < 40000 and (int(w[0]) > 700 or not any(p[2] == '1' for x in w[1:] if len(p := x.split(',')) > 7))
+BIG = (0x40cb1b93, 0x8431e527, 0xc60ca719, 0xfef612a9)      # tools/bots.py More.BIG: one of these among several searches, and the six more are wanted
 class Group:
     """What the watcher remembers between two looks."""
-    def __init__(s): s.now = None; s.new, s.since = None, 0; s.idle = {}; s.still = {}; s.slow = {}; s.seen = {}; s.sent = {}
+    def __init__(s): s.now = None; s.new, s.since = None, 0; s.idle = {}; s.still = {}; s.slow = {}; s.seen = {}; s.sent = {}; s.watch = set(); s.lost = {}; s.thread = None
+    def spare(s):
+        """Beside the rest: who of ours stands in a big match while somebody else's search has no bots leaves it as people do, when it is down, if the star says so (server/star.py spare()): never in front of somebody."""
+        gone = {}
+        while True:
+            time.sleep(.4)
+            for n in [n for n in C if n in s.watch and time.time() - gone.get(n, 0) > 15]:
+                try:
+                    if 'in_world' in where(n) and down(n) and ask(n, 'spare') == 'go': a = live(n, 'leave world').strip(); gone[n] = time.time() if not a.startswith('not') else 0; say(f'copy {n} is down and leaves for another match: {a[:60]}')
+                except Exception as e: say(f'spare: {e!r}')
+    def deal(s, p):
+        """On a star: every bot has a list of its own, several searches get bots at the same time."""
+        now = time.time(); go = p['go']; s.watch = p['watch'] | p['lent']; at = {n: where(n) for n in C}
+        if s.watch and not s.thread: s.thread = threading.Thread(target=s.spare, daemon=True); s.thread.start()
+        out = []
+        for n in C:
+            w = LISTS.get(go.get(n)); astray = go and 'matchmaking' in at[n] and (n not in go or w and theirs(n) not in ('', w)); s.lost.setdefault(n, now) if astray else s.lost.pop(n, None)
+            if astray and now - s.lost[n] >= (0 if n in go else 4) and now - s.sent.get(n, 0) > 10: out.append(n)      # nobody wants it: a look later, the next search may be a moment away
+        if out: say(f'{out} leave the search'); s.sent.update(dict.fromkeys(out, now)); leave(out); at.update({n: where(n) for n in out})
+        for n in C: s.idle[n] = s.idle.get(n, time.time()) if 'setup:orbit' in at[n] else time.time()
+        mend(at, s.still, s.slow); strand(at, s.seen, BOTS or C); by = {}
+        for n in C:
+            if n in go and 'setup:orbit' in at[n] and time.time() - s.idle[n] > (1.5 if n in p['lent'] else 8 if QUICK[0] else 25): by.setdefault(LISTS.get(go[n]) or LIST[0], []).append(n)      # a private match: any list will do
+        if by:
+            say(f'search: {by}'); l = [threading.Thread(target=lead, args=(v, k), daemon=True) for k, v in by.items()]; [x.start() for x in l]; [x.join(40) for x in l]; time.sleep(2 if QUICK[0] else 9)
+            for n in sum(by.values(), []): s.idle[n] = 0 if 'setup:orbit' in where(n) else time.time()
+        return True
     def turn(s):
         """One look, about every second and a half. False: the server that is asked does not answer."""
-        l = lineup()
+        p = posts()
+        if p is not None: x = sought(); LIST[0] = x or LIST[0]; RAW[0] = next((f'{v:x}' for v in p['go'].values() if v in BIG), RAW[0]); return s.deal(p)
+        s.watch = set(); l = lineup()
         if l is None: return False
         if l != s.new: s.new, s.since = l, time.time()
         if s.now is None: s.now = l

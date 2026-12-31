@@ -1,25 +1,13 @@
-**Bots take the spot a map turns around, and strong enemies drop engrams as they should.**
+**No more empty searches while bots sit in another match.**
 
 **Bots**
-- On Last Exit, Asylum and The Burning Shrine they go for the place that decides the map, every round, by different ways: the lobby, B with its balconies, and the middle between the wheels. There each takes his own place near cover.
-- As soon as they are more than you, they come after you together instead of waiting.
-- Nobody stands in the open at his place any more: a short look out, back behind the edge, and out somewhere else after a shot.
-- The turning wheels: they go through when the way is open on arrival, otherwise they take another way from the start.
-- On Last Exit they run up the middle escalator instead of hanging at the one beside the wall.
-- They no longer keep an empty heavy weapon in their hands in a fight.
-
-**Engrams**
-- Majors and bosses have their own chance for an engram again. Before, every enemy counted as a common one.
+- When somebody searches and no bots are free, a match of six against six gives some up. They leave when they are down, in turn from both sides, so that match goes on with even teams.
+- Several searches get bots at the same time.
+- While you wait, the page says so: "Bots are coming from another match." or "All bots are in another match. They come when it ends."
+- For this everybody who brings bots needs this version.
 
 **Menus**
-- A message at the bottom right is no longer covered while the Enclave is open.
-- Numbers on the armor pages of the Enclave are easier to read.
-
-**Trials**
-- A flawless card no longer changes in the middle of a match when the week ends.
-
-**Strikes and raids**
-- When somebody loads slowly, the dark no longer comes before everybody is there.
+- When the question about joining a Fireteam is up, no other page opens over it any more.
 
 **Known**
 - Bounties and quest steps outside the Crucible mostly don't count yet: kills of enemies, patrols and strikes. You can pick them up, but they stay at 0. Bounties for the Crucible do count.

@@ -36,7 +36,7 @@ def __getattr__(n):
 ACCOUNT = 0xD100000000000001; MINE = ACCOUNT + (OFF << 32)
 MPS = {}                                # console sessions this copy wrote: name -> (properties, itself as a member or "")
 SOUGHT = [0, 0.0]                       # the activity this copy last searched a match for, and when it began to
-OPEN = {"since", "over", "live", "chat", "teams", "few", "sought", "way", "lineup", "mps1", "ads", "who", "look", "standing", "seek", "tale", "now", "seats", "xuid", "ft", "chest", "beyond", "bar"}      # what a server of another PC may ask; the rest is for the game and the tools beside this one
+OPEN = {"since", "over", "live", "chat", "teams", "few", "sought", "way", "lineup", "mps1", "ads", "who", "look", "standing", "seek", "tale", "now", "seats", "xuid", "ft", "chest", "beyond", "bar", "posts", "spare", "supply"}      # what a server of another PC may ask; the rest is for the game and the tools beside this one
 if os.environ.get("D1_STORY") == "1": OPEN.add("mission")      # mission.py tells everybody's own server
 MOST = 1 << 18                          # more bytes than any honest answer has
 def far(ip):
@@ -116,7 +116,7 @@ def look():
 LED = [0]      # on a star: the one whose match the bots go to
 def now_():
     """All that a star wants to know about our search, in one answer."""
-    import lineup; return dict(since=f"{time.time() - SOUGHT[1]:.0f}" if SOUGHT[1] else "never", sought=f"{SOUGHT[0]:x}" if SOUGHT[0] else "none", seek=seek(), doing=doing(), way=lineup.own() or "none", **({"emblem": emblem()} if TOGETHER else {}))
+    import lineup; return dict(since=f"{time.time() - SOUGHT[1]:.0f}" if SOUGHT[1] else "never", sought=f"{SOUGHT[0]:x}" if SOUGHT[0] else "none", seek=seek(), doing=doing(), way=lineup.own() or "none", **({"knows": 1} if ME in HELP else {}), **({"emblem": emblem()} if TOGETHER else {}))
 def doing():
     """'menu', 'orbit', 'searching LIST', 'match LIST' or 'tower': where our player is. The list as hex."""
     s = state()
@@ -129,13 +129,19 @@ def gaze():
     """The star's own look: everybody at once, one question each; an older version gets the three it knows."""
     import star; l = [n for n in tuple(UP["copies"]) if n in PEOPLE or n in HELP]; began = time.time()
     def one(n):
-        try: x = json.loads(ask(n, "now") or b""); o = {k: str(x[k]) for k in ("since", "sought", "seek", "doing", "way")}; return {k: v.encode() for k, v in o.items() if re.fullmatch("[a-z0-9 ]{1,24}", v)}
+        try: x = json.loads(ask(n, "now") or b""); o = {k: str(x[k]) for k in ("since", "sought", "seek", "doing", "way")}; (KNOWS.add if x.get("knows") == 1 and n in HELP else KNOWS.discard)(n); return {k: v.encode() for k, v in o.items() if re.fullmatch("[a-z0-9 ]{1,24}", v)}
         except (ValueError, TypeError, KeyError, RecursionError): return {k: a for k, q in (("since", "since"), ("sought", "sought?own"), ("seek", "seek")) if (a := ask(n, q)) and re.fullmatch(b"[a-z0-9]{1,12}", a)}
     if l:
         with concurrent.futures.ThreadPoolExecutor(len(l)) as x: a = dict(zip(l, x.map(one, l)))
     else: a = {}
-    with star.LOCK: UP.update({k: {n: v[k] for n, v in a.items() if k in v} for k in ("since", "sought", "seek", "doing", "way")}); UP["old"] = {n for n, v in a.items() if n in PEOPLE and v and "seek" not in v}; [star.TOLD.pop(n) for n, t in list(star.TOLD.items()) if t[1] < began and "doing" in a.get(n, {})]      # asked after they told us: this is newer
+    with star.LOCK: UP.update({k: {n: v[k] for n, v in a.items() if k in v} for k in ("since", "sought", "seek", "doing", "way")}); UP["knows"] = {n for n in KNOWS if n in a}; UP["old"] = {n for n, v in a.items() if n in PEOPLE and v and "seek" not in v}; [star.TOLD.pop(n) for n, t in list(star.TOLD.items()) if t[1] < began and "doing" in a.get(n, {})]      # asked after they told us: this is newer
+    with star.LOCK: l = star.big(); [star.SIDES.pop(n) for n in list(star.SIDES) if n not in l]
+    for n in l:      # a match that could spare bots: who stands on which side of it
+        try: x = {int(k): int(v) for k, v in json.loads(ask(n, "teams", .7) or b"").items() if int(v) in (0, 1)}
+        except (ValueError, TypeError, AttributeError, RecursionError): continue
+        with star.LOCK: star.SIDES.update({n: (time.time(), x)}) if x else star.SIDES.pop(n, None)
     star.turn()
+KNOWS = set()      # bots whose carrier knows posts and spare (tools/regroup.py)
 UNTOLD = {}; IDS = {}      # UNTOLD: when somebody who did not tell was asked last; number -> Xbox user number of somebody on the star, as they told it
 def pals():
     """The people of our star for the game's own friends list (shim/src/native.rs): user number, 0 offline / 1 online / 2 in the game, name. Who does not tell their number (an older version, or away since we came) gets one that only this server knows, and account_of understands both."""
@@ -294,12 +300,14 @@ def seek():
     if s.startswith(("bootflow", "character")) or not s and ME in HELP: return "loading"
     return f"{what:x}" if what and (s in ("setup:matchmaking", "setup:activity_session_creation") or not s and time.time() - SOUGHT[1] < 600) else "none"      # without a game's log: the game gives up after ten minutes
 def waiting():
-    """'HAVE NEED REASON' while our own game searches: how many search the same list, people and bots, how many the match waits for, and why it does not begin: 'players' people are missing, 'loading' the bots are not in it yet, 'bots' one is alone where the host has no game and nobody brings bots, '-' enough are there (shim/src/wait.rs says it). tools/party.py asks every second and a half; nobody else is asked anything while nothing is searched."""
+    """'HAVE NEED REASON' while our own game searches: how many search the same list, people and bots, how many the match waits for, and why it does not begin: 'players' people are missing, 'loading' the bots are not in it yet, 'bots' one is alone where the host has no game and nobody brings bots, 'coming' bots are on their way out of another match, 'taken' all of them are in matches that keep them, '-' enough are there (shim/src/wait.rs says it). tools/party.py asks every second and a half; nobody else is asked anything while nothing is searched."""
     mine = seek()
     if mine in ("none", "loading"): return "none"
     import lineup, activity; v = lineup.view()
     if v and len(v) > 4:      # on a star, which knows it all
-        have, need = max(1, v[5]), v[1]; return f"{have} {need} {'-' if have >= need else 'bots' if len(v[4]) < 2 and not v[2] else 'players' if have < len(v[4]) or not v[2] else 'loading'}"
+        have, need = max(1, v[5]), v[1]; why = (ask(lineup.of(), "supply", .7) or b"").decode(errors="replace") if have < need and lineup.of() else ""
+        if why in ("coming", "taken"): return f"{have} {need} {why}"
+        return f"{have} {need} {'-' if have >= need else 'bots' if len(v[4]) < 2 and not v[2] else 'players' if have < len(v[4]) or not v[2] else 'loading'}"
     need = v[1] if v else activity.few(); bots = set(v[2]) if v else set(); said = {n: a.decode(errors="replace") for n, a in others("seek")}
     for n in [n for n in tuple(UP["copies"]) if n in PEOPLE and n not in said]:      # a version from before this question: what it searched last, if that was not long ago
         a = UP["since"].get(n); a and a.isdigit() and int(a) < 600 and said.__setitem__(n, (ask(n, "sought?own") or b"none").decode(errors="replace"))
@@ -382,6 +390,12 @@ def answer(path, query, log, body=b"", ip=""):
         if no_game(): import star; return star.answer(caller(ip), query)
         if PARTY and ME != lineup.boss() and not far(ip): v = lineup.view(bots=True); return (f"{v[0]} {v[1]} {','.join(map(str, v[2])) or '-'} {','.join(map(str, v[3]))}" if v else "none").encode()      # tools/regroup.py on the PC of a guest who brings the bots: the host's word
         w = lineup.way(); c = lineup.cast(w); return (f"{w or 'both'} {c[0]} {','.join(map(str, c[1])) or '-'} {','.join(map(str, lineup.BOTS))}" if c else "none").encode()      # tools/regroup.py
+    if path in ("posts", "spare", "supply"):      # a star's: which bot goes where (tools/regroup.py), may this one leave its match, why does this search have none (waiting())
+        import lineup
+        if no_game():
+            import star; n = int(ip.rsplit(".", 1)[1]) if ip.rsplit(".", 1)[-1].isdigit() else 0
+            return json.dumps(star.posts()).encode() if path == "posts" else star.supply(n) if path == "supply" else star.spare(n) if n in HELP else b"stay"
+        return ask(lineup.boss(), path) if PARTY and not far(ip) and ME != lineup.boss() and party().get("nogame") else None
     if path in ("fireteam", "ft", "number") and TOGETHER:
         import fireteam
         if path == "fireteam": return fireteam.told(body)
