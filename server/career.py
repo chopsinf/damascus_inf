@@ -299,7 +299,9 @@ def flags(player):
     return LIGHTHOUSE if player.slots and of(player).get("lit") == week() else ()      # they go into the account as well (objects.Player.spare), or nothing changes before the next sign-in
 def now(player):
     """What can stop being true while one plays goes into the account's own list, which is sent with every change; messages 503 and 205 are asked for only while signing in."""
-    return (HOLDS,) if objects.ESTATE and held(player) else ()
+    import bap, story
+    up = (bap.GROWN,) if bap.GROWN in bap.FLAGS and player.beside() and (not player.novice() or story.level(player) >= 40) else ()      # with somebody from the beginning on the account it goes by the character
+    return (*((HOLDS,) if objects.ESTATE and held(player) else ()), *up)
 def week(now=None): import resets; return resets.week(now)      # ends with the reset on Tuesday, as in retail: the Lighthouse closes, and what nobody fetched from its chest is gone (the user, 28 Dec 2026)
 # ---- from the host to the players
 def sheet(match):

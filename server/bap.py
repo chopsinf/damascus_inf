@@ -19,6 +19,7 @@ NAMES = {0x1e: "greeting", 0x19: "login", 0x79: "register for updates", 0x12e: "
 FLAGS = (98, 5642, 2815, 5810, 2480, 2497, 4998, 2311, 419, 440, 834, 2668, 5021, 5998, 6029, 305, 433, 2539, 2549, 2669, 2670, 3389, 3520, 3527, 3531, 3533, 3534, 3535, 3536, 3544, 3558, 3568, 3587, 3594, 3595)
 if objects.ESTATE: FLAGS = tuple(f for f in FLAGS if f != 2815)      # with the estate a passage to the Trials is there while one is held (career.now); without it everybody has one, always
 if "1" in (os.environ.get("D1_PVE"), os.environ.get("D1_STORY")): FLAGS = (*FLAGS[:2], 435, 2566, *(f for f in FLAGS[2:] if f not in (305, 3389)))      # with the game's enemies (pve.py): 305 and 3389 are what closes the patrols, "activity_failed_to_load_missing_permissions" (seen 28 Dec 2026); 435 and 2566 are asked for by missions, strikes and patrols (read from the running game, 29 Dec 2026, activity 306 refused without them)
+GROWN = 2566      # "this character is at level 40". The game sets it by itself from the character's own track, 117, at its last step (Ad Astra, lovingly, Jim: 2026-10-14-quest-native-scalars.md), so somebody from the beginning must not be told it: the Spark of Light then has no Use at all (seen 31 Dec 2026, a Razer, in the Tower), and Trials, the Iron Banner and King of the Mountain, the only activities that ask for it, were open at level 1. The ready-made ones have no track and need it from here (career.now)
 LATE = (2561,) if os.environ.get("D1_PVE") == "1" else ()      # like 2566 a flag no calendar and no place of the character has; only Blighted Chalice on the Moon asks for it, beside 5525 (the April Update, by the calendar). Whether one sees that node goes by the quest line (jobs.finished)
 PROLOGUE = os.environ.get("D1_PROLOGUE") == "1"      # tests only: 2838 "the prologue is still to come", without 836 "it was seen" (activity 233 asks for just that). For real it belongs to one character: estate's story.py
 if PROLOGUE: FLAGS = (2838, *FLAGS)
@@ -41,10 +42,11 @@ def wanted(player):
     """Every flag this character has, the most important first. The first 50 go into messages 503 and 205, the rest into the account's own list (objects.with_money)."""
     import beyond, career, jobs, story, strikelist; FLAGS = (*globals()["FLAGS"], *(f for l in strikelist.flags() for f in l))      # with the week's modifiers: 15 at most, so that all are among the first 50
     if player.beside():      # 503 and 205 are asked for once, before one of the characters is chosen, and stay: what they do not share goes into the account's own list (objects.Player.spare)
-        pages = story.books(); return list(dict.fromkeys((*(f for f in FLAGS if f not in pages), *career.flags(player), *jobs.flags(player), *beyond.flags(player), *strikelist.stories(), *LATE)))
+        pages = story.books(); return list(dict.fromkeys((*(f for f in FLAGS if f not in pages and f != GROWN), *career.flags(player), *jobs.flags(player), *beyond.flags(player), *strikelist.stories(), *LATE)))
     return [f for f in dict.fromkeys((*FLAGS, *player.flags, *career.flags(player), *jobs.flags(player), *beyond.flags(player), *strikelist.stories(), *LATE)) if not PROLOGUE or f != 836]
 def world(n, more=(), values=()):
     """Body of the reply to world server message n, or None when there is no answer yet."""
+    FLAGS = [f for f in globals()["FLAGS"] if f != GROWN or not more or f in more]      # more, as wanted() has it, says whether everybody on the account is at level 40
     if n == 503: return unlocks(BASE_503, 301, sorted(list(dict.fromkeys((*FLAGS, *more)))[:50]), values)
     if n == 205: return unlocks(BASE_205, 141, sorted(list(dict.fromkeys((*FLAGS, *more)))[:50]), values)
     if n in ANSWERS:      # every message the game can send: one left without an answer blocks the queue, and the NEXT answer ends the connection ("failed to find recipient"). 305 comes before Inspect, 1501 with a report

@@ -5,8 +5,10 @@ use super::*;
 const AT: [f32; 4] = [1010.0, FOOT + 4.0, 330.0, 48.0]; const RIGHT: f32 = AT[0] + AT[2] - 6.0; const MID: f32 = FOOT + 28.0; const INK: [u8; 3] = [18, 20, 24]; const DIM: [u8; 3] = [110, 116, 122];
 static SINCE: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 type Key = (u32, bool, String, bool, usize); static MADE: Mutex<(Option<Key>, Vec<u8>, bool)> = Mutex::new((None, Vec::new(), false));
-/// The page itself is there while its bar has a B in it (Dismiss) and no Y: orbit has Y and no B, the Director both. What pages.rs remembers of the page outlives it after a press of A on nothing (seen 30 Dec 2026: the word stood in orbit for eight seconds).
-pub fn visible() -> bool { let on = character() && mouse::pointing() && prompts::shown(1) && !prompts::shown(3); let Ok(mut s) = SINCE.lock() else { return false }; if !on { *s = None; return false } s.get_or_insert_with(std::time::Instant::now).elapsed().as_millis() > 250 }      // a moment after the page, whose bar is still coming in then
+/// What pages.rs remembers of the page outlives it after a press of A on nothing and then B: the word stood in orbit for eight seconds (30 Dec 2026). So after such a B it stays away until the game writes the page's heading again.
+/// (The bar's own B cannot be asked for: it is a letter of the font, laid out once; prompts::shown() knows only the round pictures one holds. With that condition the hint never came, 31 Dec 2026.)
+static UNSURE: AtomicBool = AtomicBool::new(false); pub fn unsure(on: bool) { UNSURE.store(on, Relaxed); }
+pub fn visible() -> bool { let on = character() && mouse::pointing() && !UNSURE.load(Relaxed); let Ok(mut s) = SINCE.lock() else { return false }; if !on { *s = None; return false } s.get_or_insert_with(std::time::Instant::now).elapsed().as_millis() > 250 }      // a moment after the page, whose bar is still coming in then
 pub fn over(c: (f32, f32)) -> bool { visible() && c.0 >= AT[0] + 90.0 && c.0 < AT[0] + AT[2] && c.1 >= FOOT - 12.0 && c.1 < AT[1] + AT[3] }      // a controller's cursor stops at 996, the bar's upper edge
 /// key: its name; None: a controller.
 fn sheet(key: Option<&str>, hot: bool) -> Vec<Op> {

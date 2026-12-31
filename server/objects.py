@@ -433,12 +433,12 @@ def seeds_of(c):
     if ROLLED.get(c): return bytes.fromhex(q)      # numbers read from a real item: they stand for themselves
     return bytes(255 if t == 255 and not v else v for v, t in zip(bytes.fromhex(q).ljust(8, b"\0"), top))
 SHARE = {1: 9, 2: 8, 3: 12, 4: 11, 5: 5, 11: 5, 16: 10}      # of 60: how much of the points of intellect, discipline and strength (light.py: 516 from 340 Light on) each place carries (stat-curves.json)
-def rolled(c, states=""):
-    """[intellect, discipline, strength] of an item: its own numbers, otherwise the best roll of its active nodes (`weights` in the gear book)."""
+def rolled(c, states="", seeds=None):
+    """[intellect, discipline, strength] of an item: its own numbers, otherwise the best roll of its active nodes (`weights` in the gear book). seeds: as if it had these."""
     if ROLLED.get(c): return ROLLED[c]
     it, pl, r = book().get(kind(c)), item_table().get(kind(c), {}).get("place"), [0, 0, 0]
     if not it or pl not in SHARE: return ()
-    q = seeds_of(c)
+    q = seeds or seeds_of(c)
     for o in active(it, states or starts(c), q):
         for k, lo, hi, by in o.get("weights", []): r[k - 5] += int((lo + (hi - lo) * q[by] / 255 if by < len(q) else lo) * rules.points(light_of(c)) * SHARE[pl] / 60)      # exe+0x1045f00; the points follow the Light: 516 from 340 on, 170 for a thing of the first year
     return r if any(r) else ()
@@ -457,6 +457,23 @@ def ways(c):
             for o in active(it, "".join("1" if j in on else "0" for j in range(len(it["nodes"]))), bytes(q)):
                 for s, lo, hi, by in o.get("weights", []): z[s - 5] += int((lo + (hi - lo) * q[by] / 255 if by < len(q) else lo) * rules.points(rules.CAP) * SHARE[pl] / 60)
             r.append((*z, k, v, n))
+    return r
+TIER, STEPS = 60, 5      # intellect, discipline, strength: 300 points at most in each (level_40), five steps of 60
+def tiers(z): return tuple(min(v // TIER, STEPS) for v in z)
+def turns(c, now):
+    """The ways a piece as it lies there can carry its points: [(new pair?, seeds, states)], the one it has first, then what its own nodes allow (as on the game's page of its details), then the other pairs of the three (as on the Enclave's page of a piece, Player.build).
+    A pair is one byte of the roll; how good the roll is, its other perks and its Light stay, so the sum of its points does too. Only the one it has: most of the first year, class items without stats, numbers read from a real item, and a piece none of whose two nodes is on yet: that one stays shut."""
+    it = book().get(kind(c)); q = seeds_of(c); r = [(False, q, now)]
+    if not it or ROLLED.get(c) or item_table().get(kind(c), {}).get("place") not in SHARE: return r
+    w = [j for j, x in enumerate(it["nodes"]) if any(o.get("weights") for t in x["steps"] for o in t["options"])]; two = [j for j in w if it["nodes"][j]["group"] != NOBODY]; on = [it["nodes"][j]["group"] for j in two if now[j:j+1] not in ("", "0")]
+    if not w or two and not on: return r
+    states = [now] + [x for j in two if it["nodes"][j]["group"] in on for x in [switch(it["nodes"], now, j)] if x != now]; r += [(False, q, x) for x in states[1:]]; k = it["nodes"][w[0]]["seed"]
+    if k >= 8 or len(q) < 8: return r
+    rest = lambda q: [q[k] % len(several(x) or x["steps"][0]["options"]) for j, x in enumerate(it["nodes"]) if x["seed"] == k and j not in w and x["steps"]]      # one byte can hold two perks at once
+    part = lambda q, x: sum(lo + (hi - lo) * q[by] / 255 if by < len(q) else lo for o in active(it, x, q) for _, lo, hi, by in o.get("weights", []))      # some rolls put it all into one stat, and a few of those have more or less of it in all than the others (artifacts, helmets, gloves, an exotic chest): only those with as much
+    for v in range((list(it["slots"]) + [0] * 8)[k] + 1):
+        z = q[:k] + bytes([v]) + q[k + 1:]
+        if v != q[k] and rest(z) == rest(q): r += [(True, z, x) for x in states if abs(part(z, x) - part(q, now)) < 0.0005]
     return r
 LIT = {1, 2, 3, 4, 5, 6, 7, 8, 11, 16}      # the places whose things have Light: armour, class item, guns, ghost, artifact
 def lit(b):
@@ -889,7 +906,7 @@ class Player:
         """The character with this id is played from now on. False: there is none."""
         n = next((n for n, x in enumerate(s.slots) if x["id"] == i), None)
         if n is None: return False
-        s.store(); s.at = n; s.load(); s.apart(); s.chosen = True; s.ring, s.track, s.lying = [], None, {}; s.__dict__.pop("rec", None); s.save(); return True
+        s.store(); s.at = n; s.load(); s.apart(); s.chosen = True; s.ring, s.track, s.lying = [], None, {}; s.__dict__.pop("rec", None); s.__dict__.pop("undo", None); s.save(); return True
     def leave(s):
         """Back to the character choice; everything stays saved."""
         s.save(); s.chosen = False
@@ -1183,6 +1200,7 @@ class Player:
             # then the vault, with the rolls things were put there with (2: it lies there)
             for c in dict.fromkeys(s.vault):
                 if kind(c) not in seen and (kind(c) in drips() or offered(book().get(kind(c), {}), s.cls())): seen.add(kind(c)); q = s.rolls.get(str(c), {}); r.append(f"{kind(c)}\t{q.get('seeds') or '-'}\t{unfold(book().get(kind(c), {}), q.get('nodes') or starts(c)) or '-'}\t0\t2\t-\t{q.get('light') or 400 if lit_(c) else '-'}\n")
+            can, z = s.splits(); r.append("tiers\t" + ",".join(map(str, z)) + "\t" + ";".join(",".join(map(str, x)) + ":" + ".".join(str(item_table()[kind(c)]["place"]) for c, w in can[x].items() if w[0]) for x in sorted(can)) + "\n")      # what the worn things come to, and all they could, each with the places whose piece gets another pair for it (page: Can)
             rest = ",".join(f"{kind(c)}:{light_of(c)}" for c in dict.fromkeys(s.post()) if lit_(c))      # what waits at the Postmaster keeps its Light too
             return "".join(r) + "\t".join(map(str, ("light", s.light(), rules.CAP, rules.FLOOR, rules.OLD, rules.YEAR2, ",".join(map(str, sorted(LIT))), rest or "-", ",".join(str(rules.points(n)) for n in range(1, rules.CAP + 1))))) + "\n"
     def dismantle(s, i, c=None):
@@ -1224,7 +1242,7 @@ class Player:
         try: return bytes(schema.decode(0x808016CF, raw)[0][32:44])
         except (schema.Unknown, AssertionError, ValueError, OverflowError): return None
     def order(s, l):
-        """One line of closet.txt -> an answer for closet.out. list | save NAME | wear NAME | drop NAME | rename NAME (tab) NAME | store ITEM | take ITEM | get ITEM | break ITEM | lock ITEM 1 or 0 | equip ITEM"""
+        """One line of closet.txt -> an answer for closet.out. list | save NAME | wear NAME | drop NAME | rename NAME (tab) NAME | store ITEM | take ITEM | get ITEM | break ITEM | lock ITEM 1 or 0 | equip ITEM | tiers 5 4 3 | tiers back"""
         w, _, x = l.strip().partition(" "); say = ""
         with s.lock:
             try:
@@ -1243,6 +1261,7 @@ class Player:
                 elif w == "begin": say = s.begin(int(x))
                 elif w == "supply": say = __import__("supplies").order(s, x)      # supply card | card new | coins | stack ITEM
                 elif w == "build": a = x.split(); n = next((int(t[6:]) for t in a[3:] if t.startswith("light=")), None); say = s.build(int(a[0]), a[1], a[2], "wear" in a[3:], n)      # light=N: from a page that lets one choose
+                elif w == "tiers": say = s.unspread() if x == "back" else s.spread([int(y) for y in x.split()])      # INTELLECT DISCIPLINE STRENGTH
                 elif w == "looks": a = x.split(); say = s.dress_up(int(a[0]), a[1:] == ["wear"])
                 elif w == "equip":
                     h = s.meant(x)
@@ -1269,7 +1288,7 @@ class Player:
                 elif w != "list": raise ValueError(f"unknown order {w}")
                 ok, why = True, say
             except (ValueError, KeyError, IndexError, OSError) as e: ok, why = False, str(e)
-            return dict(ok=ok, why=why, changed=ok and w in ("wear", "store", "take", "get", "break", "lock", "equip", "build", "looks", "you", "person", "begin", "supply"), character=s.slots[s.at]["id"] if s.slots else None, gear=s.gear, nodes=s.nodes, has=sorted(s.has()) if s.slots else [], vault=s.vault, loadouts=s.loadouts)
+            return dict(ok=ok, why=why, changed=ok and w in ("wear", "store", "take", "get", "break", "lock", "equip", "build", "tiers", "looks", "you", "person", "begin", "supply"), character=s.slots[s.at]["id"] if s.slots else None, gear=s.gear, nodes=s.nodes, has=sorted(s.has()) if s.slots else [], vault=s.vault, loadouts=s.loadouts)
     def meant(s, x, there=None): h = s.find(int(x), there); return int(x) if h is None else h
     def choose(s, i, n):
         """Switch node n of the item with this id on. Returns the new states, or None."""
@@ -1281,6 +1300,43 @@ class Player:
         if r and s.novice() and kind(c) in book() and book()[kind(c)].get("slot") == "subclass" and not story.reached(s, c, n): return None      # not learned yet
         if r: s.nodes[c] = r; s.save()
         return r
+    def splits(s):
+        """Every set of tiers the worn pieces can come to, each with the fewest changes: as few new pairs as can be, then as few nodes: {(intellect, discipline, strength): {thing: (new pair?, seeds, states)}}; and the tiers now."""
+        l = s.on(list(numbers())); l = [(c, s.nodes.get(c) or starts(c)) for c in (l.get(pl) for pl in SHARE) if c is not None]; key = repr([(c, on, seeds_of(c), ROLLED.get(c), light_of(c)) for c, on in l]); was = s.__dict__.get("could")
+        if was and was[0] == key: return was[1]
+        # the three sums in one number, ten bits each; beside each what it costs (new pairs times 8, nodes) and, four bits a piece, which way: the smaller number is the better one
+        sums, every, now = {0: 0}, [], 0
+        for n, (c, on) in enumerate(l):
+            w = {}
+            for x in turns(c, on): z = tuple(rolled(c, x[2], x[1])) or (0, 0, 0); w.setdefault(z[0] | z[1] << 10 | z[2] << 20, x)
+            every.append(list(w.values())); w = [(z, ((8 if x[0] else i > 0) << 32) + (i << 4 * n)) for i, (z, x) in enumerate(w.items())]; now += w[0][0]; new = {}
+            for a, v in sums.items():
+                for z, k in w:
+                    k += v; z += a
+                    if new.get(z, k) >= k: new[z] = k
+            sums = new
+        r = {}
+        for z, k in sums.items():
+            t = tiers((z & 1023, z >> 10 & 1023, z >> 20))
+            if r.get(t, k) >= k: r[t] = k
+        r = {t: {l[n][0]: w[k >> 4 * n & 15] for n, w in enumerate(every) if k >> 4 * n & 15} for t, k in r.items()}; s.could = key, (r, tiers((now & 1023, now >> 10 & 1023, now >> 20))); return s.could[1]
+    def spread(s, want):
+        """The worn pieces' points so that they come to exactly these three tiers: at each piece what one does by hand on its page, nothing else. Nothing is swapped, moved or made. How it was before is kept until something else happens to these pieces (unspread)."""
+        can, now = s.splits(); want = tuple(want)
+        if want not in can: raise ValueError("what you wear cannot do that any more")
+        old = {}
+        for c, (new, q, x) in can[want].items():
+            old[c] = SEEDS.get(c), s.nodes.get(c)
+            if new: SEEDS[c] = q.hex()
+            s.nodes[c] = x
+        s.undo = old, {c: (SEEDS.get(c), s.nodes.get(c)) for c in old}; s.save(); return f"T{sum(want)}: intellect {want[0]}, discipline {want[1]}, strength {want[2]}"
+    def unspread(s):
+        """The state before the last spread, exactly."""
+        old, new = s.__dict__.pop("undo", None) or ({}, {}); have = s.has()
+        if not old or any(c not in have or (SEEDS.get(c), s.nodes.get(c)) != v for c, v in new.items()): raise ValueError("these pieces have been changed since")
+        for c, v in old.items():
+            for d, x in zip((SEEDS, s.nodes), v): d.pop(c, None) if x is None else d.__setitem__(c, x)
+        s.save(); return "as it was before"
     def worn(s):
         have = numbers()
         return {pl: (c, have[c]) for pl, c in s.gear.items() if c in have}

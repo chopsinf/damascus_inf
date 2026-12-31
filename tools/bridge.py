@@ -620,7 +620,7 @@ def host(port, mine, guests, codes, also=0):
     void = {}      # number -> when the bots were taken from it because none came
     def none_came(k, sec): return time.time() - void.get(k.theirs[0], -1e9) < sec
     def share(c):
-        """Several bring bots together (31 Dec 2026: whoever could carry six made a match for twelve one of three against three). The first, c, gets the front numbers, as many as they promise, the others the rest from the end, so that nobody's change and no number is ever with two. Only c may have a version that does not know this: its test players always begin at 2 (tools/crew.py)."""
+        """Several bring bots together (31 Dec 2026: whoever could carry six made a match for twelve one of three against three). The first, c, gets the front numbers, as many as they promise, the others the rest from the end, so that nobody's change and no number is ever with two. A version that does not know this always begins at 2 (tools/crew.py): it can bring some as long as nobody else has the front."""
         ups = [k for k in list(links.values()) if k.up]; now = time.time()
         def give(k, l): k.lend(l); k.frame(CARRY, 0, json.dumps(dict(numbers=l, skill=SKILL)).encode())
         for k in [k for k in links.values() if k.lent]:
@@ -634,12 +634,12 @@ def host(port, mine, guests, codes, also=0):
         free_ = lambda: [n for n in HELPERS if n in mine and not any(n in k.lent for k in links.values())]
         def room(k): n, t = k.__dict__.get('least', (99, 0)); return min(k.offer['bots'], n if now - t < BACK else 99) - len(k.lent)
         idle = lambda k: not str(states.get(k.theirs[0]) or '').startswith('match')      # nobody's own match is slowed down by copies that load
-        rest = [k for k in ups if k is not c and k.offer and k.offer['bots'] > 0 and k.offer['deals'] and k.offer['fits'] and (k.key or not (ring and ring.keys)) and not none_came(k, BACK) and idle(k)]
+        rest = [k for k in ups if k is not c and k.offer and k.offer['bots'] > 0 and k.offer['fits'] and (k.key or not (ring and ring.keys)) and not none_came(k, BACK) and idle(k)]
         for k in [c, *sorted(rest, key=lambda k: (-k.offer['bots'], k.born))]:
             l = free_(); m = room(k) if k is not c or not k.lent or idle(k) else 0
-            if k is c and not k.offer['deals']: l = [n for i, n in enumerate(HELPERS) if n in l and all(q in l or q in k.lent for q in HELPERS[:i])]      # an unbroken row from the front
+            if not k.offer['deals']: l = [n for i, n in enumerate(HELPERS) if n in l and all(q in l or q in k.lent for q in HELPERS[:i])]      # an unbroken row from the front
             if m <= 0 or not l: continue
-            new = l[:m] if k is c else l[-m:]
+            new = l[:m] if k is c or not k.offer['deals'] else l[-m:]
             try: give(k, tuple(n for n in HELPERS if n in k.lent or n in new)); say(f'player {k.theirs[0]} brings the bots {", ".join(map(str, new))}')
             except OSError: pass
     def carriers(): c = carrier[0]; return [k for k in sorted(list(links.values()), key=lambda k: (k is not c, k.theirs[0])) if k.up and k.lent and k.offer]
@@ -648,7 +648,7 @@ def host(port, mine, guests, codes, also=0):
         good = lambda k: k.up and k.offer and k.offer['bots'] > 0 and not OWN_BOTS(); c = carrier[0]
         def give(k, l): k.lend(l); k.frame(CARRY, 0, json.dumps(dict(numbers=l, skill=SKILL)).encode())      # SKILL: up to 0.1.18 one number said how good all bots are, and those versions still want to hear one. Now every bot has its own, by its name; what others wish is not read
         able = [k for k in list(links.values()) if good(k) and k.offer['fits'] and (k.key or not (ring and ring.keys)) and time.time() - gave.get(k.theirs[0], 0) > BACK and not none_came(k, BACK)]; best = min(able, key=lambda k: (-k.offer['bots'], k.born), default=None)      # an older version promises what the person once wished for, not what fits; and whoever handed them on does not get them back at once
-        more = c and good(c) and best and not best.offer['deals'] and best.offer['bots'] > c.offer['bots'] + 1      # one more is not worth two minutes of loading; on a star with keys only a member takes them from another
+        more = c and good(c) and best and not best.offer['deals'] and not best.lent and any(HELPERS[0] in k.lent for k in list(links.values())) and best.offer['bots'] > c.offer['bots'] + 1      # one more is not worth two minutes of loading; on a star with keys only a member takes them from another
         if not more or not resting({n: states.get(n) for n, k in list(links.items()) if k.up and n in guests}): calm[0] = time.time()
         if more and time.time() - calm[0] > REST:      # who offers more was away for a moment (their game had crashed: eleven bots became five, and stayed five, 29 Dec 2026). Only while nobody plays or searches: whoever is in a match keeps its bots
             carrier[0] = None; say(f'player {c.theirs[0]} hands the bots on')
