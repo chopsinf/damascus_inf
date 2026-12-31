@@ -102,7 +102,7 @@ class Brain:
     def holds(s, now, feet, pals, T, floor, press):
         """The place that decides the map: there at a run, together, by one way; then each at a post of his own with another way in before him, and nobody runs out of it after somebody. -> aim, h, jump, run or None"""
         p = s.p; c = p.crates; B = control(p.g.name)
-        if not B or not c or p.alone or p.wish(now, feet, T, pals) is not None or p.people() and pals: return None
+        if not B or not c or p.alone or p.wish(now, feet, T, pals) is not None or pals and p.people() & {*pals, *p.beside, *T.down}: return None      # a person in MY team, up or down: people() counts those of the other side too, and pals are only the living
         if not c.rounds and (p.duty(now, feet, pals) is not None or p.rifting(now, feet) or p.zone(now, feet, pals)): return None      # the mode says where
         P = p.g.cells; K = [(t, q) for t, q in list(T.seen.values()) if now - t < 6]; near = [q for t, q in K if dist(q, feet) < 30 and now - t < 4]; in_ = s.inside(B, feet)
         if T.down and (q := medic.turn(p, now, feet, T, pals, floor, press)): return q

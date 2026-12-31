@@ -60,6 +60,7 @@ Missions, strikes and raids
 - Patrols: the Walker public event does not come. The game could crash beside one.
 - The Wretched Eye: in the later rooms, some enemies can stay where they appear.
 - The Nexus: in the dig site before the boss, some enemies can stay where they appear.
+- Strikes started from the map give experience, reputation and what enemies drop, but no item at the end: no reliable record says what the original gave there.
 - The team score of SIVA Crisis Strikes stays at 0.
 - A patrol or strike can start with a black screen that does not end. Close the game and start it again.
 - Ammo syntheses do not work on patrol yet.
