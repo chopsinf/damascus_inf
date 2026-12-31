@@ -43,6 +43,8 @@ unsafe fn prologue_rules() {
 }
 /// Frame at which the game last entered a state ("" = the start). Also moves D1_SHOT, D1_STAGES and D1_DUMP_FRAME times written as STATE/FRAMES.
 static STATES: std::sync::Mutex<std::collections::BTreeMap<String, u64>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+/// The map the game is on or loading, by its own name; empty: none.
+pub static WORLD: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 /// The state entered last.
 pub fn latest() -> String { STATES.lock().unwrap().iter().max_by_key(|x| x.1).map(|x| format!("{} since frame {}", x.0, x.1)).unwrap_or_default() }
 pub fn entered(s: &str) -> Option<u64> { if s.is_empty() { Some(0) } else { STATES.lock().unwrap().get(s).copied() } }
@@ -58,6 +60,6 @@ fn together(t: &str) -> Option<bool> {
 }
 unsafe extern "system" fn sink(_id: u32, text: *const c_char) {
     static SEEN: std::sync::Mutex<std::collections::BTreeMap<String, u32>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
-    let t = cs(text); halt::heard(&t); if t.contains("Entering state '") && t.contains("for reason 'leaving_fireteam'") { *LEAVING.lock().unwrap() = Some(std::time::Instant::now()); } if let Some(x) = t.split("Entering state '").nth(1).and_then(|x| x.split('\'').next()) { STATES.lock().unwrap().insert(x.to_string(), kmd::frames()); } if t.contains("Entering state 'character:prologue'") { prologue_rules(); } if t.contains("Entering state '") && t.contains("for reason 'switching_profile'") { l!("QUIT to desktop, from the menu"); crate::live::end() } if let Some(x) = together(&t) { TOGETHER.store(x, Relaxed); } let mut s = SEEN.lock().unwrap(); if s.len() > 20000 { s.clear(); } let n = s.entry(t.clone()).or_insert(0); *n += 1; if *n <= 3 || *n % 500 == 0 || t.contains("Entering state '") || t.contains("checksum failed") {      // the states always: from the fourth match on nobody outside saw where a copy was (tools/bots.py, crew.sh read them here)
+    let t = cs(text); halt::heard(&t); if let Some(x) = t.split("successfully changed world to:").nth(1) { if let Ok(mut w) = WORLD.lock() { *w = x.trim().to_string(); } } if t.contains("Entering state '") && t.contains("for reason 'leaving_fireteam'") { *LEAVING.lock().unwrap() = Some(std::time::Instant::now()); } if let Some(x) = t.split("Entering state '").nth(1).and_then(|x| x.split('\'').next()) { STATES.lock().unwrap().insert(x.to_string(), kmd::frames()); } if t.contains("Entering state 'character:prologue'") { prologue_rules(); } if t.contains("Entering state '") && t.contains("for reason 'switching_profile'") { l!("QUIT to desktop, from the menu"); crate::live::end() } if let Some(x) = together(&t) { TOGETHER.store(x, Relaxed); } let mut s = SEEN.lock().unwrap(); if s.len() > 20000 { s.clear(); } let n = s.entry(t.clone()).or_insert(0); *n += 1; if *n <= 3 || *n % 500 == 0 || t.contains("Entering state '") || t.contains("checksum failed") {      // the states always: from the fourth match on nobody outside saw where a copy was (tools/bots.py, crew.sh read them here)
         l!("GAME {}{}", t.trim_end(), if *n > 1 { format!("  (x{n})") } else { String::new() }); }
 }

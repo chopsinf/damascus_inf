@@ -12,6 +12,9 @@ static GOAL: AtomicU32 = AtomicU32::new(u32::MAX);      // the destination, for 
 /// Is the destination a list where everybody fights for themselves? The four of 343 to 369 the server knows without teams (server/match.py rules()): Rumble, Inferno Rumble, Mayhem Rumble, Rumble Supremacy.
 pub fn alone() -> bool { everybody_alone(GOAL.load(Relaxed)) }
 fn everybody_alone(a: u32) -> bool { matches!(a, 347 | 360 | 361 | 369) }
+/// Is it a list of the Crucible, where there are places for bots? 343 to 369 are all of them (server/lineup.py). Nothing known: as if it were one, so that the button does not get lost.
+pub fn crucible() -> bool { a_list(GOAL.load(Relaxed)) }
+fn a_list(a: u32) -> bool { a == u32::MAX || (343..=369).contains(&a) }
 static SET: AtomicUsize = AtomicUsize::new(0); static SET2: AtomicUsize = AtomicUsize::new(0); static KEPT: AtomicUsize = AtomicUsize::new(0); static KEPT2: AtomicUsize = AtomicUsize::new(0); static SETTLE: AtomicUsize = AtomicUsize::new(0); static LEVEL: AtomicUsize = AtomicUsize::new(0); static LEVEL2: AtomicUsize = AtomicUsize::new(0);
 impl Record { fn activity(&self) -> u16 { u16::from_le_bytes([self.0[2], self.0[3]]) } }
 #[derive(Clone, Copy, PartialEq, Debug)] enum Do { Nothing, Again, Forget }
@@ -68,5 +71,6 @@ pub unsafe fn tick(b: usize) {
     #[test] fn a_lost_click_is_given_again() { let mut c = click(350); assert_eq!(next(&mut c, Some(344), 1399), Do::Nothing); assert_eq!(next(&mut c, Some(344), 1400), Do::Again); let mut d = click(350); assert_eq!(next(&mut d, None, 1500), Do::Again); }
     #[test] fn given_up_is_given_up() { let mut c = click(350); next(&mut c, Some(350), 1050); assert_eq!(next(&mut c, None, 1060), Do::Forget); }
     #[test] fn who_fights_alone() { assert_eq!((343..370).filter(|a| everybody_alone(*a)).collect::<Vec<_>>(), [347, 360, 361, 369]); assert!(!everybody_alone(u32::MAX)); }
+    #[test] fn bots_only_in_the_crucible() { assert!([343, 350, 369, u32::MAX].iter().all(|a| a_list(*a)) && ![0, 7, 342, 370, 1000].iter().any(|a| a_list(*a))); }
     #[test] fn not_for_ever() { let mut c = click(350); let n = (0..100).filter(|i| next(&mut c, Some(344), 1400 + i * 500) == Do::Again).count(); assert_eq!(n, 8); assert_eq!(next(&mut c, Some(344), 90_000), Do::Forget); }
 }

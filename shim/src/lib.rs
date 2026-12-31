@@ -64,7 +64,7 @@ fn log(s: &str) {
     }
 }
 macro_rules! l { ($($a:tt)*) => { log(&format!($($a)*)) } }
-mod cargo; mod seldom; mod cheap; mod vanish; mod foreign; mod hooks; mod tiny; mod logbook; mod feel; mod report; mod halt;
+mod cargo; mod seldom; mod cheap; mod vanish; mod unmade; mod foreign; mod hooks; mod tiny; mod logbook; mod feel; mod report; mod halt;
 mod layer; mod unlock;
 mod pad;
 mod pool;
@@ -141,7 +141,7 @@ unsafe extern "system" fn veh(p: *mut Ptrs) -> i32 {
         let f = env("D1_LOG").unwrap_or_else(|| "d1shim.log".into());
         LOG.store(CreateFileW(w(&f).as_ptr(), 4, 3, std::ptr::null_mut(), 2, 0x80, std::ptr::null_mut()) as usize, Relaxed);
         l!("d1shim attached, exe base {:#x}", GetModuleHandleW(std::ptr::null()) as usize); mem::settle_down(); report::start(); halt::start();
-        AddVectoredExceptionHandler(1, veh); logbook::start(); hooks::install(); tiny::install(); foreign::install(); cargo::install(); seldom::install(); cheap::install(); vanish::install(); gamelog::install(); mouse::install(); turns::install(); padset::install(); guard::install(); sides::install(); controls::install(); acts::install(); prompts::install(); user::letters(); teams::install(); party::install(); pace::install(); unlock::install(); tryon::install(); pace::rules(); feel::install(); pace::awake(); pace::meter(); pace::fresh_profile(); view::install(); net::patient(); trace::install(); gpu::redirect_syscalls("d3d11_x.dll");
+        AddVectoredExceptionHandler(1, veh); logbook::start(); hooks::install(); tiny::install(); foreign::install(); cargo::install(); seldom::install(); cheap::install(); vanish::install(); unmade::install(); gamelog::install(); mouse::install(); turns::install(); padset::install(); guard::install(); sides::install(); controls::install(); acts::install(); prompts::install(); user::letters(); teams::install(); party::install(); pace::install(); unlock::install(); tryon::install(); pace::rules(); feel::install(); pace::awake(); pace::meter(); pace::fresh_profile(); view::install(); net::patient(); trace::install(); gpu::redirect_syscalls("d3d11_x.dll");
     } else if why == 0 { std::mem::forget(logbook::loud()); l!("process detaching (normal exit path)"); }
     1
 }
@@ -228,7 +228,7 @@ unsafe fn console_dll(n: &str) -> Option<String> {
     if r.is_null() && n as usize > 0xffff && cs(n) == "CreateXAudio2Object" { r = apu::create_xaudio2 as *const () as P; }
     if n as usize > 0xffff { l!("GetProcAddress {:?} = {:#x}", cs(n), r as usize); } r
 }
-#[no_mangle] pub unsafe extern "system" fn s_OutputDebugStringA(n: *const c_char) { l!("DEBUG {}", cs(n).trim_end()); }
+#[no_mangle] pub unsafe extern "system" fn s_OutputDebugStringA(n: *const c_char) { let t = cs(n); l!("DEBUG {}", t.trim_end()); unmade::refused(&t); }
 
 // ---- memory ----
 #[link(name = "kernel32")] extern "system" { fn ReadFile(h: P, b: *mut u8, n: u32, got: *mut u32, o: P) -> i32; fn ReadFileEx(h: P, b: *mut u8, n: u32, o: P, done: P) -> i32; }

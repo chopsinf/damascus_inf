@@ -263,8 +263,12 @@ unsafe fn shown(a: u64, w: u32, h: u32, k: u64) { PICTURES.fetch_add(1, Relaxed)
 /// After a lost device: start again, at most 5 times.
 unsafe fn revive(g: &mut Gpu) {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0); if !g.vk.as_ref().is_some_and(|v| v.lost) { return } let n = N.fetch_add(1, Relaxed); if n >= 5 { if n == 5 { report::no_picture(false); } return }
-    g.vk.take().unwrap().discard(); g.vk = vk::Vk::new(); l!("RENDERER started again ({} of 5): {}", n + 1, if g.vk.is_some() { "ok" } else { "failed" }); if g.vk.is_none() { report::no_picture(false); }
+    g.vk.take().unwrap().discard(); g.vk = again(12, 500, || vk::Vk::new()); l!("RENDERER started again ({} of 5): {}", n + 1, if g.vk.is_some() { "ok" } else { "failed" }); if g.vk.is_none() { report::no_picture(false); }
 }
+/// One attempt 0.2 to 0.6 s after the loss was all there was, and when it failed the game ran on without a picture (Razer, twice on 30 Dec
+/// 2026: ERROR_INITIALIZATION_FAILED; the first PC, 24 Dec: ERROR_INCOMPATIBLE_DRIVER, the driver itself was still away). So: ask again for 6 s.
+fn again<T>(times: u32, ms: u64, mut f: impl FnMut() -> Option<T>) -> Option<T> { for i in 0..times { if i > 0 { std::thread::sleep(std::time::Duration::from_millis(ms)); } if let Some(x) = f() { if i > 0 { l!("RENDERER came back at attempt {}", i + 1); } return Some(x) } } None }
+#[cfg(test)] #[test] fn a_lost_card_gets_more_than_one_chance() { let mut n = 0; assert_eq!(again(12, 0, || { n += 1; (n == 4).then_some(n) }), Some(4)); let mut n = 0; assert_eq!(again(3, 0, || { n += 1; None::<u32> }), None); assert_eq!(n, 3); let mut n = 0; assert_eq!(again(9, 0, || { n += 1; Some(n) }), Some(1)); assert_eq!(n, 1); }
 /// Called before GPU-visible memory goes away. (Never from inside the command processor, which does not free memory.)
 pub unsafe fn memory_freed(a: usize) { settle(); if let Some(v) = GPU.lock().unwrap().as_mut().and_then(|g| g.vk.as_mut()) { v.release(a); } }
 /// Would this copy change nothing? Destiny copies the same few tables (compression notes of its surfaces) every frame.

@@ -195,7 +195,7 @@ def tight(n, k, why, free=None):
     """The sentence for the person when only k of n can be there. free: GB that can be had now; with none there it says how much is missing (shim/src/wait.rs reads it out of this)."""
     if k >= n: return ''
     if why in ('shared', 'slow'): return (f"This PC can carry {'1 bot' if k == 1 else f'{k} bots'} beside the game: " if k else 'This PC cannot carry bots beside the game: ') + ('its graphics are a part of the processor, and ' + ('more' if k else 'they') + ' would slow your own game down.' if why == 'shared' else 'with ' + ('more of ' if k else '') + 'them your own game became slow.') + ' With a friend whose PC brings the bots there can be more.'
-    return ('There is no room for bots on this PC right now: ' if not k else f"There is room for only {'one bot' if k == 1 else f'{k} bots'} on this PC right now: ") + ('each one is a whole game and needs about 1.5 GB of memory, and some has to stay free for your own game. Closing other programs helps.' + (f' Missing for the first: {missing(free):g} GB.' if free is not None and not k else '') if why == 'memory' else 'the processor has to have enough left for your own game.')
+    return ('There is no room for bots on this PC right now: ' if not k else f"There is room for only {'one bot' if k == 1 else f'{k} bots'} on this PC right now: ") + ('each one is a whole game and needs about 1 GB of memory, and some has to stay free for your own game. Closing other programs helps.' + (f' Missing for the first: {missing(free):g} GB.' if free is not None and not k else '') if why == 'memory' else 'the processor has to have enough left for your own game.')
 
 # ---- the program behind it
 def presses():

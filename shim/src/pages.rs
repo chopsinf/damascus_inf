@@ -12,7 +12,7 @@ pub fn character() -> bool { !open() && AT.load(Relaxed) == CHARACTER && !DEEPER
 /// CONNECT WITH A STAR, with D1_PARTY=1: tab 5, and the line in orbit.
 #[path = "friends.rs"] pub mod friends;
 /// Tab 7: every match added up.
-#[path = "stats.rs"] mod stats;
+#[path = "stats.rs"] mod stats; #[path = "hint.rs"] mod hint;
 // ---- what the game writes ----
 /// How far each of these is written; the letters come two or three times, the last time as the glyph's number (letter - 0x1e).
 const WORDS: [(&[u8], u32); 22] = [(b"SCREEN BOUNDS", SETTINGS), (b"SUBCLASS", CHARACTER), (b"Invoke the Director", DIRECTOR), (b"Return to Vendor", DIRECTOR), (b"SEARCHING IN", ARRIVED), (b"ELIMINATION", LAUNCH), (b"SKIRMISH", LAUNCH), (b"TRIALS OF OSIRIS", LAUNCH), (b"CONTROL", LAUNCH), (b"CLASH", LAUNCH), (b"SALVAGE", LAUNCH), (b"DOUBLES", LAUNCH), (b"SUPREMACY", LAUNCH), (b"RIFT", LAUNCH), (b"MAYHEM", LAUNCH), (b"ZONE CONTROL", LAUNCH), (b"INFERNO", LAUNCH), (b"IRON BANNER", LAUNCH), (b"RUMBLE", LAUNCH), (b"GAME OPTIONS", OPTIONS), (b"Snap Party App", ROSTER), (b"TOWER", DIRECTOR)];
@@ -98,7 +98,7 @@ static WAY: AtomicU32 = AtomicU32::new(99);
 fn way() -> usize { let w = WAY.load(Relaxed); if w < 4 { return w as usize } let t = std::fs::read_to_string(worn_file("lineup.txt")).unwrap_or_default(); let w = WAYS.iter().position(|x| x.0 == t.trim()).unwrap_or_else(|| if friends::on() || std::fs::read_to_string(worn_file("bots.txt")).is_ok_and(|b| b.trim() == "0") { 3 } else { 0 }); WAY.store(w as u32, Relaxed); w }
 /// Is it to be seen now?
 pub fn launching() -> bool { if ORBIT.load(Relaxed) != 0 && !gamelog::latest().starts_with("setup:orbit ") { ORBIT.store(0, Relaxed); }      // a search or a match clears the destination
-    ORBIT.load(Relaxed) == 2 && !open() && mouse::pointing() && gamelog::latest().starts_with("setup:orbit ") }
+    ORBIT.load(Relaxed) == 2 && chosen::crucible() && !open() && mouse::pointing() && gamelog::latest().starts_with("setup:orbit ") }
 /// The button is drawn by the game's own interface shader, just before LAUNCH: under the cursor, with its movement and its fade. LAUNCH is 365 x 53 (six more under the cursor), first a black sheet; the frame of 2 lies
 /// around it. Measured from a recorded frame: sheet 0.2 -> 0.48, frame 0.4 -> 1, fill 0.66 -> 0.58, letters 0.8 -> 1, a glow of 6 at 0.15.
 struct Hung { mem: usize, turn: usize, key: (u32, usize, u32, usize), hover: f32, at: (f32, f32), frame: u64 } static HUNG: Mutex<Hung> = Mutex::new(Hung { mem: 0, turn: 0, key: (0, 0, 0, 0), hover: 0.0, at: (0.0, 0.0), frame: 0 });
@@ -106,7 +106,8 @@ const SHEET: (f32, f32) = (392.0, 80.0); const UP_BY: f32 = 92.0; const TURNS: u
 fn over() -> bool { let Ok(b) = HUNG.lock() else { return false }; if b.frame + 20 < pm4::pictures() as u64 { return false } let at = b.at; drop(b); mouse::CURSOR.lock().is_ok_and(|c| (c.0 - at.0).abs() <= 184.5 && (c.1 - at.1).abs() <= 28.5) }
 pub fn wide(w: u32) { WIDE.store(w, Relaxed); }
 /// A button of ours on a picture: its middle, half its size, how lit, a blue fill (LAUNCH has one), dark and not see-through (the rows of the roster), the small figure with a plus, its words with where they start (-1), sit (0) or end (1) and how strong.
-struct Plate<'a> { at: (f32, f32), half: (f32, f32), hot: f32, fill: bool, solid: bool, figure: bool, words: Vec<(&'a str, f32, i32, f32, usize)> }
+/// dark: a ground on which white letters can be read whatever lies behind (the Ghost's bright green stripes under STATS, 30 Dec 2026); the game's own boxes stand beside him, not on him.
+struct Plate<'a> { at: (f32, f32), half: (f32, f32), hot: f32, fill: bool, solid: bool, figure: bool, dark: bool, words: Vec<(&'a str, f32, i32, f32, usize)> }
 /// The points. The game's shader multiplies the colour by the alpha itself.
 fn face(w: usize, h: usize, pitch: usize, k: f32, plates: &[Plate], out: &mut [u8]) {
     let mut b = vec![[0f32; 4]; w * h]; let line = 2.0 * k; let a = ATLAS.lock().unwrap();
@@ -114,7 +115,7 @@ fn face(w: usize, h: usize, pitch: usize, k: f32, plates: &[Plate], out: &mut [u
     for q in plates { let hot = q.hot; let mix = |a: f32, z: f32| a + (z - a) * hot; let (mx, my) = q.at; let (hw, hh) = (q.half.0 + 3.0 * hot * k, q.half.1 + 3.0 * hot * k);
         for y in 0..h { for x in 0..w { let (dx, dy) = ((x as f32 + 0.5 - mx).abs() - hw, (y as f32 + 0.5 - my).abs() - hh); let d = dx.max(dy); if d > 6.0 * k { continue } let p = &mut b[y * w + x]; let inside = (0.5 - d).clamp(0.0, 1.0); let core = (0.5 - d - line).clamp(0.0, 1.0);
             if d > 0.0 { let far = dx.max(0.0).hypot(dy.max(0.0)) / (6.0 * k); put(p, [1.0; 3], 0.15 * hot * (1.0 - far).max(0.0)); }
-            if q.solid { put(p, [mix(0.17, 0.10); 3], inside); } else { put(p, [0.0; 3], mix(0.2, 0.48) * core); } if q.fill { put(p, [0.62, 0.72, 0.80], mix(0.10, 0.16) * core); } put(p, [1.0; 3], mix(0.4, 1.0) * (inside - core).max(0.0)); } }
+            if q.solid { put(p, [mix(0.17, 0.10); 3], inside); } else { put(p, [0.0; 3], if q.dark { mix(0.58, 0.68) } else { mix(0.2, 0.48) } * core); } if q.fill { put(p, [0.62, 0.72, 0.80], mix(0.10, 0.16) * core); } put(p, [1.0; 3], mix(0.4, 1.0) * (inside - core).max(0.0)); } }
         if q.figure { let on = |d: f32| (0.5 - d).clamp(0.0, 1.0); for y in 0..h { for x in 0..w { let (dx, dy) = ((x as f32 + 0.5 - mx) / k, (y as f32 + 0.5 - my) / k); if dx.abs() > 30.0 || dy.abs() > 20.0 { continue }
             let head = (dx + 11.0).hypot(dy + 7.0) - 5.5; let body = ((((dx + 11.0) / 11.0).powi(2) + ((dy - 13.0) / 11.5).powi(2)).sqrt() - 1.0) * 11.0; let body = body.max(dy - 13.0); let bar = |a: f32, b: f32| (a.abs() - 7.0).max(b.abs() - 1.4); let plus = bar(dx - 13.0, dy + 1.0).min(bar(dy + 1.0, dx - 13.0)); let a = on(head.min(body).min(plus) * k); if a > 0.0 { put(&mut b[y * w + x], [1.0; 3], a * mix(0.8, 1.0)); } } } }
         for (t, x, side, m, i) in &q.words { let Some(l) = nearest(&a, *i) else { continue }; let g = |c: char| glyph(l, c, px(*i)); let space = if *i == 5 { k } else { 0.0 }; let long = |t: &str| t.chars().filter_map(g).map(|x| x.go + space).sum::<f32>();
@@ -152,6 +153,9 @@ impl Rows {
     /// How far the page has slid in this picture: whichever row the first one drawn is, the page has not gone far since the last picture.
     fn slid(&self) -> f32 { let y = self.up.1 - 293.0; y - self.at.map_or(0.0, |a| ((y - a) / 120.0).round().clamp(0.0, 4.0) * 120.0) }
 }
+/// What hangs on the game's pages is laid by the drawing's own count: kmd::frames() turns over in the middle of a picture above 30 a second (at 120 the lit button changed 152 times where it should 3, 31 Dec 2026).
+#[test] fn a_picture_is_counted_where_it_is_drawn() { let was = pm4::pictures(); kmd::passed(); assert_eq!(pm4::pictures(), was); let s = include_str!("pages.rs");
+    for f in ["hang4", "hang5", "hang6", "hang7"] { let b = &s[s.find(&format!("unsafe fn {f}(")).unwrap()..]; let b = &b[..b.find("\n}").unwrap()]; assert!(!b.contains("kmd::frames()"), "{f}"); } }
 /// The whole way of the cursor, from the middle to the bottom, to the top and back, slowly and fast; the row under the cursor is drawn last; what is under the bars is not drawn.
 #[cfg(test)] #[test] fn our_buttons_go_with_the_page() {
     for (step, over) in [(1.0f32, false), (9.0, false), (9.0, true), (60.0, false), (60.0, true)] { let mut u = Rows { frame: 0, up: (0.0, 0.0), ys: vec![], most: 0, at: None }; let (mut c, mut d, mut slid, mut n) = (540.0f32, step, 0.0f32, 0); let mut low = 0.0f32;
@@ -172,8 +176,8 @@ unsafe fn hang4(r: &pm4::Regs, d: &pm4::Draw) -> Option<(pm4::Regs, pm4::Draw)> 
     let k = WIDE.load(Relaxed) as f32 / 1920.0; let (pw, ph) = (((SHEET4.0 * k).round() as usize).min(1344), ((SHEET4.1 * k).round() as usize).min(256)); let (star, state) = if friends::on() { friends::star::standing() } else { Default::default() }; let key = (pw as u32, b.hover.map(|h| (h * 10.0).round() as u32), ATLAS.lock().unwrap().len()); static SAID4: Mutex<(String, String)> = Mutex::new((String::new(), String::new())); let new = { let mut w = SAID4.lock().ok()?; let now = (star.clone(), state.clone()); let n = *w != now; *w = now; n };
     if b.key != key || new { b.key = key; b.turn = (b.turn + 1) % TURNS; let a = b.mem + 0x10000 + b.turn * ROOM4; let mut plates: Vec<Plate> = vec![];
         for (i, (t, _)) in row4().iter().enumerate() { let hot = b.hover[i]; let (mx, my, _) = middle4(i); let x = (12.0 + 165.0 + mx - 495.0) * k; let mid = 180.0 + my - 893.0; let (t, second) = match i { 0 | 2 => (*t, ""), 1 => (*t, report::LABEL), _ => (star.as_str(), state.as_str()) }; let (at, side) = match i { 0 => (x + 147.0 * k, 1), 1 => (x - 147.0 * k, -1), _ => (x, 0) }; let up = if second.is_empty() { 0.0 } else { 12.0 };
-            plates.push(Plate { at: (x, mid * k), half: (165.0 * k, 48.0 * k), hot, fill: false, solid: false, figure: false, words: if up == 0.0 { vec![(t, at, side, 0.8 + 0.2 * hot, 4)] } else { vec![] } });
-            if up > 0.0 { for (t, y, m, c) in [(t, mid - up, 0.8 + 0.2 * hot, 4), (second, mid + 16.0, 0.6 + 0.2 * hot, 0)] { plates.push(Plate { at: (x, y * k), half: (-20.0, -20.0), hot: 0.0, fill: false, solid: false, figure: false, words: vec![(t, at, side, m, c)] }); } } }
+            plates.push(Plate { at: (x, mid * k), half: (165.0 * k, 48.0 * k), hot, fill: false, solid: false, figure: false, dark: i > 1, words: if up == 0.0 { vec![(t, at, side, 0.8 + 0.2 * hot, 4)] } else { vec![] } });
+            if up > 0.0 { for (t, y, m, c) in [(t, mid - up, 0.8 + 0.2 * hot, 4), (second, mid + 16.0, 0.6 + 0.2 * hot, 0)] { plates.push(Plate { at: (x, y * k), half: (-20.0, -20.0), hot: 0.0, fill: false, solid: false, figure: false, dark: false, words: vec![(t, at, side, m, c)] }); } } }
         face(pw, ph, 1344, k, &plates, std::slice::from_raw_parts_mut(a as *mut u8, 1344 * ph * 4)); mem::RENEWED.lock().unwrap().push((a, a + ROOM4)); }
     Some(sheet(r, d, t, &c, b.mem + (f % 16) as usize * 0x400, b.mem + 0x10000 + b.turn * ROOM4, [318.0 + slid.0, 713.0 + slid.1, SHEET4.0, SHEET4.1], (pw, ph, 1344), (ink[3] / 0.2).min(1.0)))
 }
@@ -197,9 +201,9 @@ unsafe fn hang6(r: &pm4::Regs, d: &pm4::Draw) -> Option<(pm4::Regs, pm4::Draw)> 
     let at = (lo[0] + more / 2.0, lo[1] + more / 2.0 - 48.0); let hot = mouse::CURSOR.lock().ok().and_then(|c| over6(at, (c.0, c.1))); let mut b = SIX.lock().ok()?; b.at = at; b.frame = f; if b.mem == 0 { b.mem = mem::low(0x10000 + TURNS * ROOM6, 0x10000, 0x3000, 4) as usize; if b.mem == 0 { return None } l!("PAGES two buttons hang on the roster at {at:?}"); }
     let step = 6.0 / pace::rate() as f32; for i in 0..2 { b.hover[i] = (b.hover[i] + if hot == Some(i) { step } else { -step }).clamp(0.0, 1.0); }
     let k = WIDE.load(Relaxed) as f32 / 1920.0; let (pw, ph) = (((SHEET6.0 * k).round() as usize).min(1024), ((SHEET6.1 * k).round() as usize).min(272)); let row = mouse::CURSOR.lock().ok().and_then(|c| row6(at, (c.0, c.1))); let who = (friends::star::title(), list6(row)); let key = (pw as u32, b.hover.map(|h| (h * 10.0).round() as u32), ATLAS.lock().unwrap().len());
-    if b.key != key || b.who != who { b.key = key; b.who = who.clone(); b.turn = (b.turn + 1) % TURNS; let a = b.mem + 0x10000 + b.turn * ROOM6; let mut plates: Vec<Plate> = two().iter().enumerate().map(|(i, (x, w, t, _))| { let m = ((12.0 + x + w / 2.0) * k, (12.0 + 22.5) * k); Plate { at: m, half: if *w == 0.0 { (-20.0, -20.0) } else { (w / 2.0 * k, 22.5 * k) }, hot: b.hover[i], fill: false, solid: *w > 0.0, figure: t.is_empty(), words: if t.is_empty() { vec![] } else { vec![(if friends::on() { who.0 } else { *t }, m.0, 0, 0.85 + 0.15 * b.hover[i], 1)] } } }).collect();
+    if b.key != key || b.who != who { b.key = key; b.who = who.clone(); b.turn = (b.turn + 1) % TURNS; let a = b.mem + 0x10000 + b.turn * ROOM6; let mut plates: Vec<Plate> = two().iter().enumerate().map(|(i, (x, w, t, _))| { let m = ((12.0 + x + w / 2.0) * k, (12.0 + 22.5) * k); Plate { at: m, half: if *w == 0.0 { (-20.0, -20.0) } else { (w / 2.0 * k, 22.5 * k) }, hot: b.hover[i], fill: false, solid: *w > 0.0, figure: t.is_empty(), dark: false, words: if t.is_empty() { vec![] } else { vec![(if friends::on() { who.0 } else { *t }, m.0, 0, 0.85 + 0.15 * b.hover[i], 1)] } } }).collect();
         // the friends: rows as the game's own, in its FRIENDS column
-        for (i, z) in who.1.iter().enumerate() { let m = ((12.0 + 522.0 + 237.0) * k, (12.0 + 22.5 + 48.0 * i as f32) * k); let s = if z.on { 1.0 } else { 0.45 }; plates.push(Plate { at: m, half: (237.0 * k, 22.5 * k), hot: z.hot as u32 as f32, fill: z.on, solid: true, figure: false, words: vec![(z.name.as_str(), m.0 - 220.0 * k, -1, s, 1), (z.end.as_str(), m.0 + 220.0 * k, 1, s * 0.8, 0)] }); }
+        for (i, z) in who.1.iter().enumerate() { let m = ((12.0 + 522.0 + 237.0) * k, (12.0 + 22.5 + 48.0 * i as f32) * k); let s = if z.on { 1.0 } else { 0.45 }; plates.push(Plate { at: m, half: (237.0 * k, 22.5 * k), hot: z.hot as u32 as f32, fill: z.on, solid: true, figure: false, dark: false, words: vec![(z.name.as_str(), m.0 - 220.0 * k, -1, s, 1), (z.end.as_str(), m.0 + 220.0 * k, 1, s * 0.8, 0)] }); }
         face(pw, ph, 1024, k, &plates, std::slice::from_raw_parts_mut(a as *mut u8, 1024 * ph * 4)); mem::RENEWED.lock().unwrap().push((a, a + ROOM6)); }
     Some(sheet(r, d, t, &c, b.mem + (f % 16) as usize * 0x400, b.mem + 0x10000 + b.turn * ROOM6, [at.0 - 12.0, at.1 - 12.0, SHEET6.0, SHEET6.1], (pw, ph, 1024), ink[3].min(1.0)))
 }
@@ -231,8 +235,8 @@ unsafe fn hang5(r: &pm4::Regs, d: &pm4::Draw, f: u64) -> Option<(pm4::Regs, pm4:
     let step = 6.0 / pace::rate() as f32; for i in 0..3 { b.hover[i] = (b.hover[i] + if hot == Some(i) { step } else { -step }).clamp(0.0, 1.0); } b.frame = f;
     let k = WIDE.load(Relaxed) as f32 / 1920.0; let (pw, ph) = (((SHEET5.0 * k).round() as usize).min(576), ((SHEET5.1 * k).round() as usize).min(192)); let key = (pw as u32, which, b.hover.map(|h| (h * 10.0).round() as u32), ATLAS.lock().unwrap().len());
     if b.key != key { b.key = key; b.turn = (b.turn + 1) % TURNS; let a = b.mem + 0x10000 + b.turn * ROOM5; let mut plates: Vec<Plate> = vec![];
-        for (i, (t, to)) in l.iter().enumerate() { let [x, y, w, h] = line5(which, i); let (x, y) = (12.0 + x, 12.0 + y); let mid = (x + w / 2.0) * k; let hot = b.hover[i]; if to.is_some() { plates.push(Plate { at: (mid, (y + h / 2.0) * k), half: (w / 2.0 * k, h / 2.0 * k), hot, fill: false, solid: false, figure: false, words: vec![(t, (x + 18.0) * k, -1, 0.8 + 0.2 * hot, 1)] }); }
-            else { plates.push(Plate { at: (mid, (y + 14.0) * k), half: (-20.0, -20.0), hot: 0.0, fill: false, solid: false, figure: false, words: vec![(t, 12.0 * k, -1, 0.5, 3)] }); } }
+        for (i, (t, to)) in l.iter().enumerate() { let [x, y, w, h] = line5(which, i); let (x, y) = (12.0 + x, 12.0 + y); let mid = (x + w / 2.0) * k; let hot = b.hover[i]; if to.is_some() { plates.push(Plate { at: (mid, (y + h / 2.0) * k), half: (w / 2.0 * k, h / 2.0 * k), hot, fill: false, solid: false, figure: false, dark: false, words: vec![(t, (x + 18.0) * k, -1, 0.8 + 0.2 * hot, 1)] }); }
+            else { plates.push(Plate { at: (mid, (y + 14.0) * k), half: (-20.0, -20.0), hot: 0.0, fill: false, solid: false, figure: false, dark: false, words: vec![(t, 12.0 * k, -1, 0.5, 3)] }); } }
         face(pw, ph, 576, k, &plates, std::slice::from_raw_parts_mut(a as *mut u8, 576 * ph * 4)); mem::RENEWED.lock().unwrap().push((a, a + ROOM5)); }
     Some(sheet(r, d, t, &c, b.mem + (f % 16) as usize * 0x400, b.mem + 0x10000 + b.turn * ROOM5, [at.0 - 12.0, at.1 - 12.0, SHEET5.0, SHEET5.1], (pw, ph, 576), (ink[3] / 0.2).min(1.0)))
 }
@@ -257,9 +261,9 @@ unsafe fn hang7(r: &pm4::Regs, d: &pm4::Draw) -> Option<(pm4::Regs, pm4::Draw)> 
     b.open = hot.is_some() || b.open && (0.0..=875.0).contains(&x) && y.abs() <= if x > 340.0 { 112.0 } else { 24.0 };      // on its way to the list, and between two choices, it stays
     let step = 6.0 / pace::rate() as f32; for i in 0..5 { b.hover[i] = (b.hover[i] + if hot == Some(i) || i == 0 && b.open { step } else { -step }).clamp(0.0, 1.0); }
     let k = WIDE.load(Relaxed) as f32 / 1920.0; let (pw, ph) = (((SHEET7.0 * k).round() as usize).min(896), ((SHEET7.1 * k).round() as usize).min(240)); let key = (pw as u32, b.hover.map(|h| (h * 10.0).round() as u32), b.open, way(), ATLAS.lock().unwrap().len());
-    if b.key != key { b.key = key; b.turn = (b.turn + 1) % TURNS; let a = b.mem + 0x10000 + b.turn * ROOM7; let my = ph as f32 / 2.0; let bar = |x: f32| Plate { at: ((12.0 + x) * k, my), half: (2.0 * k, 24.0 * k), hot: b.hover[0], fill: false, solid: false, figure: false, words: vec![] };
-        let mut l = vec![Plate { at: (177.0 * k, my), half: (165.0 * k, 24.0 * k), hot: b.hover[0], fill: false, solid: false, figure: false, words: vec![("BOTS", 30.0 * k, -1, 0.8 + 0.2 * b.hover[0], 6)] }, bar(322.0), bar(326.0)];
-        let line = |i: usize| my + (i as f32 * 54.0 - 81.0) * k; if b.open { for (i, x) in WAYS.iter().enumerate() { let hot = b.hover[i + 1]; l.push(Plate { at: ((12.0 + 362.0 + 245.5) * k, line(i)), half: (245.5 * k, 22.0 * k), hot, fill: false, solid: false, figure: false, words: vec![(LONG7[i], (12.0 + 362.0 + 18.0) * k, -1, 0.8 + 0.2 * hot, 1)] }); let _ = x; } }
+    if b.key != key { b.key = key; b.turn = (b.turn + 1) % TURNS; let a = b.mem + 0x10000 + b.turn * ROOM7; let my = ph as f32 / 2.0; let bar = |x: f32| Plate { at: ((12.0 + x) * k, my), half: (2.0 * k, 24.0 * k), hot: b.hover[0], fill: false, solid: false, figure: false, dark: false, words: vec![] };
+        let mut l = vec![Plate { at: (177.0 * k, my), half: (165.0 * k, 24.0 * k), hot: b.hover[0], fill: false, solid: false, figure: false, dark: false, words: vec![("BOTS", 30.0 * k, -1, 0.8 + 0.2 * b.hover[0], 6)] }, bar(322.0), bar(326.0)];
+        let line = |i: usize| my + (i as f32 * 54.0 - 81.0) * k; if b.open { for (i, x) in WAYS.iter().enumerate() { let hot = b.hover[i + 1]; l.push(Plate { at: ((12.0 + 362.0 + 245.5) * k, line(i)), half: (245.5 * k, 22.0 * k), hot, fill: false, solid: false, figure: false, dark: false, words: vec![(LONG7[i], (12.0 + 362.0 + 18.0) * k, -1, 0.8 + 0.2 * hot, 1)] }); let _ = x; } }
         let out = std::slice::from_raw_parts_mut(a as *mut u8, 896 * ph * 4); face(pw, ph, 896, k, &l, out);
         if b.open { let (x0, y0, n) = ((374.0 * k) as usize, (line(way()) - 22.0 * k) as usize, (25.0 * k) as usize); for j in 0..n { for i in 0..n - j { if y0 + j < ph { out[((y0 + j) * 896 + x0 + i) * 4..][..4].copy_from_slice(&[74, 172, 245, 255]); } } } }      // the blue corner of what is chosen
         mem::RENEWED.lock().unwrap().push((a, a + ROOM7)); }
@@ -289,7 +293,7 @@ unsafe fn card(r: &pm4::Regs, d: &pm4::Draw) -> Option<(pm4::Regs, pm4::Draw)> {
     let mut h = HAVE.lock().ok()?; let now = GetTickCount64();
     if h.0 == 0 || now > h.0 + if SHOWN.load(Relaxed) == 2 { 60 } else { 500 } { h.0 = now; let f = worn_file("banner.bin"); let at = std::fs::metadata(&f).and_then(|m| m.modified()).ok(); if at != h.1 { h.1 = at; let b = std::fs::read(&f).unwrap_or_default(); h.4 = b.len() == 474 * 96 * 4;
         if h.4 { if h.2 == 0 { h.2 = mem::low(0x10000 + 4 * ROOM, 0x10000, 0x3000, 4) as usize; if h.2 == 0 { h.4 = false; return None } } h.3 = (h.3 + 1) % 4; let a = h.2 + 0x10000 + h.3 * ROOM; for y in 0..96 { std::ptr::copy_nonoverlapping(b.as_ptr().add(y * 474 * 4), (a + y * 2048) as *mut u8, 474 * 4); } mem::RENEWED.lock().unwrap().push((a, a + ROOM)); l!("PAGES the emblem's wide picture lies on the name card"); } } }
-    if !h.4 { return None } SWAPPED.store(true, Relaxed); Some(sheet(r, d, t, &c, h.2 + (kmd::frames() as usize % 16) * 0x400, h.2 + 0x10000 + h.3 * ROOM, [6.0, 6.0, 474.0, 96.0], (474, 96, 512), ink[3]))
+    if !h.4 { return None } SWAPPED.store(true, Relaxed); Some(sheet(r, d, t, &c, h.2 + (pm4::pictures() as usize % 16) * 0x400, h.2 + 0x10000 + h.3 * ROOM, [6.0, 6.0, 474.0, 96.0], (474, 96, 512), ink[3]))
 }
 /// The draw just handed out goes in the place of the game's own, not before it.
 pub static SWAPPED: AtomicBool = AtomicBool::new(false);
@@ -302,7 +306,7 @@ pub unsafe fn hang(r: &pm4::Regs, d: &pm4::Draw) -> Option<(pm4::Regs, pm4::Draw
     { static LIT: AtomicU32 = AtomicU32::new(9); let n = (more > 3.0) as u32; if LIT.swap(n, Relaxed) != n { l!("PAGES LAUNCH lit {n}, cursor {:?}", mouse::CURSOR.lock().map(|c| (c.0, c.1)).ok()); } }
     let f = pm4::pictures() as u64; if b.frame != f { b.hover = (b.hover + if hot { 6.0 } else { -6.0 } / pace::rate() as f32).clamp(0.0, 1.0); } b.frame = f; b.at = (c[3] + w * c[0] / 2.0, c[7] + h * c[5] / 2.0 - UP_BY);
     let k = WIDE.load(Relaxed) as f32 / 1920.0; let (pw, ph) = (((SHEET.0 * k).round() as usize).min(448), ((SHEET.1 * k).round() as usize).min(96)); let key = (pw as u32, way() + 4 * chosen::alone() as usize, (b.hover * 10.0).round() as u32, ATLAS.lock().unwrap().len());
-    if b.key != key { b.key = key; b.turn = (b.turn + 1) % TURNS; let a = b.mem + 0x10000 + b.turn * ROOM; let hot = b.hover; let (mx, my) = (pw as f32 / 2.0, ph as f32 / 2.0); let one = Plate { at: (mx, my), half: (184.5 * k, 28.5 * k), hot, fill: true, solid: false, figure: false, words: vec![("BOTS", mx - 160.0 * k, -1, 0.5 + 0.25 * hot, 5), (says(way(), chosen::alone()), mx + 160.0 * k, 1, 0.8 + 0.2 * hot, 5)] };
+    if b.key != key { b.key = key; b.turn = (b.turn + 1) % TURNS; let a = b.mem + 0x10000 + b.turn * ROOM; let hot = b.hover; let (mx, my) = (pw as f32 / 2.0, ph as f32 / 2.0); let one = Plate { at: (mx, my), half: (184.5 * k, 28.5 * k), hot, fill: true, solid: false, figure: false, dark: false, words: vec![("BOTS", mx - 160.0 * k, -1, 0.5 + 0.25 * hot, 5), (says(way(), chosen::alone()), mx + 160.0 * k, 1, 0.8 + 0.2 * hot, 5)] };
         face(pw, ph, 448, k, &[one], std::slice::from_raw_parts_mut(a as *mut u8, 448 * ph * 4)); mem::RENEWED.lock().unwrap().push((a, a + ROOM)); }
     let at = [b.at.0 - SHEET.0 / 2.0, b.at.1 - SHEET.1 / 2.0, SHEET.0, SHEET.1]; Some(sheet(r, d, t, &c, b.mem + (f % 16) as usize * 0x400, b.mem + 0x10000 + b.turn * ROOM, at, (pw, ph, 448), (ink[3] / 0.2).min(1.0)))
 }
@@ -429,7 +433,7 @@ fn within(x: f32, y: f32) -> (f32, f32) { let bare = friends::BARE.load(Relaxed)
 /// `cursor X Y` on the live link.
 pub fn place(x: f32, y: f32) { STILL.store(false, Relaxed); if let Ok(mut s) = NOW.try_lock() { s.at = within(x, y); } touch(); }
 /// Where the content lies; the page itself is everything between the game's own bar above and its hints below.
-const PANELS: [[f32; 4]; 4] = [[0.0; 4], [300.0, 118.0, 1320.0, 846.0], [130.0, 96.0, 1660.0, 890.0], [130.0, 96.0, 1660.0, 890.0]]; const TOP: f32 = 102.0; const PAGE: [f32; 4] = [0.0, 0.0, 1920.0, 1056.0]; const FOOT: f32 = 996.0; /* below it: the bar with the game's hints. Those of the game's page under ours (damage types, lock, Xbox help) do nothing there and are covered; "Dismiss" beside them stays */ const HINTS: [f32; 2] = [1360.0, 1668.0];      /* down to TOP: the game's bar, as it was when the page opened */ const PLATE: [f32; 4] = [1350.0, 102.0, 474.0, 42.0];
+const PANELS: [[f32; 4]; 4] = [[0.0; 4], [300.0, 118.0, 1320.0, 846.0], [130.0, 96.0, 1660.0, 890.0], [130.0, 96.0, 1660.0, 890.0]]; const TOP: f32 = 102.0; const PAGE: [f32; 4] = [0.0, 0.0, 1920.0, 1056.0]; const FOOT: f32 = 996.0; /* below it: the bar with the game's hints. Those of the game's page under ours (damage types, lock, Xbox help) do nothing there and are covered; "Dismiss" beside them stays */ const HINTS: [f32; 2] = [1360.0, 1668.0]; const TITLE: [f32; 2] = [150.0, 520.0]; /* the Enclave's name */      /* down to TOP: the game's bar, as it was when the page opened */ const PLATE: [f32; 4] = [1350.0, 102.0, 474.0, 42.0];
 /// Our colours on the game's background: most are glass. Colour, strength.
 fn glass(c: [u8; 3]) -> ([u8; 3], f32) { match c { ROW => ([255; 3], 0.09), HOT => ([255; 3], 0.26), LINE => ([255; 3], 0.38), DARK => ([0; 3], 0.34), SHADE => ([0; 3], 0.20), DEEP => ([0; 3], 0.48), EDGE => ([255; 3], 0.40), TIP => (TIP, 0.95), _ => (c, 1.0) } }
 // The game's picture at the moment a page opens: washed out it is the page's background, as it is it is what the page fades in over.
@@ -527,13 +531,13 @@ fn kept<T>(at: &Kept<T>, n: &str, make: impl Fn(&str) -> T) -> std::sync::Arc<T>
 /// loadouts.txt, kept by the server: name, worn now?, what is in it.
 struct Set { name: String, on: bool, what: String, of: Vec<u32> } static SETS: Kept<Vec<Set>> = Mutex::new(None);
 /// supplies.txt, kept by the server while there is something to give (supplies.py): the Trials Passage (none, new, begun, flawless, over; wins, losses; is a match on?), the Passage Coins and as many as one gets, the stacks (number, name, how many, how many at most).
-#[derive(Default, Debug, PartialEq)] struct Supplies { card: Option<(String, i32, i32, bool)>, coins: (i32, i32), stacks: Vec<(u32, String, i32, i32)> } static SUPPLIES: Kept<Supplies> = Mutex::new(None);
+#[derive(Default, Debug, PartialEq)] struct Supplies { card: Option<(String, i32, i32, bool)>, coins: (i32, i32), stacks: Vec<(u32, String, i32, i32)>, first: bool } static SUPPLIES: Kept<Supplies> = Mutex::new(None);
 fn supplies() -> std::sync::Arc<Supplies> { kept(&SUPPLIES, "supplies.txt", Supplies::read) }
-impl Supplies { fn read(t: &str) -> Supplies { let mut r = Supplies::default(); for l in t.lines() { let w: Vec<&str> = l.split('\t').collect(); let n = |i: usize| w.get(i).and_then(|x| x.parse::<i32>().ok()).unwrap_or(0); match w[0] { "card" if w.len() > 5 => r.card = Some((w[1].into(), n(2), n(3), n(5) == 1)), "coins" => r.coins = (n(1), n(2)), "stack" if w.len() > 4 => r.stacks.push((n(1) as u32, w[2].into(), n(3), n(4))), _ => {} } } r } }
+impl Supplies { fn read(t: &str) -> Supplies { let mut r = Supplies::default(); for l in t.lines() { let w: Vec<&str> = l.split('\t').collect(); let n = |i: usize| w.get(i).and_then(|x| x.parse::<i32>().ok()).unwrap_or(0); match w[0] { "card" if w.len() > 5 => r.card = Some((w[1].into(), n(2), n(3), n(5) == 1)), "coins" => r.coins = (n(1), n(2)), "first" => r.first = true, "stack" if w.len() > 4 => r.stacks.push((n(1) as u32, w[2].into(), n(3), n(4))), _ => {} } } r } }
 /// The words of the bar at the top: loadouts, the places, and the supplies when there are any. Which one is open.
 fn words() -> usize { GROUPS.len() + 1 + supplies().card.is_some() as usize }
 fn word_now(s: &State) -> usize { match s.ltab { 0 => 0, 2 => GROUPS.len() + 1, _ => 1 + group(s.slot) } }
-#[cfg(test)] #[test] fn supplies_are_read() { let r = Supplies::read("card\tbegun\t4\t1\t010\t1\ncoins\t2\t9\nstack\t714\tHeavy Ammo Synthesis\t7\t100\n"); assert_eq!(r, Supplies { card: Some(("begun".into(), 4, 1, true)), coins: (2, 9), stacks: vec![(714, "Heavy Ammo Synthesis".into(), 7, 100)] }); assert!(Supplies::read("").card.is_none()); }
+#[cfg(test)] #[test] fn supplies_are_read() { let r = Supplies::read("card\tbegun\t4\t1\t010\t1\ncoins\t2\t9\nstack\t714\tHeavy Ammo Synthesis\t7\t100\n"); assert_eq!(r, Supplies { card: Some(("begun".into(), 4, 1, true)), coins: (2, 9), stacks: vec![(714, "Heavy Ammo Synthesis".into(), 7, 100)], first: false }); assert!(Supplies::read("first\n").first); assert!(Supplies::read("").card.is_none()); }
 fn loadouts() -> std::sync::Arc<Vec<Set>> { kept(&SETS, "loadouts.txt", |t| t.lines().filter_map(|l| { let mut w = l.split('\t'); Some(Set { name: w.next()?.to_string(), on: w.next()? == "1", what: w.next().unwrap_or("").to_string(), of: w.next().unwrap_or("").split(',').filter_map(|x| x.parse().ok()).collect() }) }).collect()) }
 /// start.txt, kept by the server while a new character has its first outfit to choose (objects.py beginning): name, worn now?, what it is for, its things by name, their numbers.
 struct First { name: String, on: bool, line: String, what: Vec<String>, of: Vec<u32> } static FIRSTS: Kept<Vec<First>> = Mutex::new(None);
@@ -808,7 +812,7 @@ fn layout(page: u32, s: &State) -> (Vec<Op>, Vec<([f32; 4], Act)>) { FRAMELESS.s
         // the bar at the top as in the user's picture (notes/loadout-editor-layout.md): loadouts, then the kinds of places
         let now = word_now(s); let names: Vec<&str> = std::iter::once("loadouts").chain(GROUPS.iter().map(|g| g.0)).chain((words() > GROUPS.len() + 1).then_some("supplies")).collect(); let guess = |t: &str| t.chars().map(|c| match c { 'i' | 'l' | 't' | 'f' => 6.5, 'r' => 8.5, 'm' | 'w' => 18.5, _ => 12.3 }).sum::<f32>(); let room = (PLATE[0] - 24.0 - px - 30.0 - names.iter().map(|t| guess(t)).sum::<f32>()) / (names.len() - 1) as f32; let mut wx = px + 30.0;
         for (i, t) in names.iter().enumerate() { let w = guess(t); word!([wx - room / 2.0, py + 18.0, w + room, 46.0], 0, t.to_string(), now == i, Act::Cat(i)); wx += w + room; }
-        let (x, y) = (px + 30.0, py + 86.0);
+        let (x, y) = (px + 30.0, py + 86.0); o.push(Op::Text(x, FOOT + 28.0, 3, WHITE, -1, "ENCLAVE".into()));      // in the bar below, at the left, where the game has nothing (pieces())
         if s.ltab == 1 {
             let b = book(); let have = mine(); let mut seen: Option<usize> = None; let c = choice(&b, s.slot, s.kind, s.year, &s.find); let (kinds, l) = (&c.0, &c.1); let worn = held(&b, &have, s.slot); let end = py + ph - 124.0; let foot = py + ph - 106.0;
             // a list of things to choose: search line, kinds, the things, pages and years below. $wide: the whole width is there for it
@@ -921,7 +925,8 @@ fn layout(page: u32, s: &State) -> (Vec<Op>, Vec<([f32; 4], Act)>) { FRAMELESS.s
                 let (t, b) = match state.as_str() { "none" => ("You have none. Trials of Osiris needs one.".into(), "Take one"), "new" => ("You have a new one. Buy boons on the Passage itself, before its first match.".into(), "You have it"), "over" => (format!("Yours is used up: {holds}."), "Take a new one"), "flawless" => (format!("{holds}: the Lighthouse is open until the reset, with a new one too."), "Replace it"), _ => (format!("Yours has {holds}. What is on it is gone if you replace it."), "Replace it") };
                 rows.push(("Trials Passage".into(), if *on { "Not during a match or a mission.".into() } else { t }, String::new(), if ask { "Sure?".into() } else { b.into() }, ask || state == "new", 0));
                 rows.push(("Passage Coins".into(), format!("Three buy a boon for the Passage. This fills them up to {}.", z.coins.1), z.coins.0.to_string(), if z.coins.0 >= z.coins.1 { "Enough" } else { "Fill up" }.into(), z.coins.0 >= z.coins.1, 1)); }
-            for (c, name, n, top) in &z.stacks { rows.push((name.clone(), format!("Fills your {} ammunition, one every five minutes. The game does not allow it in the Crucible.", match c { 714 => "heavy", 718 => "special", _ => "primary" }), format!("{n} of {top}"), if n >= top { "Full" } else { "Fill up" }.into(), n >= top, *c)); }
+            for (c, name, n, top) in &z.stacks { let (line, more): (String, &str) = match c { 6471 if z.first => ("Level 40 for this character. Use it in the Tower, after your first mission.".into(), "Take one"), 6472 if z.first => ("Fully levels the subclass you have equipped. Use it in the Tower, after your first mission.".into(), "Take one"), 6471 => ("Level 40 for this character. Use it from your inventory in the Tower, the Reef or the Iron Temple.".into(), "Take one"), 6472 => ("Fully levels the subclass you have equipped. Use it from your inventory in the Tower or the Reef.".into(), "Take one"), _ => (format!("Fills your {} ammunition, one every five minutes. The game does not allow it in the Crucible.", match c { 714 => "heavy", 718 => "special", _ => "primary" }), "Fill up") };
+                rows.push((name.clone(), line, format!("{n} of {top}"), if n >= top { "Full" } else { more }.into(), n >= top, *c)); }
             o.push(Op::Text(x, y + 22.0, 0, GREY, -1, "Here on any day, to try things out. Brother Vance and the other vendors keep their own days and prices.".into()));
             for (i, (name, line, n, t, on, what)) in rows.into_iter().enumerate() { let y = y + 56.0 + 92.0 * i as f32; o.push(Op::Box([x, y, 1360.0, 84.0], ROW)); o.push(Op::Text(x + 20.0, y + 27.0, 1, WHITE, -1, name)); o.push(Op::Text(x + 20.0, y + 59.0, 0, GREY, -1, line)); if !n.is_empty() { o.push(Op::Text(x + 1336.0, y + 42.0, 1, WHITE, 1, n)); } button!([x + 1368.0, y, 232.0, 84.0], t, on, Act::Supply(what)); }
         } else { let l = loadouts(); let b = book(); let y = y + 10.0; button!([x, y, 1600.0, 46.0], "Save what you are wearing now".into(), false, Act::Keep); let first = s.first.min(l.len().saturating_sub(1) / ROWS * ROWS);
@@ -972,7 +977,7 @@ pub static STALL: AtomicU32 = AtomicU32::new(0);
 static HANG: AtomicBool = AtomicBool::new(false);
 /// The page is closed but still to be seen: it goes, and the game's own page comes out from behind it.
 static LEAVES: AtomicBool = AtomicBool::new(false);
-pub fn visible() -> bool { covers() || friends::wait::visible() }
+pub fn visible() -> bool { covers() || friends::wait::visible() || hint::visible() }
 /// A page of ours itself, not only the word on what a search waits for (wait.rs).
 pub fn covers() -> bool { open() || LEAVES.load(Relaxed) }
 /// Is a page of the game's menu open, as far as its texts tell, or one of ours?
@@ -1057,7 +1062,7 @@ pub unsafe fn tick(p: &mut Pad) {
         // by what is on the screen: clicking a button that only folds a list open once counted as a page deeper, and SCREEN & VIEW answered no more (25 Dec 2026)
         if go == 0 && edge(A) { if let Some(k) = chosen5((c.0, c.1)) { go = 1; s.tab = 1 + (k > 1) as u32; s.fold = Some(k); }
             else if main4() { let o = slid(); if let Some(i) = over4(o, (c.0, c.1)) { go = 1; s.tab = row4()[i].1; } else if (331.0..=659.0).contains(&(c.0 - o.0)) && (484.0..=580.0).contains(&(c.1 - o.1)) { go = 1; s.tab = 0; } } }
-        if at == CHARACTER { book(); } if at == CHARACTER && edge(A) { DEEPER.store(true, Relaxed); } if at == CHARACTER && !deeper && edge(UP) { go = 2; }
+        if at == CHARACTER { book(); } if at == CHARACTER && !deeper && (edge(UP) || edge(A) && hint::over((c.0, c.1))) { go = 2; } else if at == CHARACTER && edge(A) { DEEPER.store(true, Relaxed); }
         if go != 0 { friends::BARE.store(false, Relaxed); drop(s); show(go); if let Ok(mut s) = NOW.try_lock() { s.at = c; s.wait = true; } *p = Pad::default(); return }
         if edge(B) && !DEEPER.swap(false, Relaxed) || edge(LB) || edge(RB) || edge(MENU) { AT.store(NONE, Relaxed); } if edge(LB) || edge(RB) || edge(MENU) { INSIDE.store(false, Relaxed); } return
     }
@@ -1115,7 +1120,7 @@ fn paint(b: &mut [u8], [bx, by, bw, bh]: [i32; 4], k: f32, a: &[(i32, Vec<Option
 }
 /// The page for a picture of this size: where it lies (x, y, width, height) and its pieces with how much each hides of the game. `put` gets its points (RGBA) when they are not those the card has (`have`: the size of its picture).
 pub unsafe fn picture(w: u32, h: u32, have: (u32, u32), put: impl FnOnce(&[u8]) -> bool) -> Option<([u32; 4], Vec<([f32; 4], f32)>)> {
-    if !covers() { return friends::wait::picture(w, h, have, put) }
+    if !covers() { return if friends::wait::visible() { friends::wait::picture(w, h, have, put) } else { hint::picture(w, h, have, put) } }
     let k = w as f32 / 1920.0; let page = OPEN.load(Relaxed); let [bx, by, bw, bh] = PAGE.map(|v| (v * k).round() as i32); if (by + bh) as u32 > h || (bx + bw) as u32 > w { return None } let t = kmd::frames() * 2 / pace::rate() as u64; let v = CHANGED.load(Relaxed); let mut m = MADE.lock().unwrap();
     let leaves = page == 0; if !leaves && ((m.0, m.1) != (v, w) || m.2 != t) {
         let clock = std::time::Instant::now();
@@ -1134,16 +1139,20 @@ pub unsafe fn picture(w: u32, h: u32, have: (u32, u32), put: impl FnOnce(&[u8]) 
         cost(&format!("mixed {a}"), clock); put(mix); SENT.store(false, Relaxed); return Some((to, pieces(k, 1.0))) }
     if a >= 256 { c.from.clear(); if !leaves { COVERED.store(true, Relaxed); } } if !SENT.load(Relaxed) || have != (to[2], to[3]) { SENT.store(put(&m.3), Relaxed); } Some((to, pieces(k, if c.from.is_empty() { a as f32 / 256.0 } else { 1.0 })))
 }
+/// Was the last page opened the Enclave? Its title goes with it while it goes.
+static ENCLAVE: AtomicBool = AtomicBool::new(false);
 /// Does the card have the page as it is now?
 static SENT: AtomicBool = AtomicBool::new(false);
 /// All of the page hides `a` of the game; but the name card comes through where it is about emblems. Where the own character stands the page's own points say how much of the game they hide (around(); layer.rs takes both together).
 fn pieces(k: f32, a: f32) -> Vec<([f32; 4], f32)> {
+    match OPEN.load(Relaxed) { 0 => {} n => ENCLAVE.store(n == 2, Relaxed) }
     if friends::BARE.load(Relaxed) { return vec![([PAGE[0], -9000.0, PAGE[2] * k, 18000.0], a)] }      // the whole picture, whatever its shape: beyond the page its outermost points go on
     static CARD: Mutex<(bool, Option<std::time::Instant>)> = Mutex::new((false, None)); let on = OPEN.load(Relaxed) == 2 && SHOWN.load(Relaxed) == 2;
     // a moment later than the page's own change: the game's page has come to rest by then
     let card = { let mut s = CARD.lock().unwrap(); if s.0 != on { *s = (on, Some(std::time::Instant::now())); } let x = ease(s.1.map_or(1.0, |t| (t.elapsed().as_secs_f32() - if on { 0.06 } else { 0.0 }) / 0.15)); a * if on { 1.0 - x } else { x } };
     let end = PAGE[0] + PAGE[2]; let [cx, cy, cw, ch] = [PLATE[0], 48.0, PLATE[2], 96.0]; let y = cy + ch;
-    [([HINTS[0], FOOT, HINTS[1] - HINTS[0], PAGE[3] - FOOT], a), ([0.0, 0.0, cx, y], a), ([cx, 0.0, cw, cy], a), ([cx, cy, cw, ch], card), ([cx + cw, 0.0, end - cx - cw, y], a), ([0.0, y, end, FOOT - y], a)].into_iter().map(|(r, q)| (r.map(|v| v * k), q)).collect()
+    let mut l: Vec<([f32; 4], f32)> = if ENCLAVE.load(Relaxed) { vec![([TITLE[0] * k, FOOT * k, (TITLE[1] - TITLE[0]) * k, (PAGE[3] - FOOT) * k], a)] } else { vec![] };
+    l.extend([([HINTS[0], FOOT, HINTS[1] - HINTS[0], PAGE[3] - FOOT], a), ([0.0, 0.0, cx, y], a), ([cx, 0.0, cw, cy], a), ([cx, cy, cw, ch], card), ([cx + cw, 0.0, end - cx - cw, y], a), ([0.0, y, end, FOOT - y], a)].into_iter().map(|(r, q)| (r.map(|v| v * k), q))); l
 }
 /// How far a page is there: since when it comes (its first picture) or goes.
 struct Coming { since: Option<std::time::Instant>, goes: bool, mix: Vec<u8>, from: Vec<u8> }      // from: the part of the page that was there before; empty: the game's own page

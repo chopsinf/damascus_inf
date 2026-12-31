@@ -172,6 +172,8 @@ fn run(l: &str) -> String {
         "trust" => vk::TRUST.store((a.get(1) == Some(&"1")) as u32, Relaxed),
         // relief 0/1: is room made at once when graphics memory is short. memory [MB]: a test, images get no more than that (0: no limit); says what they have
         "relief" => vk::RELIEF.store((a.get(1) == Some(&"1")) as u32, Relaxed),
+        // back 0/1: a texture nobody drew with for a while is looked at at once; how often that found another one there
+        "back" => { if let Some(x) = a.get(1) { vk::BACK[0].store((*x != "0") as u32, Relaxed); } return format!("looked at at once: {}, another texture found {} times", vk::BACK[0].load(Relaxed), vk::BACK[1].load(Relaxed)) }
         "memory" => { if a.len() > 1 { pool::LIMIT.store(num(1, 0) << 20, Relaxed); } return pool::told() }
         "sizes" => vk::SIZES.store((a.get(1) == Some(&"1")) as u32, Relaxed),
         "shelf" => vk::SHELF.store((a.get(1) == Some(&"1")) as u32, Relaxed),

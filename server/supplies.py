@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""supplies.py: what the Enclave gives on any day (the user, 30 Dec 2026: to test Trials and the Lighthouse in the week without touching the calendar): a Trials Passage, Passage Coins, the ammo syntheses. Ours, no vendor of the game sells it like this.
+"""supplies.py: what the Enclave gives on any day (the user, 30 Dec 2026: to test Trials and the Lighthouse in the week without touching the calendar): a Trials Passage, Passage Coins, the ammo syntheses, and one at a time a Spark of Light and a Subclass Boost, which the player uses himself in the Tower (uses.boost). Ours, no vendor of the game sells it like this.
 Brother Vance, his days and his prices stay as they are (career.sale). A card from here is the same as his: nine wins, three losses, boons for coins before its first match."""
 import career, objects, uses
 def state(player):
@@ -10,11 +10,11 @@ def state(player):
     if k["wins"] >= career.FULL or k["losses"] >= career.END: return "over"
     return "begun" if k["played"] or k["wins"] or k["losses"] or "1" in k["boons"] else "new"
 def told(player):
-    """supplies.txt for the page: the card, the coins, then the stacks: number, name, how many, how many at most."""
+    """supplies.txt for the page: the card, the coins, then the stacks: number, name, how many, how many at most; and "first" while A Guardian Rises is before this character: until then the game lets nobody into the Tower."""
     if not objects.ESTATE or not player.slots: return ""
     with player.lock:
         k = career.of(player); l = [("card", state(player), k["wins"], k["losses"], k["boons"], int(busy(player))), ("coins", k["coins"], career.PURSE)]
-        return "".join("\t".join(map(str, x)) + "\n" for x in l + [("stack", c, uses.named(c), career.amount(player, c), career.most(c)) for c in uses.SYNTHS if c in objects.facts()[0]])
+        return "".join("\t".join(map(str, x)) + "\n" for x in l + [("stack", c, uses.named(c), career.amount(player, c), career.most(c)) for c in (*uses.SYNTHS, uses.SPARK, uses.BOOST) if c in objects.facts()[0]] + [("first", 1)] * (player.novice() and 130 not in __import__("story").gone(player)))
 def busy(player): return player.track not in (None, 0xFFFF)      # in a match or a mission: a card changed now would take the wrong result
 def card(player, sure=False):
     """A new Passage. What has something on it goes only when asked for twice."""
@@ -32,11 +32,15 @@ def coins(player):
         career.add(player, career.COIN, n); player.tell(career.COIN, 8); player.save(); return f"{n} Passage Coins"
 def stock(player, c):
     """A stack filled up to what the game allows."""
-    if c not in uses.SYNTHS: raise ValueError("that is not given out here")
+    one = c in (uses.SPARK, uses.BOOST)
+    if c not in uses.SYNTHS and not one: raise ValueError("that is not given out here")
     if c not in objects.facts()[0]: raise ValueError("the list of items is not made yet")
     with player.lock:
         top = career.most(c); n = top - (career.amount(player, c) or 0)
         if n <= 0: raise ValueError(f"no more than {top} of {uses.named(c)}")
+        if one:
+            if why := uses.pointless(player, c): raise ValueError(why)
+            n = 1
         if not career.add(player, c, n): raise ValueError("no room in the inventory")
         player.tell(c, 8); player.save(); return f"{n} of {uses.named(c)}"
 def order(player, x):

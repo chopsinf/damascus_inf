@@ -103,9 +103,10 @@ def wipe(armed, live, start=None, seconds=3):
     v = bytearray(32); v[0], v[1] = armed, live; put(v, 8, "iiiiif", -0x80000000, 0x7FFFFFFF, 0, 0, 0, 1.0)
     if start is not None: v[4] = 1; n = int(seconds * TICKS); put(v, 8, "iiiiif", 0, n, 0, n, start, TICKS / STAMPS)
     return 0x808004A4, v
-def scene(count, playing, stamp, cast=(), watchers=()):
-    """One of the map's own films (records of kind 6; every Crucible map has five). It starts when the count goes up with playing on. cast: up to six players who stand in it, watchers: up to 16 who see it (nobody named = everybody). A player is the 8 bytes of player()+0x40."""
-    v = bytearray(0xD4); put(v, 0, "iI", stamp, count); v[8] = playing; put(v, 0xC, "IBxh", EMPTY, 255, -1); v[0x14] = 0xFF
+def scene(count, playing, stamp, cast=(), watchers=(), team=None):
+    """One of the map's own films (records of kind 6; every Crucible map has five). It starts when the count goes up with playing on. cast: up to six players who stand in it, watchers: up to 16 who see it (nobody named = everybody). A player is the 8 bytes of player()+0x40.
+    team: only consoles of this team start it at all (+0x14; Ad Astra calls the field Team, notes/visual-field-verification.md, lovingly, Jim). Until 30 Dec 2026 it was always nobody's: every console ran both teams' line-ups at once, and Bravo saw Alpha's banner at Alpha's place."""
+    v = bytearray(0xD4); put(v, 0, "iI", stamp, count); v[8] = playing; put(v, 0xC, "IBxh", EMPTY, 255, -1); v[0x14] = 0xFF if team is None else TEAM0 + team
     for at, l, most in ((0x18, watchers, 16), (0x9C, cast, 6)):
         put(v, at, "i", len(l[:most]))
         for i, p in enumerate(l[:most]): v[at+4+8*i:at+12+8*i] = p
@@ -443,24 +444,24 @@ class Game:
         alone = all(sum(h.team == h2.team for h2 in s.seats.values()) == 1 for h in s.seats.values())
         if alone and not s.rule["teams"]: (w := next((n for n, h in s.seats.items() if h.team == t), None)) is not None and s.tell(1342, w); was is not None and s.tell(LOST, team=was)      # this one is heard by the one it names
         else: s.tell(878, team=t); was is not None and s.tell(1438, team=t)      # "lost the lead" is heard by everybody who is NOT in the team it names, so it names the new leaders too. Until 27 Dec 2026 the new leaders heard both lines and the others none
-    # The five films of a Crucible map, in the order of their numbers (tried one by one on pvp_tomb, 24 Dec 2026; the same order is taken for every map, all have five in a row).
+    # The five films of a Crucible map, in the order of their numbers (tried one by one on pvp_tomb, 24 Dec 2026). All 31 maps name them, in this order: landing_cinematic[0] and [1], ffa_landing_cinematic, trials_landing_cinematic, establishing_cinematic.
     ALPHA, BRAVO, SIX, VERSUS, TOUR = range(5)      # three of a team plant their banner (one film a team), six in a wedge (everybody for himself), three against three, and a look round the map without anybody
-    def film(s, which, on=True, cast=(), watchers=()):
+    def film(s, which, on=True, cast=(), watchers=(), team=None):
         """Start or stop one of the map's films. cast and watchers are seats. on=None names the cast without starting: the consoles fetch the Guardians meanwhile, otherwise the film runs without them."""
         k = sorted(r[:3] for r in s.recs if r[1] == 6)
         if len(k) != 5: return False                 # a map without (racing tracks)
         k = k[which]; c = s.__dict__.setdefault("films", {}); c[k] = c.get(k, 1) + (on is not None); who = lambda l: [bytes(player(h.join, h.team)[1][0x40:0x48]) for h in l]
-        s.set(k, scene(c[k], bool(on), s.stamp() - STAMPS // 10, who(cast), who(watchers))); s.__dict__["showing"] = [*[x for x in s.__dict__.get("showing", []) if x != which], *([which] if on else [])]; s.log(f"   GAME: film {which} {'on' if on else 'off' if on is False else 'gets its cast'}"); return True
+        s.set(k, scene(c[k], bool(on), s.stamp() - STAMPS // 10, who(cast), who(watchers), team)); s.__dict__["showing"] = [*[x for x in s.__dict__.get("showing", []) if x != which], *([which] if on else [])]; s.log(f"   GAME: film {which} {'on' if on else 'off' if on is False else 'gets its cast'}"); return True
     def dark(s):
         for w in list(s.__dict__.get("showing", [])): s.film(w, False)
     def introduce(s, on=True):
-        """The teams' film while the mode's banner is up. Trials shows both teams (video 1v3 Trials 26-0, 0:55), six against six one's own (Shirrako, Rise of Iron Crucible, 11:20 and 37:28)."""
+        """The teams' film while the mode's banner is up. Trials shows both teams (video 1v3 Trials 26-0, 0:55; youtube divPqbx8Rvc, 9:04), everything else one's own only, whatever its size: six against six (Shirrako, Rise of Iron Crucible, 11:20 and 37:28), Skirmish (youtube xzNK1Riet4k, 0:39) and Elimination (H-PqLmWvYfY, 0:28). Until 30 Dec 2026 every match of at most three a side had the film of Trials, with the other team under one's own sign."""
         seats = sorted(s.seats.values(), key=lambda h: h.seat); teams = [[h for h in seats if h.team == t] for t in (0, 1)]
         if not s.rule["teams"]: s.film(s.SIX, on, seats)
-        elif s.rule["teams"] == 2 and max(map(len, teams)) <= 3 and all(teams): s.film(s.VERSUS, on, teams[0] + teams[1])
+        elif base(s.rule.get("name")) == "trials" and max(map(len, teams)) <= 3 and all(teams): s.film(s.VERSUS, on, teams[0] + teams[1])
         else:
             for w, t in ((s.ALPHA, teams[0]), (s.BRAVO, teams[1])):
-                if t: s.film(w, on, t, t)
+                if t: s.film(w, on, t, t, t[0].team)
     def tour(s, here):
         """Before the match: the look round the map, until it has ended by itself on every console (they say so when it starts and ends; the ships fly on until then). The line-up has to start within 0.8 s of black: after that the game shows the map again (filmed 24 Dec 2026). The line-up ends by itself after 6.6 s; a countdown of 8 leaves about 3 s of black, as in the videos. Nobody is waited for longer than 25 seconds."""
         d = s.__dict__; now = time.time()

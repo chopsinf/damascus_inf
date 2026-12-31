@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""uses.py: "Use" on a thing out of a stack (message 402), with D1_ESTATE=1: the three ammo syntheses. After Project Tiger (consumable_use.rs and docs/state/consumables.md, GPL-2.0-or-later), whose numbers these are, read out of the same game data:
+"""uses.py: "Use" on a thing out of a stack (message 402), with D1_ESTATE=1: the Spark of Light and the Subclass Boost (boost()), and the three ammo syntheses. After Project Tiger (consumable_use.rs and docs/state/consumables.md, GPL-2.0-or-later), whose numbers these are, read out of the same game data:
 one leaves the stack; the profile's time number 0 is 300 s ahead (all three share it: that is the five minutes players knew); and the character's own card carries for 10 s the effect that fills the ammunition.
 Whether it may be used here the game itself decides, by flag 1618, "Combat Zone", of the activity one is in (profile +0x2C20): not in the Tower, not in the Crucible. Nothing of that is decided here; walk() only says where one is."""
 import os, struct
 import objects, resets
 SYNTHS = {716: 2, 718: 3, 714: 1}      # Ammo, Special Ammo, Heavy Ammo Synthesis: the effect
-NAMES = {716: "Ammo Synthesis", 718: "Special Ammo Synthesis", 714: "Heavy Ammo Synthesis"}
+SPARK, BOOST = 6471, 6472      # Spark of Light, the one of Rise of Iron, and Subclass Boost (the user, 30 Dec 2026). The older ones, 4955 and 4956, belong to level 25
+NAMES = {716: "Ammo Synthesis", 718: "Special Ammo Synthesis", 714: "Heavy Ammo Synthesis", SPARK: "Spark of Light", BOOST: "Subclass Boost"}
 WAIT, LASTS, SHARED = 300, 10, 0
 TIMES, ROWS = 0x6DC0, 0x718      # 64 times in the profile (0x80800fa9); eight rows of 16 bytes in the card, {effect, -1 for none; until when} (0x80801889)
 def named(c): return NAMES.get(c) or objects.called(c)
@@ -28,9 +29,39 @@ def walk(player):
     return f"with the place one is in, {a}" if a != NOWHERE else f"without a place, {was} is behind"
 def clock(): return int(resets.game())      # the time the game was told (bap.unlocks)
 def kept(player): import career; return career.of(player).setdefault("timers", {}) if player.slots else {}
+def social():
+    """Does our own game stand in the Tower, the Reef or the Iron Temple? Written on both things."""
+    import beyond, host, near
+    a = near.where(); return near.state().startswith("activity:in_world") and "SOCIAL" in (host.ACTIVITIES.get(beyond.DOORS.get(a, a)) or {}).get("type", "").upper()
+def lacks(player, h):
+    """How much experience this subclass is short of its last step."""
+    import story
+    return max(0, sum(story.steps(objects.book()[objects.kind(h)]["track"])) - player.slots[player.at].get("skill", {}).get(str(h), 0))
+def pointless(player, c):
+    """Why this one could do nothing for the character, or "". The ready-made characters are at level 40 with every subclass filled."""
+    import story
+    if c == SPARK: return "" if player.novice() and story.level(player) < 40 else "this character is level 40 already"
+    h = player.gear.get(0) if player.novice() else None
+    return "" if h is not None and lacks(player, h) else "the subclass you have equipped is fully leveled already"
+def boost(player, c):
+    """By their descriptions the first lifts one character to level 40 at once, and the second fills up the subclass that is worn. The second carries 750,000 experience in its own definition, more than any subclass takes (519,000 or 535,000); the first names only a script of Bungie's servers (813), which nobody has.
+    The rest is the game's: the last step of the character's track (117) sets flag 2566, that of a subclass one of its own, and with these it shuts the button by itself. The subclass gets nothing from a Spark (Destinypedia, "Spark of Light", for the one to 25). Nothing worn changes, no Light, no story.
+    Live's Spark came with common gear; which is not known, and the user does not want it now (30 Dec 2026). The number in the message is how many lie in the stack, not how many are used (recordings: 3, 2, 1, each time one was gone)."""
+    import career, jobs, story
+    with player.lock:
+        if not player.slots or not career.amount(player, c): raise ValueError(f"no {named(c)}")
+        if why := pointless(player, c): raise ValueError(why)
+        if not social(): raise ValueError("only in the Tower, the Reef or the Iron Temple")
+        top = sum(story.steps(117)); x = player.slots[player.at]
+        if not top: raise ValueError("the tables of experience are not made on this PC")
+        if c == SPARK: x["grown"] = top; say = "level 40"
+        else:
+            h = player.gear[0]; k = x.setdefault("skill", {}); k[str(h)] = k.get(str(h), 0) + lacks(player, h); objects.GROWN.update({int(a): n for a, n in k.items()}); story.skills(player); say = f"{objects.called(h)} is fully leveled"
+        career.add(player, c, -1); jobs.event(player, "level", story.level(player)); player.save(); return f"{named(c)}: {say}"
 def use(player, c):
     """-> what to say; ValueError with the reason, and then nothing has changed."""
     import bap, career
+    if c in (SPARK, BOOST): return boost(player, c)
     if c not in SYNTHS: raise ValueError(f"{objects.called(c)} is something to use, not to throw away: nothing here answers that yet")
     if not bap.CLOCK: raise ValueError("the game has no clock here, so nothing can run out")
     with player.lock:
