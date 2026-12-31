@@ -907,7 +907,11 @@ class Player:
         """The character with this id is played from now on. False: there is none."""
         n = next((n for n, x in enumerate(s.slots) if x["id"] == i), None)
         if n is None: return False
-        s.store(); s.at = n; s.load(); s.apart(); s.chosen = True; s.ring, s.track, s.lying = [], None, {}; s.__dict__.pop("rec", None); s.__dict__.pop("undo", None); s.save(); return True
+        s.store(); s.at = n; s.load(); s.apart(); s.afresh(); s.chosen = True; s.ring, s.track, s.lying = [], None, {}; s.__dict__.pop("rec", None); s.__dict__.pop("undo", None); s.save(); return True
+    def afresh(s):
+        """Whoever left the first mission halfway is sent into it again, films and all, whenever he is chosen: the recordings show it four times (Ad Astra, 28 May 2026, 23:48 to 00:57; 2838 stays on until the mission is done). For the game 836 says that all of it is over; here it comes with the opening film (WATCHED)."""
+        import story
+        if story.prologue(s) and 836 in s.flags: s.flags.remove(836)
     def leave(s):
         """Back to the character choice; everything stays saved."""
         s.save(); s.chosen = False
@@ -1353,7 +1357,13 @@ class Player:
         import schema, story
         m, absent, _ = schema.decode(CARD, card); w = s.worn(); l, z = story.level(s), story.light(s)
         for k in range(20):
-            if k not in w: m[0x218+64*k:0x258+64*k] = m[0x218+64*18:0x258+64*18]
+            if k not in w: m[0x218+64*k:0x258+64*k] = m[0x218+64*18:0x258+64*18]; m[0x222+64*k:0x224+64*k] = b"\xff\xff"      # no object: 0, as it stands in the kit's own empty places, is one (real servers: -1), and the button for the other gun reached for it: the hand stayed empty for good (Razer, 31 Dec 2026)
+        for k, (stats, perks) in GUNS.items():      # an empty gun place has no perks and no numbers either, as on the real servers (Ad Astra, 28 May 2026, 07:01:06 and 07:04:03). The kit's stood there
+            if k in w: continue
+            less = sum(struct.unpack_from("<i", m, stats + 8 * i + 4)[0] for i in range(16) if m[stats + 8 * i] == 28); m[perks:perks+32] = b"\xff" * 32; m[stats:stats+128] = (b"\xff" + bytes(7)) * 16
+            for i in range(16):      # the sum of the sights of all three
+                at = 0x838 + 8 * i
+                if m[at] == 28: n = struct.unpack_from("<i", m, at + 4)[0] - less; struct.pack_into("<i", m, at + 4, n); n > 0 or m.__setitem__(slice(at, at + 8), b"\xff" + bytes(7))
         struct.pack_into("<i3f", m, 0x30, l, l, max(l, z / 5 if z <= 200 else 20 + z / 10), z); return schema.encode(CARD, m, absent)
     def stands(s):
         """Level and Light as the plate shows them (+0x10, +0x14; 40 and 385 stood there for everybody). Only looked at, never reckoned with."""
@@ -1399,7 +1409,7 @@ class Player:
         q = s.lying; [q.pop(c) for c in list(q) if c not in s.post()]; [q.__setitem__(c, next(k for k in POST if k not in q.values())) for c in s.post()[:len(POST)] if c not in q]; more = [(k, c, THING + c, ()) for c, k in q.items() if c not in s.vault]      # who lies where stays
         if NOVICE[0]:
             import story; own_ = {*s.planes()[3]} | {place for f in (*story.gone(s), *story.crests(s)) for k, place in [story.places().get(f, (0, 0))] if k == 3}
-            return __import__("engrams").on_ground(s, news(purse(__import__("record").shown(s, s.marked(s.recall(level_40(plain_profile(p, s.worn(), jobs.places(s) + more, career.held(s), (*story.LOCKS, *career.weekly(s), *own_)), career.tracks(s))))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
+            return __import__("engrams").on_ground(s, news(purse(__import__("record").shown(s, s.marked(s.recall(level_40(plain_profile(p, s.worn(), jobs.places(s) + more, career.held(s), (*story.unlocked(s), *career.weekly(s), *own_)), career.tracks(s))))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
         return __import__("engrams").on_ground(s, news(purse(__import__("record").shown(s, s.marked(s.recall(level_40(open_slots(dress_profile(p, s.worn(), jobs.places(s) + more, career.held(s)), (*SLOTS, *DONE, *career.weekly(s), *s.planes()[3])), career.tracks(s))))), l), s.ring, s.whereabouts(), s.__dict__.get("latch")))
     def marks(s): return s.slots[s.at].setdefault("marks", {}) if s.slots else {}
     def fixed(s):

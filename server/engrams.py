@@ -36,6 +36,11 @@ def ranks():
         with open(os.path.join(objects.HERE, "data", "killranks.tsv"), encoding="utf-8") as h: return {int(r[0], 16): r[1] for r in (l.rstrip("\n").split("\t") for l in h) if r[0][:2] == "0x"}
     try: return objects.once(os.path.join(objects.HERE, "data", "killranks.tsv"), make)
     except (OSError, ValueError, IndexError): return {}
+def hashes(rows):
+    """What the game calls its events: a report carries only their rows in its own table (data/incidents.tsv), the tables of ranks and kinds go by the name. Until 31 Dec 2026 the rows went on as they were, and no enemy ever counted as more than a common one."""
+    def make():
+        with open(os.path.join(objects.HERE, "data", "incidents.tsv"), encoding="utf-8") as h: return {int(r[0]): int(r[1], 16) for r in (l.split("\t") for l in h) if r[0].isdigit()}
+    t = objects.once(os.path.join(objects.HERE, "data", "incidents.tsv"), make); return tuple(t[x] for x in rows if x in t)
 def rank(events):
     """The rank of who fell, by the events that came with the kill: the highest one named."""
     return max((ranks()[x] for x in events if x in ranks()), key=ORDER.index, default="minor")

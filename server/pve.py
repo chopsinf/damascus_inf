@@ -268,6 +268,6 @@ class Pve(match.Place):
         host.hands = set(); match.Place.leave(s, host); s.here.discard(getattr(host, "seat", None))
     def heard(s, host, names, m, p):
         if any("kill" in x for x in names): s.kill = time.time()
-        if "0x9b60ab3f" in names and "any_kill" in names: __import__("engrams").heard(s, host, struct.unpack_from(f"<{min(struct.unpack_from('<I', m)[0], 25)}I", m, 4), bytes(m[0xD8:0xD8 + struct.unpack_from("<I", m, 0xD4)[0]]))      # what the enemy leaves behind
+        if "0x9b60ab3f" in names and "any_kill" in names: __import__("engrams").heard(s, host, __import__("engrams").hashes(struct.unpack_from(f"<{min(struct.unpack_from('<I', m)[0], 25)}I", m, 4)), bytes(m[0xD8:0xD8 + struct.unpack_from("<I", m, 0xD4)[0]]))      # what the enemy leaves behind
         findings.heard(s, host, m)
         for x in names: s.when("told", x)

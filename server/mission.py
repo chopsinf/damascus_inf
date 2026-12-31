@@ -50,7 +50,7 @@ def begin():
 class Mission(pve.Pve):
     """One mission. s.at: the next step; s.stood: when the last one came."""
     def __init__(s, recs, areas, rule, log, world="", index=0):
-        pve.Pve.__init__(s, recs, areas, rule, log, world); s.rule = dict(s.rule, teams=1); d = data(index) or dict(steps=[]); x = scripted(world); s.run = x.open(world, log=log, saved=s.begins()) if x else None; kind = __import__("host").ACTIVITIES.get(index, {}).get("type", ""); s.run and setattr(s.run.h, "tale", "STORY" in kind or kind.startswith(("QUEST", "CREDITS"))); s.resumes = bool(s.begins()); s.people, s.stood_in, s.up, s.phase_ = None, {}, {}, None; s.index, s.steps = index, d["steps"]; s.events = {int(k) if k.isdigit() else k: v for k, v in d.get("events", {}).items()}; s.waits = [When(x["when"]) for x in s.steps]; s.spawns = {int(k): int(v, 0) for k, v in d.get("spawns", {}).items()}
+        pve.Pve.__init__(s, recs, areas, rule, log, world); s.rule = dict(s.rule, teams=1); d = data(index) or dict(steps=[]); x = scripted(world); s.run = x.open(world, log=log, saved=s.begins()) if x else None; kind = __import__("host").ACTIVITIES.get(index, {}).get("type", ""); s.run and setattr(s.run.h, "tale", "STORY" in kind or kind.startswith(("QUEST", "CREDITS"))); s.resumes = bool(s.begins()); s.people, s.stood_in, s.up, s.phase_ = None, {}, {}, None; s.index, s.steps = index, d["steps"]; s.events = gifts(d); s.waits = [When(x["when"]) for x in s.steps]; s.spawns = {int(k): int(v, 0) for k, v in d.get("spawns", {}).items()}
         s.plan = dict(s.plan, back=0, steps=[dict(name="-", when=[], do=[])]); s.at, s.stood, s.told_, s.crossed, s.move, s.arrival = 0, None, [], [], None, None      # nothing comes by itself, nothing comes back
         s.ground = [*dict.fromkeys(a for x in s.steps for a in ([x["area"]] if "area" in x else []) + ([int(x["when"][1:].split("|")[0])] if x["when"][0] == "%" else []))]; s.first_area = None
         s.run and s.ground.extend(int(x["slice_set"]) for x in __import__("host").SLICES if x["world"] == world and int(x["slice_set"]) not in s.ground)
@@ -170,7 +170,7 @@ class Mission(pve.Pve):
             if a is None and now - h.loaded > 15: a = h.match.region      # it was put there and never said so
             # only what the console itself says (message 21): a film begins when everybody stands in its area
             if a is not None and a >= 0 and s.stood_in.get(h.seat) != a: s.stood_in[h.seat] = a; r.region(h.seat, a); s.log(f"   MISSION: seat {h.seat} is in area {a}")
-        if s.__dict__.get("short") and (f := set(r.sink.sent_films())):
+        if s.__dict__.get("short") and (f := s.brief(r)):
             for k in f:
                 t0 = s.__dict__.setdefault("rolled", {}).setdefault(k, [now, 0])
                 if not t0[1] and now - t0[0] > s.short: t0[1] = now; s.off(k)
@@ -246,6 +246,9 @@ class Mission(pve.Pve):
     def alive(s, h):
         """By his own console's report: +9 has appeared, and stays 1 while he lies dead; +10 is down (seen in our own log of 28 Dec 2026, and on an original PS3: 0 to 1 at a death, back at the return). Until 28 Dec 2026 only +9 was read, and no script ever heard of a death."""
         m = getattr(h, "said", None); return bool(m and m[9] and not m[10])
+    def brief(s, r):
+        """For tests, "films N" in mission.txt: the films that are over after N seconds. Only those that take the picture and so have an area of their own; one that plays in the world while everybody goes on walking stays whole: the Ketch over the Divide comes some 8 s after its film began, which lasts 110 (recorded first mission: Ad Astra, lovingly, Jim)."""
+        return {k for k in r.sink.sent_films() if r.facts.films.get((k[0], k[2]))}
     def off(s, k):
         """A film that was begun, off under a new number, as in Project Tiger's flown list. Only while its area is still there: left running it goes on in the dark for ever, and the picture stays black (seen 28 Dec 2026)."""
         v = s.values.get(k)
@@ -354,10 +357,26 @@ def hear(q, log):
         threading.Timer(stays, rest).start()
         if won: import objects; WON[i] = b"won " + json.dumps(dict(who=f"{near.MINE:016x}", got=[(objects.kind(c), objects.one(c).hex()) for c in won[:4]])).encode(); return WON[i]
     return b"seen"
+def gifts(d):
+    """What the mission hands out, by the event a console tells: {number, or "group:class:number" of a place one goes through: guns}. The chest in the Wall was waited for as 1764 (Project Tiger's flight card), which never came: opened, it tells
+    gather_material and 1131, tutorial_weapon_special, and stayed empty for whoever had no special weapon (Razer, 30 Dec 2026, 23:40)."""
+    g = {int(k) if k.isdigit() else k: v for k, v in d.get("events", {}).items()}; 1764 in g and g.setdefault(1131, g[1764]); return g
+CHEST = {3606: (3605, 3606, 3605)}      # the chest in the Wall: the Preacher Mk. 20 for a Titan and a Warlock, the Calcutta-LR2 for a Hunter. NOT out of a recording (nobody opens it there): it rests on the code of Project Tiger (instance.rs, rises_cache_open) and two films, a Warlock with the Preacher (youtube.com/watch?v=mGAvb6xhbXQ, 4:54) and somebody with the sniper (N_pR9SLiKYo, 15:05)
+WAITS = 3.5      # seconds from the message to the gun in the hand, and a little
+FILLS = {6: 2, 7: 3}      # by the gun's place: the effect of an Ammo Synthesis, of a Special Ammo Synthesis (uses.SYNTHS)
+def fill(t, pl, log):
+    """In the live game the rifle came with 25 rounds and well over a hundred more, the chest's gun with 17 or 18 (youtube.com/watch?v=mGAvb6xhbXQ, 3:32 and 5:02); here both were empty, and the Wall is full of Fallen (Razer, 31 Dec 2026). That was the mission's own doing
+    and in no message of the recordings; the game's own way we have is what a synthesis does. None is used up, and the next one has not to wait. Once the gun is there: before that nothing is there to fill."""
+    import bap, objects, uses; p = t.player
+    if pl not in FILLS or not objects.ESTATE or not bap.CLOCK or not p.slots: return
+    with p.lock: uses.kept(p).update(effect=FILLS[pl], until=uses.clock() + uses.LASTS)
+    t.dress("with ammunition for it"); log(f"   MISSION: ammunition for the gun in place {pl}")
 def give(t, c, log):
     """A gun of the mission, for a character who has none for that place yet (D1_STORY_GIVE=1, tests: for everybody); worn at once."""
-    import career, objects, random
+    import career, objects, random, story
+    if story.BARE(): c = CHEST.get(c, (c,) * 3)[t.player.look.cls]
     if c not in objects.item_table() or c in t.player.has(): return
     pl = objects.item_table()[c].get("place")
     if t.player.gear.get(pl) is not None and os.environ.get("D1_STORY_GIVE") != "1": return
-    w = career.grant(t.player, c, random.Random()); w, h = w if isinstance(w, tuple) else (w, c); t.player.gear[pl] = h; t.player.save(); t.dress("with the mission's gun"); log(f"   MISSION: {objects.called(c)} {w}, worn")
+    w = career.grant(t.player, c, random.Random()); w, h = w if isinstance(w, tuple) else (w, c); t.player.gear[pl] = h; story.BARE() and t.player.novice() and objects.LIGHTS.__setitem__(h, story.light_at(1)); t.player.save(); t.dress("with the mission's gun"); log(f"   MISSION: {objects.called(c)} {w}, worn")
+    if story.BARE() and t.player.novice(): import threading; x = threading.Timer(WAITS, fill, (t, pl, log)); x.daemon = True; x.start()

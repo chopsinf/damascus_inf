@@ -6,7 +6,12 @@ What opens what is the order of the game's own questlines, and stands in newborn
 import os, json, bisect
 import objects
 ON = lambda: os.environ.get("D1_BEGINNING") == "1"
+BARE = lambda: os.environ.get("D1_BAREHANDS") != "0"      # somebody new has no gun before the first mission hands him one, as in the live game (Ad Astra's recordings of 28 May and 30 July 2026: three new characters, nothing in slots 93 to 122 of the backpack until the Khvostov is picked up). 0: three plain ones from the first moment, as until 30 Dec 2026
 LOCKS = (606, 608, 609, 610, 613, 614, 615, 616, 1182)      # the places on the character page that are shut on somebody new; here they are open: nothing would open them yet
+def unlocked(player):
+    """Which of LOCKS are open. Who began without a gun gets each gun place with the first gun for it, as on the real servers: 615 came in the same message as the Khvostov, 614 and 616 did not (Ad Astra, 28 May 2026, 07:04:03)."""
+    if not (BARE() and player.slots and player.slots[player.at].get("bare")): return LOCKS
+    t = objects.item_table(); have = {t.get(objects.kind(c), {}).get("place") for c in (*player.gear.values(), *player.has())}; shut = {615: 6, 616: 7, 614: 8}; return tuple(x for x in LOCKS if x not in shut or shut[x] in have)
 def born():
     """newborn.json, or nothing when it is missing or damaged: whoever has a character from the beginning keeps the others then."""
     f = os.path.join(objects.HERE, "data", "newborn.json")
@@ -38,6 +43,9 @@ def outfit(player):
     crest = part("flags", lambda d: [int(x) for x in d[f"{k.cls}-{k.race}"]], [])
     whole = all(c in t and "place" in t[c] for c in l) and len(curve()) > 1 and shares() and len(steps(117)) > 1 and all(steps(b[c]["track"]) for c in l if t[c]["place"] == 0 and b.get(c, {}).get("nodes")) and chain() and books() and missions() and crest and all(f in places() for f in (*crest, *(m[2] for m in missions().values() if m[2] in chain())))
     return l if whole else None
+def prologue(player):
+    """Is A Guardian Rises still before this character?"""
+    return bool(player.slots) and bool(player.slots[player.at].get("bare")) and 130 not in gone(player)      # bare: begun without a gun. Whoever began before stays as he is
 def gone(player): return set(player.slots[player.at].get("done", []))
 def level(player): return rank(117, player.slots[player.at].get("grown", 0))
 def rank(track, n):
@@ -126,10 +134,11 @@ def start(player):
     """The active character begins at the beginning: everything it was handed out is gone. Nothing is touched before all that is needed is there (outfit): on 29 Dec 2026 a missing file left an empty character, and with it no list of characters."""
     mine = outfit(player)
     if not mine: raise ValueError("the tables for a character from the beginning are not made on this PC")
-    x = player.slots[player.at]; [x.pop(k, None) for k in ("begin", "career", "post", "lights", "marks", "stats")]; x.update(novice=1, walks=1, grown=0, skill={}, done=[], gone=[]); objects.EXTRA[:] = []; objects.GONE.clear(); objects.WEARS[:] = []
+    x = player.slots[player.at]; [x.pop(k, None) for k in ("begin", "career", "post", "lights", "marks", "stats")]; x.pop("bare", None); BARE() and x.update(bare=1); x.update(novice=1, walks=1, grown=0, skill={}, done=[], gone=[]); objects.EXTRA[:] = []; objects.GONE.clear(); objects.WEARS[:] = []
     for d in (objects.SEEDS, objects.ROLLED, objects.LIGHTS, objects.GROWN, player.gear, player.nodes, player.loadouts): d.clear()
     objects.NOVICE[0] = True; t = objects.item_table(); player.flags = []
     for c in mine:
+        if BARE() and t[c]["place"] in (6, 7, 8): continue
         h = player.new(c); player.gain(h); pl = t[c]["place"]; player.gear.setdefault(pl, h)
         if pl in objects.LIT: objects.LIGHTS[h] = light_at(1)
     skills(player); import career; k = career.of(player); k.update(coins=0, motes=0, strange=0, none=1); player.ring, player.lying = [], {}; player.save()

@@ -20,7 +20,7 @@ t = [threading.Thread(target=many, args=(j,)) for j in range(8)]; [x.start() for
 r = bridge.prove(); ok(f'the bridge says: {said[-1]}', r is (quick is not hand) and bridge.ChaCha20Poly1305 is quick)
 if quick is not hand:
     class Odd(quick):
-        def encrypt(s, n, d, a): x = super().encrypt(n, d, a); return x if len(d) != 65 else x[:-1] + b'x'
+        def encrypt(s, n, d, a): x = super().encrypt(n, d, a); return x if len(d) != 65 else x[:-1] + bytes((x[-1] ^ 1,))
     class Trusting(quick):
         def decrypt(s, n, d, a):
             try: return super().decrypt(n, d, a)

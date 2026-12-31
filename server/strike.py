@@ -112,9 +112,9 @@ class Strike(mission.Mission):
         Ad Astra (lovingly, Jim) found the byte in the game and sends it only once everybody is there. Who joins a fight that is under way finds it as the game has it. D1_GATHER=0: as before."""
         if s.__dict__.get("gathered"): return
         l = [h for h in s.seats.values()]; up = [h for h in l if h.seat in s.risen]
-        if up and "first" not in s.__dict__: s.first = now
+        if up and "first_up" not in s.__dict__: s.first_up = now      # not "first": pve.py keeps there when the first one had LOADED the map, and until 31 Dec 2026 the wait was counted from then
         whole = bool(l) and len(up) == len(l) and not s.held
-        if not whole and not (up and now - s.first > s.GATHER): return
+        if not whole and not (up and now - s.first_up > s.GATHER): return
         s.gathered = True; d, s.waits_ = s.__dict__.get("waits_"), None
         if d: s.log("   STRIKE: " + ("everybody is up, it may be dark now" if whole else f"{len(up)} are up, it gets dark without the others")); s.put(*d)
     def alive(s, h): m = getattr(h, "said", None); return bool(m and m[8] and m[9] and not m[0xA])
