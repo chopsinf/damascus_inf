@@ -97,7 +97,7 @@ class Run:
                     now = (bool(m[o]), u(o + 4)); was = s.told.get(key); s.told[key] = (u(0), *now); r.use = now
                     if now[0] and (not was or was != (u(0), *now)): h.v.interaction(h, h.v.names_of(s.facts.rows[key]))
                 elif t == 0x8080244D: r.cap = dict(owner=m[o], locked=m[o + 1], reset=u(o + 8), tenths=round(u(o + 0xC, "f") * 10))
-                elif t == 0x80800478: w = bytes(m[o:o + 32]); h.v.seen_carrier(h, at, next((n for n, x in s.who.items() if x and x in w), None))
+                elif t == 0x80800478: w = bytes(m[o:o + 32]); h.v.seen_carrier(h, at, next((n for n, x in s.who.items() if x and x in w), None) if w[0] else None)      # the first byte: does it hang on anybody at all (Project Tiger, read out of the game: raid-runtime-contract.md)
         elif k == host.MONITOR: h.seen_monitor(at, u(4) if len(m) >= 12 else 0, revision=u(8))      # +0 anybody, +1 everybody (also true of an empty room), +4 how many, +8 the number it answers to
         elif k == host.SAFEZONE: h.v.seen_object_count(h, at, u(0), u(4))      # things in a place (0x8080077E): +0 how many, +4 the number it answers to (Project Tiger, lua/convert.rs)
         elif k == host.GHOST: u(8) == s.links.get(key, 0) and h.v.seen_link(h, at, bool(m[0]), u(4, "f"))      # +0 scanning, +4 how far, +8 the number it answers to: a scan that was finished before this one was asked for does not count

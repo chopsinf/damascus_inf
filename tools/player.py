@@ -10,6 +10,7 @@ EARLY = os.environ.get('EARLY')                      # test: do they open a crat
 SUPERS = dict(striker=(5.5, 0, 'once'), defender=(12, 0, 'shield'), sunbreaker=(24, 12, 'throw'), gunslinger=(34, 8, 'throw'), nightstalker=(26, 0, 'once'), bladedancer=(9, 10, 'blade'), voidwalker=(22, 0, 'once'), sunsinger=(16, 9, 'grenades'), stormcaller=(13, 11, 'blade'))      # how near, how many seconds it lasts, how it is used
 import afoot      # his own way where none is known
 HANGS = {'pvp_subway': ((-11, -31.7, 49.2), (-2.5, -29, 54.6))}      # the escalator of Last Exit bots hang on (three of three, 4 to 11 s, 31 Dec 2026); on the one beside it 22 of 22 ran up in 1.2 s
+HOP = os.environ.get('D1_HOP', '1') != '0'
 class Legs:
     """From here to there on walked ground. Knows nothing of the game: steer(now, feet, on the floor?) -> (heading or None, jump, run?). Tested by tools/playertest.py."""
     def __init__(s, g, rng): s.g, s.r = g, rng; s.goal = None; s.avoid = None; s.way = []; s.leap = None; s.count = collections.Counter(); s.best = (1e9, 0); s.mark = None; s.back = None; s.asked = -9; s.been = collections.deque([(0, (1e9, 0, 0))])
@@ -18,6 +19,15 @@ class Legs:
     off = {}
     wheel = None        # tools/wheel.py: the turning wheels of The Burning Shrine. Set by the player, who can look
     felt = 0.0
+    low = None          # (feet, heading) -> does something low stand there, free above it? Set by the player, who can look
+    hopped = ()
+    def worth(s, now, feet, h):
+        """Not getting on: is a jump any use? Only over something low on level ground, and once at a place. On stairs and slopes never: there bots hopped on the spot again and again, most of all at the escalator of Last Exit (218 such jumps on that map in 169 bot minutes, 75 of them there, 31 Dec 2026). D1_HOP=0: as before."""
+        if not HOP: return True
+        if any(now - t < 20 and math.dist(q, feet) < 2.5 for t, q in s.hopped): return False
+        x, y = math.floor(feet[0]), math.floor(feet[1]); P = s.g.cells      # any step up or down within a metre and a half: stairs or a slope
+        if any(.3 < abs(P[i].p[2] - feet[2]) < 1.3 and math.dist(P[i].p[:2], feet[:2]) < 1.6 for dx in (-2, -1, 0, 1, 2) for dy in (-2, -1, 0, 1, 2) for i in s.g.col.get((x + dx, y + dy), ()) if i in P) or not (s.low and s.low(feet, h)): s.count['no use in a hop'] += 1; return False
+        s.hopped = [*s.hopped[-5:], (now, tuple(feet))]; return True
     def stop(s): s.goal, s.way, s.leap, s.back = None, [], None, None
     def brake(s, now, feet):
         """At a run one slides two to three metres on. Where will the feet be in 0.4 s? If that is no walked ground and there is nothing below: back at once. (Black Shield, 26 Dec 2026: along the outer edge at 7 m/s, turned too late, over.)"""
@@ -106,7 +116,7 @@ class Legs:
                 for a, b in zip(s.way[:3], s.way[1:4]): s.g.failed[a, b] += 2
                 for i in s.way[1:3]: s.g.cells[i].bad += 1
                 s.count['blocked'] += 1; s.back = (h + math.pi + s.r.uniform(-.6, .6), now + .35); s.goal = None; s.way = []; s.mark = (feet, now); return None, 0, False
-            if now - s.asked > .9 and s.may(feet, h, 1): s.asked = now; s.count['hop'] += 1; return h, 5, False
+            if now - s.asked > .9 and s.may(feet, h, 1) and s.worth(now, feet, h): s.asked = now; s.count['hop'] += 1; return h, 5, False
         if not floor: return h, 0, False
         far = 3 if run else 1
         for a in (0, .3, -.3, .6, -.6, .95, -.95):
@@ -299,7 +309,7 @@ class Player(threading.Thread):
     crates = None; fetch = None; fetch_at = 0; no = {}; at_it = 0; flag = None; toward = None; match_ = None
     top = False      # this one is of skill 5: the hands of the last row itself (below it they are .7 of a level behind the head), the trigger waits until the gun is nearer, the head only from near. Eyes, reaction and turning are the same as before
     def __init__(s, n, g, sides, skill, end, fight, track):
-        super().__init__(daemon=True); s.n, s.g, s.sides, s.end, s.fight, s.track = n, g, sides, end, fight, track; s.r = random.Random(n * 7919 + int(time.time())); s.legs = Legs(g, s.r); s.stood = None; s.legs.railing = s.bar; s.legs.void = s.below; s.legs.wheel = wheel.Wheel(getattr(g, 'name', ''), lambda l: s.k.rays(l) if s.k else []); s.k = None; s.count = collections.Counter(); s.told = {}; s.anger = mood.Anger(); s.greeter = mood.Greeter(s.r); s.mad = None; s.alive = False; s.num = None; s.feet = (0, 0, 0); s.sits(squad.person(n), skill); s.reset(0)
+        super().__init__(daemon=True); s.n, s.g, s.sides, s.end, s.fight, s.track = n, g, sides, end, fight, track; s.r = random.Random(n * 7919 + int(time.time())); s.legs = Legs(g, s.r); s.stood = None; s.legs.railing = s.bar; s.legs.low = s.knee_high; s.legs.void = s.below; s.legs.wheel = wheel.Wheel(getattr(g, 'name', ''), lambda l: s.k.rays(l) if s.k else []); s.k = None; s.count = collections.Counter(); s.told = {}; s.anger = mood.Anger(); s.greeter = mood.Greeter(s.r); s.mad = None; s.alive = False; s.num = None; s.feet = (0, 0, 0); s.sits(squad.person(n), skill); s.reset(0)
     def sits(s, who, skill):
         """Who plays here, and all that comes from it: how good, how bold, with which guns."""
         s.who, s.skill, s.top = who, skill, skill >= 5; s.steady = None      # None: the game has not been told this hand
@@ -536,6 +546,9 @@ class Player(threading.Thread):
             if s.quest.over and s.quest.way is None: s.g.failed.clear(); s.count['bans lifted'] += 1
             if not s.legs.go(now, feet, cell, s.shun(now, feet)) and s.quest.over and s.g.near(feet) not in s.g.good and (w := afoot.on(s, now, feet, cell, floor, Search)): return w
         return s.legs.steer(now, feet, floor)
+    def knee_high(s, feet, h):
+        """Blocked at the shin or the knee, free from the chest up."""
+        q = step(feet, h, 1.3); t = s.k.rays([(up(feet, z), up(q, z)) for z in (.35, .7, 1.5, 2.0)]) if s.k else (); return len(t) == 4 and bool(t[0] or t[1]) and not t[2] and not t[3]
     def below(s, feet, q):
         a = s.k.rays([(up(feet, .7), up(q, .7)), (up(q, .7), up(q, -2.6))]); return len(a) == 2 and not a[0] and not a[1]
     def bar(s, feet, q):

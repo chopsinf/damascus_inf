@@ -316,7 +316,7 @@ class Host:
         s.lib = lang.Library(read, s.env()); s.now, s.ticks, s.rounds, s.ids, s.rand = 0.0, 0, 0, 0, seed % 2147483646 + 1; s.threads, s.started, s.now_thread, s.owner, s.asking = [], set(), None, None, None
         s.objects, s.instances, s.shared, s.managers, s.phases, s.index, s.progress = [], {}, {}, [], [], -1, 0; s.root = None; s.completing = s.broken = s.ended = False; s.out, s.errors, s.unresolved, s.polls = [], [], {}, {}
         s.squads, s.seqs, s.flags, s.objs, s.machines, s.recs, s.ident_kills, s.kill_incidents = {}, {}, set(), {}, {}, {}, {}, 0; s.holders, s.despawns, s.lives, s.wave_deaths, s.place_kills, s.engage, s.felled = {}, {}, {}, {}, {}, {}, {}
-        s.shut = set(); s.counts, s.aims, s.gates, s.starts_placed, s.restarted, s.group_sets = {}, {}, {}, set(), {}, {}; s.fought = (None, set()); s.active, s.spawned, s.seats, s.players_, s.journal, s.film, s.phase_flags = None, False, {}, {}, Journal(), None, {}; s.tags = set(); s.task_names, s.loot_dead, s.armed = {}, {}, set(); s.sensors, s.live, s.held_wipe, s.zeroed, s.wipes, s.gate_seen = {}, {}, None, None, (-1, 0), None
+        s.spent, s.asked29, s.attempt = {}, {}, 0; s.shut = set(); s.counts, s.aims, s.gates, s.starts_placed, s.restarted, s.group_sets = {}, {}, {}, set(), {}, {}; s.fought = (None, set()); s.active, s.spawned, s.seats, s.players_, s.journal, s.film, s.phase_flags = None, False, {}, {}, Journal(), None, {}; s.tags = set(); s.task_names, s.loot_dead, s.armed = {}, {}, set(); s.sensors, s.live, s.held_wipe, s.zeroed, s.wipes, s.gate_seen = {}, {}, None, None, (-1, 0), None
         from . import verbs; s.v = verbs; s.VERB, s.ROW, s.RAID = verbs.VERB, verbs.ROW, verbs.RAID; s.raid = verbs.Raid()
     def note(s, t):
         if s.log: s.log(f"[{s.now:.1f}] {t}")
@@ -717,7 +717,7 @@ class Host:
         if s.ended: return
         for b in list(s.live.values()): s.owned(b.owner, lambda: s.v.advance(s, b, s.TICK))
         for m in s.managers: m.advance(s.TICK)
-        s.run_threads(); s.missions_on(); s.v.raid_tick(s); s.influencers()
+        s.used_up(); s.run_threads(); s.missions_on(); s.v.raid_tick(s); s.influencers()
     def answer(s):
         """A report came in: questions are asked again at once instead of at their next turn."""
         if s.ended: return
@@ -737,6 +737,7 @@ class Host:
         s.progress = s.index; s.out.append(("progress", s.index)); s.start_phase(s.phases[s.index])
     def shadow(s): return dict(squads={k: dict(v) for k, v in s.squads.items()}, seqs={k: v.copy() for k, v in s.seqs.items()}, flags=set(s.flags), objs={k: Obj(v) for k, v in s.objs.items()}, machines={k: dict(v) for k, v in s.machines.items()})
     def start_phase(s, p, how=""):
+        s.attempt = s.now; s.asked29.clear()
         s.note(f"mission {p.label()} starting {how}"); s.journal.begin(s.shadow()); s.arm_wipe(p.cls.decl.hard_wipe); s.out.append(("phase", p.label(), s.index)); s.archetypes(p)
         for n in ["init", "main"] + [t for t, (f, up) in p.cls.threads.items() if up and t not in ("init", "main", "complete")]: s.start_thread(p, n)
         s.v.phase_started(s, p, how)
@@ -751,7 +752,7 @@ class Host:
     def squad(s, row, first=False, **ch):
         old = s.sq(row); st = {**old, **ch}; c = s.counts.get(row.at)
         if st["objective"] is None and row.at in s.aims and "aims" not in os.environ.get("D1_SCRIPT_OLD", "").split(","): st["objective"] = s.aims[row.at].key      # @objective above a squad, also where no script gives it a task: without it they shoot out of the door they came by and never leave it (seen by players, Dust Palace, 30 Dec 2026; Project Tiger, docs/activity/authoring-recipes.md 5.2). Task 0, the first place
-        if c: st["roster"] = spread_cells(c, st["bodies"] or 0)
+        if c: st["roster"] = spread_cells(c, st["bodies"] or 0); st["beside"] = any(x and o for x, o in zip(*c))      # beside: a script wrote down bodies of the very kind that has a name; they come beside the named one
         s.squads[row.at] = st
         if any(st[k] != old[k] for k in ("wave", "killed", "deleted")) and row.at in s.recs: s.recs[row.at].tally = None
         s.set("squad", row, st, first)
@@ -893,7 +894,26 @@ class Host:
         s.rec(at).bound = (spent, there)
         if there and not spent and at in s.lives: s.lives[at]["await"] = False
         s.v.named_reading(s, at, spent)
+    OWN_WAY = {(0xF72ADF7F, 92)}      # triggers whose script has another way of its own after a wipe: the plate in the Abyss (tools/abyssexit.py)
+    ANEW = {(0x43F9E8C0, 71), (0x43F9E8C0, 72)}      # put on anew by their own script without a wipe, to be gone through once more: the two of the Launch Tubes' court, when the gate opens. Who had been there before stood in front of the locked door for ever
+    def used_up(s):
+        """The game tells of a trigger once for each seat and activity, whatever is done to it afterwards (Project Tiger, gorgons-spec.md; 85 of our games, 31 Dec 2026: none told twice). After a wipe the scripts ask for it again and would wait for ever, or for their longest time limit (Shield Brothers' garden: five minutes twice).
+        So one that was gone through before counts by itself, if it is asked for and somebody is in its part of the map: as long after the new start as it took these people the first time, and as long after the question. That is their own pace and no number of ours. Somebody it has not told of yet still sets it off himself.
+        Without a wipe only for a place somebody is sent to: who ran ahead has been there. The music's script had read it, the objective began afterwards, put it on anew and waited for ever (moon_portal_2, act_moon_m1_launchtubes). And for the few that a script puts on anew itself (ANEW): as long after that question as after the first."""
+        if not s.spent or "spent" in os.environ.get("D1_SCRIPT_OLD", "").split(","): return
+        run = (s.index, s.wipes_now())
+        for at, (since, last) in list(s.asked29.items()):
+            x = s.spent.get(at)
+            if not x or at in s.OWN_WAY or x[3] == run or s.now - last > 2 or x[4] == s.index and (s.now - s.attempt < x[0] or s.now - since < x[1]): continue      # one of an earlier phase had told before this one began
+            r = s.facts.at.get(at)
+            if s.wipes_now() <= 0 and not (r and (r.name or "").endswith("._player_trigger") and s.now - since >= 1 or at in s.ANEW and s.now - since >= x[1]): continue
+            home = r and getattr(r, "home", None); here = [k for k, q in s.seats.items() if q.joined and not q.dead and (not home or q.region is not None and q.region >> 3 in home)]
+            if not here: continue
+            x[3] = run; s.note(f"{r.name if r else at} counts, {s.now - s.attempt:.0f} s after the new start: the game tells of it only once"); told = [k for k in here if k in x[2]] or here[:1]
+            for k in told: s.seen_trigger(at, k)
     def seen_trigger(s, at, seat=None):
+        if at not in s.spent: q = s.asked29.get(at); s.spent[at] = [s.now - s.attempt, s.now - q[0] if q and s.now - q[1] <= 2 else 0, set(), None, s.index]
+        if seat is not None: s.spent[at][2].add(seat)
         r = s.rec(at); r.fired, r.read = s.now, False
         if seat is not None:
             w = s.raid.witness.setdefault(at, [[], None]); w[1] = seat

@@ -162,6 +162,8 @@ def forget_body(h, r):
         x = h.recs.get(m.at)
         if x: x.health = None
     if is_raid(h): return      # a raid's script renews its bosses itself
+    q = h.raid.squads.get(r.at)
+    if q: q["away"] = True      # not placed any more: the dock of venus_portal_2_redux asks for that before it calls them again, and then waited 15 minutes for the death of nobody
     at = {r.at, *(m.at for m in r.members)}
     for p, l in h.raid.boss_binds.items():
         if any(q and q.at in at for q in l[:2]) and p in h.raid.bosses: h.raid.bosses[p].update(told=False, v=None, vmax=0, s=None, smax=0, seen=None)
@@ -662,12 +664,14 @@ def watch(b):
 def handler(h, b, name, meta):
     w = b.watch
     if w and w["f"]: h.run_handler(w["f"], w["me"], name, meta)
+def ask29(h, b): q = h.asked29.get(b.row.at); h.asked29[b.row.at] = (q[0] if q and h.now - q[1] <= 2 else h.now, h.now)      # host.used_up
 @v("is_triggered")
 def is_triggered(h, b, *_):
     if b.kind == TRIGGER:
         x = h.recs.get(b.row.at); on = bool(x and x.fired is not None)
         if not on and b.row.key not in h.armed: h.armed.add(b.row.key); h.out.append(("set", "trigger", b.row.key, dict(at=h.now, enabled=True), True))      # asked for and never switched on by any script: the packages' own ones do not wait for a word, ours get it
         if on: x.read = True
+        else: ask29(h, b)
         return on
     return h.stands_in(b.row) if b.kind == LOCATION else False
 def arm(h, b, *_):
@@ -947,7 +951,7 @@ def squad_afresh(h, at):
         if any(r and r.at == at for r in l[:2]) and not (y and (y["on"] or y["ready"])):
             if y: y.update(told=False, v=None, vmax=0, s=None, smax=0, seen=None, off=None)
             if l[1] and (z := h.recs.get(l[1].at)): z.health = None
-def squad_note(h, at, **k): h.raid.squads.setdefault(at, dict(on=False, told=False, credit=0, named=set(), wait=False, off=None)).update(k)
+def squad_note(h, at, **k): h.raid.squads.setdefault(at, dict(on=False, told=False, credit=0, named=set(), wait=False, off=None)).update(k, **(dict(away=False) if k.get("on") else {}))
 def stale(h, at, n):
     q = h.raid.squads.get(at)
     if not q or not q["on"] or not q["wait"]: return False
@@ -981,7 +985,7 @@ def _respawn(h, b, r, *_):
 @squad_verb
 def _remove(h, b, r, *_): squad_note(h, r.at, on=False, wait=False, off=h.now); return NO
 def alive_told(h, r): x = h.recs.get(r.at); return x.alive if x else None
-RAID["squad", "is_placed"] = squad_verb(lambda h, b, r, *_: bool((q := h.raid.squads.get(r.at)) and q["on"]))
+RAID["squad", "is_placed"] = squad_verb(lambda h, b, r, *_: bool((q := h.raid.squads.get(r.at)) and q["on"] and not (q.get("away") and not h.squad_bodies(r))))
 RAID["squad", "is_known"] = squad_verb(lambda h, b, r, *_: bool((q := h.raid.squads.get(r.at)) and q["on"] and (alive_told(h, r) is not None and not q["wait"] or q["told"])))
 @ra("squad", "is_empty")
 @squad_verb
@@ -1116,7 +1120,10 @@ def all_in(living):
     return f
 RAID["player_monitor", "all_inside"], RAID["player_monitor", "all_inside_living"] = all_in(False), all_in(True)
 RAID["player_monitor", "is_known"] = lambda h, b, *_: bool((m := monitor(h, b)) and m["ok"]); RAID["player_monitor", "revision"] = lambda h, b, *_: m["rev"] if (m := monitor(h, b)) and m["rev"] is not None else -1
-def wit(h, b): return h.raid.witness.get(b.row.at, [[], None]) if b.row else [[], None]
+def wit(h, b):
+    x = h.raid.witness.get(b.row.at, [[], None]) if b.row else [[], None]
+    if b.row and not x[0]: ask29(h, b)
+    return x
 RAID["player_trigger", "entered"] = lambda h, b, *_: players(h, wit(h, b)[0]); RAID["player_trigger", "last_player"] = lambda h, b, *_: h.player(x) if (x := wit(h, b)[1]) is not None else None
 RAID["player_trigger", "all_entered"] = lambda h, b, *_: bool(c := [k for k, x in h.seats.items() if x.cohort]) and all(k in wit(h, b)[0] for k in c)
 @ra("incident_listener", "import_only_bind")
@@ -1183,7 +1190,7 @@ def _create(h, b, *_):
 @ra("object", "delete_object")
 def _delete(h, b, *_):
     o = h.raid.objects.get(b.row.at) if b.row else None
-    if o: o["gone"] = True
+    if o: o["gone"] = True; o["by"] = None      # what is not there is carried by nobody: a relic whose carrier died in a wipe still had him when the next attempt put it there again, if the console said nothing of the drop
     return NO
 def chan(h, b, c): return ob(h, b).rev if c == 2 and b.row else h.raid.chan.get((b.row.at if b.row else b.path, c), (0, 0))[0]
 @ra("object", "set_channel")

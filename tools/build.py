@@ -1,27 +1,38 @@
 """Build the shim, generate forwarding DLLs, and fill d1-xb1/run.
-build.py ours: only what is ours, on a machine without the game (shim/exports has the lists of names that are otherwise read out of it)."""
+build.py ours: only what is ours, on a machine without the game (shim/exports has the lists of names that are otherwise read out of it).
+build.py objects: only the C half (shim/gcn), before a cargo build or cargo test by hand."""
 import subprocess, sys, os, shutil
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent)); from imports import PE
 R = Path(__file__).resolve().parent.parent; run = R/os.environ.get("D1_RUN", "run"); gen = R/"shim"/"target"/"fwd"; run.mkdir(exist_ok=True); LISTS = R/"shim"/"exports"; OURS = sys.argv[1:] == ["ours"]
 if (run/"LINKED").exists(): sys.exit(f"error: {run.name} belongs to tools/crew.py: its files are the ones of run under a second name, and a build put there would go into run too")
-(run/"BUILD_OK").unlink(missing_ok=True)  # run.py refuses to start without it
+sys.argv[1:] == ["objects"] or (run/"BUILD_OK").unlink(missing_ok=True)  # run.py refuses to start without it
 def studio(what):
     """Visual Studio 2022: the Build Tools lie in "Program Files (x86)", the full editions in "Program Files"."""
     l = sorted(p for r in (r"C:\Program Files (x86)", r"C:\Program Files") for p in (Path(r)/"Microsoft Visual Studio"/"2022").glob(what))
     return l[-1] if l else sys.exit("Visual Studio 2022 with the C++ tools is missing (the free Build Tools are enough)")
+def marks(files):
+    """FNV-1a, 64 bits, over name and content; shim/build.rs does the same and builds nothing when it comes to something else."""
+    h = 0xcbf29ce484222325
+    for p in sorted(files, key=lambda p: p.name):
+        b = p.read_bytes()
+        for x in p.name.encode() + b"\0" + len(b).to_bytes(8, "little") + b: h = (h ^ x) * 0x100000001b3 & 0xffffffffffffffff
+    return f"{h:016x}"
 def gcn_objects():
-    """Compile the GCN shader translator (GPL-2.0-or-later, from the reference project) with MSVC."""
+    """Compile the GCN shader translator (GPL-2.0-or-later, from the reference project) with MSVC. made-from.txt beside the objects says what they are made of: the sources, the objects themselves, the compiler. Never the date: a copied folder has new dates on old objects."""
     V = studio("*/VC/Tools/MSVC/*")
     K = sorted(Path(r"C:\Program Files (x86)\Windows Kits\10\Include").glob("10.*"))[-1]; out = R/"shim"/"target"/"gcn"; out.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, INCLUDE=";".join(map(str, [V/"include", K/"ucrt", K/"um", K/"shared"])))
-    hs = max(p.stat().st_mtime for p in (R/"shim"/"gcn").glob("*.h"))
-    for c in (R/"shim"/"gcn").glob("*.c"):
-        o = out/(c.stem+".obj")
-        if o.exists() and o.stat().st_mtime > max(hs, c.stat().st_mtime): continue
-        q = subprocess.run([V/"bin/Hostx64/x64/cl.exe", "/nologo", "/O2", "/std:c11", "/MD", "/W1", "/c", c, f"/Fo{o}"], env=env, capture_output=True, text=True)
+    G = R/"shim"/"gcn"; how = ["/nologo", "/O2", "/std:c11", "/MD", "/W1", "/c"]; made = out/"made-from.txt"; new = marks([*G.glob("*.c"), *G.glob("*.h")])
+    def stamp(): return "\n".join([new, marks(out.glob("*.obj")), f"{V.name} {K.name} {' '.join(how)}"]) + "\n"
+    if made.exists() and made.read_text() == stamp(): return print("shader translator: as it was")
+    made.unlink(missing_ok=True); [o.unlink() for o in out.glob("*.obj")]
+    for c in G.glob("*.c"):
+        q = subprocess.run([V/"bin/Hostx64/x64/cl.exe", *how, c, f"/Fo{out/(c.stem+'.obj')}"], env=env, capture_output=True, text=True)
         if q.returncode: sys.exit("error: " + q.stdout)
+    made.write_text(stamp(), newline="\n"); print("shader translator: compiled")
 gcn_objects()
+if sys.argv[1:] == ["objects"]: sys.exit()
 src = "".join(p.read_text(encoding="utf-8") for p in (R/"shim"/"src").glob("*.rs"))
 subprocess.run(["cargo", "build", "--release", "--offline"], cwd=R/"shim", check=True); gen.mkdir(parents=True, exist_ok=True)
 link = studio("*/VC/Tools/MSVC/*/bin/Hostx64/x64/link.exe")

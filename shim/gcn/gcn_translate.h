@@ -109,3 +109,5 @@ typedef struct {
 
 int gcn_translate(const GcnShaderIn* in, GcnShaderOut* out);
 void gcn_translate_free(GcnShaderOut* out);
+// d1-xb1: how the structures shared with Rust lie in memory in THIS object file: each one's size, then where each field begins. src/gcn.rs compares it with its own when the game starts.
+const uint32_t* gcn_layout(uint32_t* n);

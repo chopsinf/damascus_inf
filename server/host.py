@@ -6,7 +6,7 @@ import os, random, socket, struct, threading, time
 import near, schema, match, beyond, lineup
 HERE = os.path.dirname(os.path.abspath(__file__)); HOST_ID = near.HOST_ID; EMPTY = 0x811C9DC5   # hash of ""
 REQUEST, JOIN, RESULT, STATE, SLOTS, MEMBERS = 0x808009C5, 0x80800E98, 0x80800A58, 0x80800E76, 0x80800DEF, 0x808009ED
-NAMES = {42: "new generation", 0: "object slots", 1: "activity state", 2: "world clock", 3: "join request", 4: "join result", 5: "match phase", 6: "senses", 11: "members", 12: "reserve a seat", 13: "release a seat", 14: "leaving", 15: "still here", 17: "send the state again",
+NAMES = {42: "new generation", 24: "deletes object slots", 32: "lets an area go", 0: "object slots", 1: "activity state", 2: "world clock", 3: "join request", 4: "join result", 5: "match phase", 6: "senses", 11: "members", 12: "reserve a seat", 13: "release a seat", 14: "leaving", 15: "still here", 17: "send the state again",
     18: "incident", 19: "wants object slots", 20: "returns object slots", 21: "player state", 22: "player identity", 25: "abandons object slots", 26: "wants slots purged", 35: "connection trouble", 36: "members received", 45: "connection quality"}
 def table(n):
     with open(os.path.join(HERE, "data", n), encoding="utf-8") as f: r = [l.rstrip("\n").split("\t") for l in f if l.strip() and not l.startswith("#")]
@@ -100,13 +100,19 @@ class Host:
     def tower(s): return ((s.match.world or {}).get("world") or "").startswith("city_tower") or s.enemies()
     def enemies(s): return getattr(s.game, "WALKS", False)      # a place with the game's enemies (pve.py): its areas are walked like the Tower's
     key = 1; goal = None      # the number of the area change this console is at, and where it is going
+    mirror = b""
     def walks(s, p):
         """Message 21: only what is new of where a console is (+0xB8) and goes (+0x158 its descriptor, +0x160 the area), the number of the change (+0x1F8) and how far it is (+0x1FA). One bit comes before everything (Project Tiger, d1-activity sensors/client_auth.rs)."""
-        r = schema.Reader(p); m = bytearray(schema.SIZE[0x80800C56][0]); no = set()
+        r = schema.Reader(p); m = bytearray(schema.SIZE[0x80800C56][0]); no = set(); s.mirror = bytearray(s.mirror or 3)
         try: r.take(1) and schema.walk(0x80800C56, m, 0, r, no)
         except (schema.Unknown, IndexError): return False      # its first one, of the session, says nothing about areas
         if 0x200 not in no: s.anew_ = (m[0x200], m[0x201]); beyond.ON and s.t.log(f"   seat {s.seat}: a new start, stage {m[0x200]}, number {m[0x201]}")
-        if 0xB8 not in no: s.stands = struct.unpack_from("<i", m, 0xC0)[0]; s.stood = time.time(); beyond.ON and s.t.log(f"   seat {s.seat} stands in area {s.stands}")
+        if 0x208 not in no: s.goes = m[0x208]; beyond.ON and s.t.log(f"   seat {s.seat}: sent to an area, stage {s.goes}")
+        if 0xB8 not in no: s.stands = struct.unpack_from("<i", m, 0xC0)[0]; s.stood = time.time(); s.stands < 0 and hasattr(s.game, "emptied") and s.game.emptied(s); beyond.ON and s.t.log(f"   seat {s.seat} stands in area {s.stands}")
+        some = 0xB8 not in no or bool(no & {0x158, 0x1F8, 0x1F9, 0x1FA}) or any(m[0x158:0x1FB])      # is there anything about areas? 0xB8 is the name of the whole part AND of its first piece, the place: a report with only a new number was taken for none, and at the second wipe everybody waited for that number until the game gave up (31 Dec 2026)
+        for o in (0x1F8, 0x1F9, 0x1FA):      # how far its area change is: with a numbered one every console waits until it has read the same three bytes of all the others (host.members)
+            if some and o not in no: s.mirror[o - 0x1F8] = m[o]      # without the whole part its pieces are not named as missing
+        if s.game and s.game.__dict__.get("ttok") and some and not {0x1F8, 0x1F9, 0x1FA} <= no: beyond.ON and s.t.log(f"   seat {s.seat}: area change {list(s.mirror)}"); s.game.met()
         if 0xB8 in no and not any(m[0x158:0x1FB]) and not no & {0x158, 0x1F8, 0x1F9, 0x1FA}: return False      # nothing about areas at all
         key = m[0x1F8] if 0x1F8 not in no and m[0x1F8] else s.key; goal = struct.unpack_from("<i", m, 0x160)[0] if 0x158 not in no else s.goal; new = (key, goal) != (s.key, s.goal); s.key, s.goal = key, goal; return new
     def keys(s):
@@ -121,12 +127,13 @@ class Host:
         for n, who in held.items(): at = 8 + 0x250 * n; m[at:at+0x28] = who                                                 # not here yet: only who they are. The session's host lets them come once they are listed
         for n, h in seats.items():
             j = h.join; at = 8 + 0x250 * n; m[at:at+0x28] = j[0x10:0x38]; m[at+0x28:at+0xe0] = j[0x38:0xf0]; mask |= 1 << n; inside |= h.playing << n
+            if s.game and s.game.__dict__.get("ttok") and h.mirror: m[at+0x28+0x1F8:at+0x28+0x1FB] = h.mirror      # (Project Tiger, teleport.rs: "Waiting on PAH peer mask to synchronize transition" without it)
             m[0x2e48+0x38+n] = h.key if s.tower() else 1                                                                    # in this area since their first change
         if s.tower():      # the Tower's other areas: a console goes into one when it finds it here with the number of its own next change (Project Tiger, docs/activity/world-loading.md)
             for z, (area, off) in enumerate([(a, k) for k in s.keys() for a in (s.game.ways(s) if s.enemies() else (24, 16, 0, 8, 32)) if (a, k) != (s.match.region, 0)][:38]):
                 at = 0x2e48 + 0xd8 * (z + 1); put(m, at, "i", area); m[at+0x38:at+0x38+20] = bytes((seats[n].key if n in seats else 1) + off & 255 for n in range(20))      # each console has numbers of its own: two people do not walk about equally much
             put(m, 0x2e48 + 0xd8 * (z + 2), "i", -1)
-        if s.game and s.game.__dict__.get("move"): q, a, _ = s.game.move; m[0x5010] = q; put(m, 0x5018, "iI", a, s.game.spawn(a))      # the server sends everybody to another area (mission.py)
+        if s.game and s.game.__dict__.get("move"): q, a, _ = s.game.move; m[0x5010] = q; m[0x5014] = s.game.__dict__.get("ttok", 0); put(m, 0x5018, "iI", a, s.game.spawn(a))      # the server sends everybody to another area (mission.py)
         g, w = s.game.__dict__.get("anew", (0, 0)) if s.game else (0, 0); m[0x5008], m[0x5009] = g, w                              # everybody back to the start (exe+4E0030): 1 = go dark and clear up, 4 = bring them back, 0 = nothing
         s.told += 1; put(m, 0, "I", s.told); m[0x5020:0x5028] = seats[first].join[0x10:0x18]; put(m, 0x5028, "III", mask, mask | sum(1 << n for n in held), inside); return m
     def raw(s, kind, p, tell=True):
@@ -153,8 +160,10 @@ class Host:
             if s.game and beyond.enemies(s.game) and not beyond.fit(bytes(s.join[0x20:0x28]), s.t.log): r[0x100] = 1; s.game = None; s.say(4, RESULT, r); s.join = None; return s.t.log("   NOT LET IN: this PC is not ready for places with the game's enemies (an older version, or its first start is not finished), sent back to orbit")
             if why := s.game and s.game.barred(bytes(s.join[0x20:0x28])): r[0x100] = 1; s.game = None; s.say(4, RESULT, r); s.join = None; return s.t.log(f"   NOT LET IN: a bot, {why}")
             s.game and s.game.sit(s)
+            if g := s.game and s.game.__dict__.get("gen", 0): r[0x194] = s.epoch = g      # the number its world begins with: every later 24 and 42 has to be exactly one more, or the game stops on purpose (Project Tiger, epoch_rule.rs)
             s.say(4, RESULT, r); s.everything(True); threading.Thread(target=s.beat, daemon=True).start()
         elif kind == 17 and s.join: s.everything(False)
+        elif kind in (25, 32) and hasattr(s.game, "lets_go"): s.game.lets_go(s, kind, bytes(p[1:0x601]))
         elif kind == 19 and s.join: s.say(0, SLOTS, s.game.numbers(s, int.from_bytes(p[:4], "big")) if s.game else bytes(0x600))
         elif kind == 6 and not s.playing:
             s.playing = True; s.loaded = time.time(); s.game and s.game.met(); s.t.log(f"   THE MAP IS LOADED, after {s.gone} tries")
@@ -173,6 +182,11 @@ class Host:
             who = next((h for h in list(s.game.seats.values()) if h is not s and bytes(h.join[0x10:0x18]) == bytes(p[:8]) or h is not s and bytes(p[:8]) in bytes(h.join[:0x100])), None); s.t.log(f"   seat {s.seat} cannot reach {'seat ' + str(who.seat) if who else 'somebody who is gone'}"); who and getattr(who.t, "over", False) and who.end()
     def end(s):
         if s.on: s.on = False; s.game and s.game.leave(s)
+    def counts(s):
+        """The number of the lists went up. From now on only lists of this number count; without this they are thrown away. Always exactly one more. What everybody has let go of is deleted with it (strike.lets_go)."""
+        g, n = s.game.__dict__.get("gen", 0), getattr(s, "epoch", 0); x = s.game.__dict__.get("gone", b"")
+        if not s.playing or g == n or x is None: return
+        [s.raw(42, bytes([i, 0])) for i in range(n + 1, g)]; s.epoch = g; s.raw(24, schema.encode(0x80800D10, bytes([1, g, 0, 0]) + x)) if x else s.raw(42, bytes([g, 0]))
     def beat(s):
         """Move the match on and pass its news on. The game leaves a host that is silent for 20 seconds."""
         full = 0; state = time.time()
@@ -181,8 +195,7 @@ class Host:
             try:
                 if s.game and s.game.seats:
                     s.game.tick()
-                    g = s.game.__dict__.get("gen", 0)
-                    if s.playing and g != getattr(s, "epoch", 0): s.epoch = g; s.raw(42, bytes([g, 0]))      # from now on only lists of this generation count; without this they are thrown away
+                    s.counts()
                     if s.game.roster != s.knows: s.knows = s.game.roster; s.say(11, MEMBERS, s.members(), True)        # somebody came, left or finished loading
                     if s.playing or time.time() - full > (1 if s.gone < 90 else 3) and s.gone < 700:    # the full list is dropped without a word until the map is loaded; the game then answers with its senses (6). Half an hour: whoever loads longer than we go on telling them stands before a loading map for ever. Until 31 Dec 2026 it was a minute and a half, and a PC that loaded the map for itself and five bots at once never got into a match
                         p = s.game.message(s)

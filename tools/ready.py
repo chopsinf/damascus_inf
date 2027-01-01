@@ -103,6 +103,7 @@ def ports(ip, live=0):
                 return [(True, f'Another program uses port {n} ({kind}), which the game needs on this PC. Is the game, or its window, still open from before? Look in the Task Manager for tiger_release_final and python. If it is something else, close that program.')]
     return []
 CODES = {0xD1D10002: 'The game met something it cannot go on with and ended itself. Start it again; what you have earned is kept.',      # shim/src/halt.rs
+         0xD1D10003: 'A file of the game (d1shim.dll) was put together wrong, so the game does not start with it. That is our fault, not your PC\'s. Get the newest version and run the setup again.',      # shim/src/gcn.rs
          0xC0000135: 'Windows did not find a file (DLL) the game needs. Run the setup again; if it finds nothing, install Microsoft\'s Visual C++ Redistributable, x64, of 2012 and of 2015-2022.', 0xC000007B: 'One of the files beside the game is broken or for another kind of Windows. Run the setup again.', 0xC0000139: 'One of the files beside the game is of another build. Run the setup again.', 0xC0000022: 'Windows does not let the game start: access denied. ' + SCANNER,
          0xC0000142: 'A file (DLL) of the game could not start. Restart the PC and try again.', 0xC0000017: 'There was not enough memory.', 0xC000012D: 'There was not enough memory, swap file and all. Close other programs.', 0xC0000428: 'Windows does not let the game start, because it is not signed (Smart App Control or a rule of whoever looks after this PC).'}
 def not_started(e):

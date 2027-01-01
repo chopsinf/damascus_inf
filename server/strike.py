@@ -261,7 +261,55 @@ class Strike(mission.Mission):
             for k in a["keys"] - set(s.crossed):
                 r = s.run.facts.rows.get(k); n = r and r.name and r.name.split("._")[0].split(".")[-1]
                 if n and re.search(rf"(?<![A-Za-z0-9_]){re.escape(n)}(?![A-Za-z0-9_])", text): a["done"].add(label); s.crossed.append(k); s.log(f"   STRIKE: {n} counts: they were put down behind it"); s.run.crossed(k, min(s.seats)); break
-    def lead(s, n): s.__dict__["anew"] = (s.__dict__.get("gen", 0), n); s.met()
+    def lead(s, n): s.__dict__["anew"] = (s.__dict__.get("gen", 0), n); s.met()      # its number is always the one on the lists of records too: with another one a console throws every list away and stays down (seen 31 Dec 2026)
+    # What the map does by itself (the lamps of Crota's Abyss) is each console's own, and no record of ours reaches it. The real servers sent everybody out of the area and into the same one at each wipe: message 11 with the area change at 2 and the new start at 2, 0.3 s after the countdown's end; at 3 when they are there again, at 0 when they have heard that, and only then the new start at 4 (a recording of The Devils' Lair, read by Project Tiger: cosmo_portal_1.md, teleport.rs STAGE_RELOAD, GPL-2.0-or-later).
+    # D1_RELOAD=1 does the same. Flown 31 Dec 2026, two copies, three wipes in a row: everybody is back, but without message 24 a used lamp stays burnt and takes no weight away, but it keeps its burnt look and did not explode in a minute. Loading alone, without new numbers for the lists, leaves the lamp dead; so do new numbers before the loading, and the way through another area. Off until that is like live.
+    # Leaving an area only leaves its things without an owner: a lamp that burnt out stays burnt in its place, and is found there again. What deletes them is message 24: the number of the lists, one higher, and the things everybody has let go of (messages 25 and 32). The real servers answered with it at once
+    # (a recording read by Ad Astra, lovingly, Jim: checkpoint_release.go; the rule for its number: Project Tiger, authority.rs, GPL-2.0-or-later). We only said the number (42) until 31 Dec 2026. D1_SCRIPT_OLD=purge: so again.
+    def lets_go(s, h, kind, mask):
+        """A console names what it has let go of: 25 what it held itself, 32 what it ran for everybody."""
+        if s.move and s.move[0] == 2 and s.__dict__.get("gone", b"") is None:
+            with s.lock: s.let = bytes(a | b for a, b in zip(s.let, mask)); kind == 32 and s.gave.add(h.seat)
+    def purge(s, last=False):
+        """Everybody is out: now it is deleted. last: they are in again, so nothing more is waited for."""
+        if s.__dict__.get("gone", b"") is None and (last or s.holds.get(s.move[1] >> 3, -1) in s.gave):
+            s.gone = s.let if any(s.let) else b""; s.log(f"   STRIKE: {sum(x.bit_count() for x in s.let)} old things of area {s.move[1]} are deleted")
+    LOADS = 30
+    def room_(s):
+        """The area the encounter begins in again: the one of its phase, not the one somebody was last sent to."""
+        p = s.run.wants.get("phase") or {}; b = p.get("bubble"); l = [s.area(h) for h in s.seats.values()]; l = [a for a in l if b is None or a >> 3 == b] or [a for a in sorted(s.ground) if a >> 3 == b]
+        return next((a for a in l if not a & 7), None)      # only a whole area can be loaded, not a film's
+    def emptied(s, h):
+        """A console has left its area (host.walks). What it told of the things in there is over: their new ones count from nothing, and it tells only what is not nothing."""
+        if not s.move or s.move[0] != 2: return
+        with s.lock: h.left = True; b = s.move[1] >> 3; [d.pop(k, None) for d in (h.seen, h.__dict__.get("news", {}), h.__dict__.get("came", {})) for k in list(d) if k != "no" and k[1] != match.PLAYER and b in s.home(k)]
+    def loads(s, w, now):
+        """The area is loaded anew while it is dark. True: not done yet."""
+        if os.environ.get("D1_RELOAD") != "1" or w.get("load") == "done": return False
+        if w.get("load") is None:
+            x = s.stage(1)
+            if not x and now < w["at"]: return True
+            a = s.room_() if x else None
+            if a is None or s.move and s.move[0] == 1: w["load"] = "done"; s.log("   STRIKE: the room is not loaded anew"); return False
+            w["load"] = now; s.let, s.gave, s.gone = bytes(0x600), set(), b"" if "purge" in os.environ.get("D1_SCRIPT_OLD", "") else None; s.__dict__["gen"] = s.__dict__.get("gen", 0) + 1 & 255; s.set(s.life, s.lasts(0)); s.log(f"   STRIKE: the lists have number {s.gen}")
+            s.__dict__["ttok"] = s.last_ttok = s.__dict__.get("last_ttok", 0) % 255 + 1      # with a number of its own the change waits until everybody is in it
+            for h in s.seats.values(): h.due = (now, now + 1.3); h.left = False; h.match.region, h.match.spawn = a, s.spawn(a)
+            s.move = [2, a, now]; s.lead(2); s.log(f"   STRIKE: area {a} is loaded anew"); return True
+        state, a, t = s.move or (0, 0, 0); l = [h for h in s.seats.values() if h.playing]
+        if state == 2:
+            there = [h for h in l if h.__dict__.get("left") and getattr(h, "stands", None) == a]
+            if all(h.__dict__.get("left") for h in l): s.purge(len(there) == len(l))
+            if len(there) < len(l) and now - t < s.LOADS: return True
+            s.gone = s.gone or b""
+            s.move = [3, a, now]; s.met(); w["end"] = now + PATIENCE; s.log(f"   STRIKE: area {a}: " + ("everybody has loaded it" if len(there) == len(l) else f"only {len(there)} of {len(l)} have loaded it, on without the others"))
+            b = a >> 3; n = s.holds.get(b)
+            if len(there) == len(l) and s.run: h_ = s.run.h; [h_.spent.pop(k, None) for k in list(h_.spent) if (r_ := h_.facts.at.get(k)) and b in (r_.home or ())]      # loaded anew the game tells of its triggers again (seen 31 Dec 2026, the Abyss: all six, in the same order): nothing counts by itself then (host.used_up)
+            for h in there: h.moved = now; h.due = (now + .3, now + 2.5)      # everything once more: what came while they had no area was dropped
+            if n in s.seats: s.turn[b] = s.turn.get(b, 0) % 65535 + 1; s.log(f"   PVE: seat {n} runs area {a} again"); s.handed(b, s.seats[n])      # it put the area down as it left: only a word that differs from the last makes it take it up
+            return True
+        if state == 3 and not (now - t > .5 and all(h.__dict__.get("goes", 0) == 0 for h in l) or now - t > 10): return True
+        if state == 3: s.move = None; s.met()
+        w["load"] = "done"; s.__dict__["ttok"] = 0; return False
     def wipe(s, now, here):
         """1 the countdown; 2 dark: the fight is taken down; 3 it is put up again, everybody back on his feet; 4 the room is dark again. A revive during the countdown ends it."""
         s.lost(now); w = s.wiping; r = s.run; raid = r.wants.get("wipe")
@@ -281,6 +329,7 @@ class Strike(mission.Mission):
                 else: r.h.wipe_squads(); r.drain()
                 s.flush(True); go(2, 5.7); w["end"] = now + PATIENCE; w["door"] = s.door(); w["door"] and s.set(s.life, s.lasts(match.PLAY)); s.log("   STRIKE: dark" + (f", to begin again in area {w['door'][0]} at {w['door'][1]:08x}" if w["door"] else ""))      # 5.7: Elimination's time, for consoles that do not tell their stage
         elif w["step"] == 2:
+            if s.loads(w, now): return
             x = s.stage(4)
             if not (x or x is None and late or now >= w["end"]) or w["raid"] and "release" not in r.wants: return
             r.wants.pop("release", None)

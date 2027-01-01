@@ -38,7 +38,7 @@ class Sink:
         b = bytearray(SQUAD_BASE); c = [0] if not n else [int(x) for x in st["roster"]][:8] if st["roster"] else [n]
         if c != [0] and not any(c): c = [n]
         if not n and s.rows.get(key) is not None: s.own.difference_update(m.key for m in s.rows[key].members)
-        c = s.others(key, c, n)
+        c = c if st.get("beside") else s.others(key, c, n)
         put(b, 0x2C, f"i{len(c)}h", len(c), *c); put(b, 0x44, "I", life); b[0x74] = how; b[0x75] = s.cargo.get(key, 0)
         o = st["objective"]
         if o: b[0:8] = ref(o); put(b, 0x6C, "i", int(st["task"] or 0)); put(b, 0x68, "i", s.place_of(o, st))

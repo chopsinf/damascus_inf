@@ -1984,3 +1984,22 @@ void gcn_translate_free(GcnShaderOut* out) {
     free(out->spirv);
     out->spirv = NULL;
 }
+
+// d1-xb1: a new field belongs here and into LAYOUT in src/gcn.rs, in the same place.
+#define S(t) (uint32_t)sizeof(t)
+#define F(t, f) (uint32_t)offsetof(t, f)
+static const uint32_t layout[] = {
+    S(GcnShaderIn), F(GcnShaderIn, stage), F(GcnShaderIn, code), F(GcnShaderIn, code_dwords), F(GcnShaderIn, fetch), F(GcnShaderIn, fetch_dwords), F(GcnShaderIn, ps_input_ena), F(GcnShaderIn, ps_input_addr), F(GcnShaderIn, ps_input_cntl), F(GcnShaderIn, desc), F(GcnShaderIn, desc_ctx), F(GcnShaderIn, image_binding_base), F(GcnShaderIn, sampler_binding_base), F(GcnShaderIn, flatten), F(GcnShaderIn, ps_col_format), F(GcnShaderIn, ps_col_max), F(GcnShaderIn, no_kill), F(GcnShaderIn, ubo), F(GcnShaderIn, linear),
+    S(GcnShaderOut), F(GcnShaderOut, spirv), F(GcnShaderOut, spirv_words), F(GcnShaderOut, images), F(GcnShaderOut, samplers), F(GcnShaderOut, nimages), F(GcnShaderOut, nsamplers), F(GcnShaderOut, outputs), F(GcnShaderOut, writes_depth), F(GcnShaderOut, flat), F(GcnShaderOut, nflat), F(GcnShaderOut, flat_dwords), F(GcnShaderOut, flat_vsharp), F(GcnShaderOut, nflat_vsharp), F(GcnShaderOut, deep), F(GcnShaderOut, ndeep), F(GcnShaderOut, unflat_loads), F(GcnShaderOut, unsupported), F(GcnShaderOut, unsupported_list), F(GcnShaderOut, error),
+    S(GcnRef), F(GcnRef, user), F(GcnRef, nlevels), F(GcnRef, offs),
+    S(GcnResource), F(GcnResource, binding), F(GcnResource, ref), F(GcnResource, type), F(GcnResource, is_int),
+    S(GcnFlat), F(GcnFlat, ref), F(GcnFlat, dwords), F(GcnFlat, at),
+    S(GcnDeep), F(GcnDeep, v), F(GcnDeep, at), F(GcnDeep, dwords), F(GcnDeep, pad), F(GcnDeep, off),
+    S(GcnInst), F(GcnInst, enc), F(GcnInst, op), F(GcnInst, dwords), F(GcnInst, w0), F(GcnInst, w1), F(GcnInst, literal), F(GcnInst, has_literal),
+};
+#undef S
+#undef F
+const uint32_t* gcn_layout(uint32_t* n) {
+    *n = sizeof layout / sizeof *layout;
+    return layout;
+}

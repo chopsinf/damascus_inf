@@ -21,5 +21,6 @@ def yes(s, k): s.yes = True
 main.Hang.ask = yes; threading.Timer(1.5, lambda: (T / 'user' / 'hang.txt').write_text('main loop')).start(); t = time.time(); r = main.play('x', 31, None); ok('a game that stands still is ended when the person says so, and started again', r == main.AGAIN and 1.5 < time.time() - t < 10 and subprocess.run(['tasklist', '/FI', f'PID eq {(T / "pid").read_text()}'], capture_output=True, text=True).stdout.count('python') == 0)
 import ready, report
 ok('a game that gave up has words for the person', 0xD1D10002 in ready.CODES); (T / 'l').write_text("1000 [1] GAME x\n60000 [1] HALT the game cannot go on: failed to load | state cleanup\n"); ok('and counts as a crash', report.how_it_ended(0xD1D10002, T / 'l') == 'crash')
+(T / 'l').write_text("1000 [1] d1shim attached, exe base 0x7ff\n1000 [1] WRONG BUILD: the two halves of d1shim.dll do not belong together\n"); ok('a file put together wrong has words too, and counts as not started', 0xD1D10003 in ready.CODES and report.how_it_ended(0xD1D10003, T / 'l') == 'start')
 ok('the reason of an error stands in the report', report.STATE.match("GAME world_controller:state_manager: Entering state 'cleanup' for reason 'error.lost_bap_connection'."))
 print('error test:', 'pass' if not bad else 'FAIL ' + '; '.join(bad)); shutil.rmtree(T, True); sys.exit(bool(bad))
