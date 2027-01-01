@@ -11,6 +11,7 @@ SUPERS = dict(striker=(5.5, 0, 'once'), defender=(12, 0, 'shield'), sunbreaker=(
 import afoot      # his own way where none is known
 HANGS = {'pvp_subway': ((-11, -31.7, 49.2), (-2.5, -29, 54.6))}      # the escalator of Last Exit bots hang on (three of three, 4 to 11 s, 31 Dec 2026); on the one beside it 22 of 22 ran up in 1.2 s
 HOP = os.environ.get('D1_HOP', '1') != '0'
+LEDGE = os.environ.get('D1_LEDGE', '1') != '0'      # up a ledge without losing time (2 Jan 2027, see Legs.steer)
 class Legs:
     """From here to there on walked ground. Knows nothing of the game: steer(now, feet, on the floor?) -> (heading or None, jump, run?). Tested by tools/playertest.py."""
     def __init__(s, g, rng): s.g, s.r = g, rng; s.goal = None; s.avoid = None; s.way = []; s.leap = None; s.count = collections.Counter(); s.best = (1e9, 0); s.mark = None; s.back = None; s.asked = -9; s.been = collections.deque([(0, (1e9, 0, 0))])
@@ -66,14 +67,23 @@ class Legs:
         if s.leap:                                                                        # on the way over an edge or up a ledge: straight at the landing until the feet are down
             if len(s.leap) > 5: return afoot.through(s, now, feet, floor)
             j, t, need, pressed, src = s.leap; q = P[j].p; h = math.atan2(q[1] - feet[1], q[0] - feet[0]); near = math.dist(feet[:2], q[:2])
-            deep = P[src].p[2] - q[2] > 3; down = deep and floor and abs(feet[2] - q[2]) < 1.5 and near < 11 and s.g.near(feet, 1) is not None      # a deep fall carries him metres past the landing; down there is down there
+            deep = P[src].p[2] - q[2] > 3
+            if LEDGE and floor and not deep and now - t > .35 and near >= 1.3:      # landed further on than planned, on the way all the same: on from there. They turned round and ran back to the one cell (Last Exit, 2 Jan 2027: two to three seconds)
+                k = -1
+                for i, c in enumerate(s.way[:9]):
+                    if i and c not in P[s.way[i - 1]].out: break
+                    if math.dist(P[c].p[:2], feet[:2]) < 1.3 and abs(P[c].p[2] - feet[2]) < .7: k = i
+                if k >= 0: s.way = s.way[k:]; s.leap = None; s.count['leap ok'] += 1; s.count['leap landed further on'] += 1; s.mark = (feet, now); return s.steer(now, feet, floor, speed)
+            down = deep and floor and abs(feet[2] - q[2]) < 1.5 and near < 11 and s.g.near(feet, 1) is not None      # a deep fall carries him metres past the landing; down there is down there
             if down or floor and now - t > .35 and (near < 1.3 and abs(feet[2] - q[2]) < 1.0 or now - t > 1.6) or now - t > 3.2:
                 ok = down or near < 1.6 and abs(feet[2] - q[2]) < 1.2; s.count['leap ok' if ok else 'leap missed'] += 1; s.leap = None
                 if not ok: s.g.failed[src, j] += 1; s.stop(); return None, 0, False
             else:
                 jump = 0
-                if need > .45 and not pressed: jump = 5; s.leap[3] = 1
-                elif need > 1.3 and pressed == 1 and now - t > .36: jump = 6; s.leap[3] = 2
+                if need > .45 and not pressed: jump = 5; s.leap[3] = 1; s.from_ = now, feet
+                elif need > 1.3 and pressed == 1 and now - t > .36:
+                    s.leap[3] = 2; u, o = s.from_; v = (math.dist(o[:2], q[:2]) - near) / max(.1, now - u); up_ = q[2] + .2 - o[2]; left = .63 + max(0, 1.8 - up_) ** .5 / 2.12 - (now - u) if up_ < 1.7 else 0      # one press: 1.8 m after .63 s, then 4.5 m/s2 * t2 down; how long he is still above the landing
+                    if not LEDGE or s.barred > 1.0 or need - .15 > 1.45 or feet[2] < q[2] + .15 or near > 1.1 and near - .4 > max(0, v) * (left - .1) or not s.last_up(j): jump = 6      # one press surely carries him there and nothing higher follows: no second. It took them six metres up a wall, where they hung for seconds
                 if feet[2] - q[2] > 1.0 and (deep or floor):      # still up there: on over the edge, not stopping half a metre short of it (the start of Pantheon); in the air on towards the way ahead, not back under the edge
                     e = P[s.way[min(4, len(s.way) - 1)]].p if s.way and not floor else q; o = P[src].p if floor else feet
                     if math.dist(o[:2], e[:2]) > .3 and (not floor or near <= .9): return math.atan2(e[1] - o[1], e[0] - o[0]), jump, False
@@ -99,7 +109,7 @@ class Legs:
                     if math.dist(P[a].p, P[b].p) > ground.GATE: was = next((x[1] for x in reversed(s.been) if math.dist(x[1], feet) > 1.2), feet); s.leap = [b, now, 0, 0, a, math.atan2(feet[1] - was[1], feet[0] - was[0]), feet]; s.way = s.way[k + 1:]; s.mark = (feet, now); return s.steer(now, feet, floor, speed)
                     bar = s.railing(feet, P[b].p) if s.railing else 0
                     if bar is None: s.g.failed[a, b] += 2; s.count['wall before a drop'] += 1; s.stop(); return None, 0, False
-                    s.count['over a railing'] += bar > 0; peak = P[a].leap[b][0]; rise = P[b].p[2] - P[a].p[2]; s.leap = [b, now, max(peak * .75 if math.dist(P[a].p[:2], P[b].p[:2]) > 2.2 or rise > .4 else 0, rise + .15 if rise > .4 else 0, bar), 0, a]; s.way = s.way[k + 1:]; s.mark = (feet, now); return s.steer(now, feet, floor, speed)
+                    s.count['over a railing'] += bar > 0; s.barred = bar or 0; peak = P[a].leap[b][0]; rise = P[b].p[2] - P[a].p[2]; s.leap = [b, now, max(peak * .75 if math.dist(P[a].p[:2], P[b].p[:2]) > 2.2 or rise > .4 else 0, rise + .15 if rise > .4 else 0, bar), 0, a]; s.way = s.way[k + 1:]; s.mark = (feet, now); return s.steer(now, feet, floor, speed)
                 q = P[a].p; h = math.atan2(q[1] - feet[1], q[0] - feet[0]); return s.checked(now, feet, h, floor, False, True)
         t = P[s.way[min(1, len(s.way) - 1)]].p; run = 0                                   # look ahead as far as the line is walked ground, and never past a leap
         for k in range(1, min(len(s.way), 9)):
@@ -108,7 +118,12 @@ class Legs:
             if math.dist(q[:2], feet[:2]) > 6.5 or abs(q[2] - feet[2]) > 1.6 or not s.clear(feet, q): break
             t = q; run = math.dist(q[:2], feet[:2])
         return s.checked(now, feet, math.atan2(t[1] - feet[1], t[0] - feet[0]), floor, run > 4.5)
+    barred = 0; from_ = -9, (0, 0, 0)
     brink = -9      # when the way last led over an edge on purpose
+    def last_up(s, j):
+        """No higher ledge follows soon after this landing: where several stand behind each other he needs the height of both presses (Rusted Lands (-20, -5): three in a row)."""
+        P = s.g.cells; q = P[j].p; w = s.way[:9]
+        return not any(b not in P[a].out and P[b].p[2] > P[a].p[2] + .4 or P[b].p[2] > q[2] + .9 for a, b in zip([j, *w], w) if a != b)
     def checked(s, now, feet, h, floor, run, ledge=False):
         if ledge: s.brink = now
         if floor and not ledge and not (s.back and now < s.back[1]): s.brake(now, feet)

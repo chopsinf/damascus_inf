@@ -985,7 +985,7 @@ def _respawn(h, b, r, *_):
 @squad_verb
 def _remove(h, b, r, *_): squad_note(h, r.at, on=False, wait=False, off=h.now); return NO
 def alive_told(h, r): x = h.recs.get(r.at); return x.alive if x else None
-RAID["squad", "is_placed"] = squad_verb(lambda h, b, r, *_: bool((q := h.raid.squads.get(r.at)) and q["on"] and not (q.get("away") and not h.squad_bodies(r))))
+RAID["squad", "is_placed"] = squad_verb(lambda h, b, r, *_: bool((q := h.raid.squads.get(r.at)) and q["on"] and not (q.get("away") and not h.squad_bodies(r) and not h.lies(r.at))))
 RAID["squad", "is_known"] = squad_verb(lambda h, b, r, *_: bool((q := h.raid.squads.get(r.at)) and q["on"] and (alive_told(h, r) is not None and not q["wait"] or q["told"])))
 @ra("squad", "is_empty")
 @squad_verb
@@ -1039,6 +1039,7 @@ def boss_health(h, b, x):
 @ra("boss", "is_dead")
 def boss_dead(h, b, *_):
     x = boss(h, b); l = h.raid.boss_binds.get(b.path) or [None] * 4
+    if l[0] and h.lies(l[0].at): return True      # dead since before this part of the mission, which began anew
     if l[3] is not None: return x["seen"] is not None and h.now - x["seen"] >= 1
     if x["told"]: return x["v"] == 0
     q = boss_squad(h, b); r = l[0]

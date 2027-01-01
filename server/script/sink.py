@@ -17,7 +17,7 @@ def split(kinds, variants, n):
     Evenly, the first ones one more: OURS, no source. Against the 110 recorded squads exact for 33; too few Dregs, Psions and Goblins, too many Vandals and anchors. A better rule goes in here and nowhere else."""
     q, more = divmod(n, len(variants)); return [q + (i < more) for i in range(len(variants))]
 class Sink:
-    def __init__(s, rows): s.rows = rows; s.wanted, s.wire, s.parts = {}, {}, set(); s.life, s.sent, s.cargo, s.waves, s.gen, s.despawned, s.seen_dev, s.filters, s.flags, s.gated, s.at, s.later, s.turn, s.killed, s.seats, s.cues, s.home = {}, {}, {}, {}, {}, {}, {}, {}, set(), {}, 0, [], {}, {}, 1, {}, {}; s.own, s.announced, s.moves, s.base, s.asked = set(), False, {}, {}, set()      # own: named members that came by a record of their own in this life of their squad; moves: orders for single parts of a thing; base: how far its own count was ahead of ours; asked: whose carrier a script wants to know
+    def __init__(s, rows): s.rows = rows; s.wanted, s.wire, s.parts = {}, {}, set(); s.life, s.sent, s.cargo, s.waves, s.gen, s.despawned, s.seen_dev, s.filters, s.flags, s.gated, s.at, s.later, s.turn, s.killed, s.seats, s.cues, s.home = {}, {}, {}, {}, {}, {}, {}, {}, set(), {}, 0, [], {}, {}, 1, {}, {}; s.own, s.announced, s.moves, s.base, s.asked = set(), False, {}, {}, set(); s.width = {}      # own: named members that came by a record of their own in this life of their squad; moves: orders for single parts of a thing; base: how far its own count was ahead of ours; width: how many numbers a squad has ever been sent; asked: whose carrier a script wants to know
     def one(s, kind, key, st, first=False):
         f = getattr(s, "k_" + kind, None); v = f(key, st, first) if f else None
         return [] if v is None else v if isinstance(v, list) else [(key, v)]
@@ -39,10 +39,12 @@ class Sink:
         s.life[key] = life; s.killed[key] = how
         if not st["carried"] and not n: s.cargo.pop(key, None); s.waves.pop(key, None)
         elif st["wave"] != old["wave"] and s.cargo.get(key) == 2: s.cargo.pop(key)
-        b = bytearray(SQUAD_BASE); c = [0] if not n else [int(x) for x in st["roster"]][:8] if st["roster"] else s.per_kind(key, n)
+        b = bytearray(SQUAD_BASE); c = [0] if not n else [int(x) for x in st["roster"]][:8] if st["roster"] and (len(st["roster"]) > 1 or len(getattr(s.rows.get(key), "cells", None) or ()) < 2) else s.per_kind(key, n)
         if c != [0] and not any(c): c = [n]
         if not n and s.rows.get(key) is not None: s.own.difference_update(m.key for m in s.rows[key].members)
         c = c if st.get("beside") else s.others(key, c, n)
+        if "short" not in OLD:      # the game keeps every number a record does not name: after [2, 2, 2] a plain [0] clears only the first kind, and the next life makes the other four anew. Seen 1 Jan 2027 at Crota's bridge: 18 Thrall at the start after every wipe, 10 + 4 + 4, for whom nobody had asked
+            w = s.width[key] = max(s.width.get(key, 1), len(c)); c = list(c) + [0] * (w - len(c))
         put(b, 0x2C, f"i{len(c)}h", len(c), *c); put(b, 0x44, "I", life); b[0x74] = how; b[0x75] = s.cargo.get(key, 0)
         o = st["objective"]
         if o: b[0:8] = ref(o); put(b, 0x6C, "i", int(st["task"] or 0)); put(b, 0x68, "i", s.place_of(o, st))

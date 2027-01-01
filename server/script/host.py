@@ -738,6 +738,7 @@ class Host:
     def shadow(s): return dict(squads={k: dict(v) for k, v in s.squads.items()}, seqs={k: v.copy() for k, v in s.seqs.items()}, flags=set(s.flags), objs={k: Obj(v) for k, v in s.objs.items()}, machines={k: dict(v) for k, v in s.machines.items()})
     def start_phase(s, p, how=""):
         s.attempt = s.now; s.asked29.clear()
+        if how != "(hard wipe)": s.fallen, s.anew = (s.index, s.fallen_now()), set()
         s.note(f"mission {p.label()} starting {how}"); s.journal.begin(s.shadow()); s.arm_wipe(p.cls.decl.hard_wipe); s.out.append(("phase", p.label(), s.index)); s.archetypes(p)
         for n in ["init", "main"] + [t for t, (f, up) in p.cls.threads.items() if up and t not in ("init", "main", "complete")]: s.start_thread(p, n)
         s.v.phase_started(s, p, how)
@@ -972,6 +973,10 @@ class Host:
         """The dark: everything the phase put there stops and goes; reset() then starts it again."""
         p = s.phase()
         if not p: return
+        if s.fallen[0] == s.index:      # who was dead when the part began and was called again in it
+            for at in s.fallen[1]:
+                st, k = s.squads.get(at), s.journal.base.get(("squad", s.facts.at[at].key))
+                if st and (st["bodies"] or 0) > 0 and ((st["placed_at"] or -1) >= s.attempt or k and st["wave"] != k[1]["wave"]): s.anew.add(at)
         s.stopped = s.writers(); s.stop([p] + s.stopped); s.zeroed = [r for at, st in list(s.squads.items()) if (st["bodies"] or 0) > 0 for r in (s.facts.at[at],)]
         for r in s.zeroed: s.bodies(r, 0); s.v.unplace(s, r); s.v.forget_body(s, r)
     def reset(s):
@@ -983,7 +988,7 @@ class Host:
         roots = [p] + others; mine = {o.row.key for o in s.objects if o.row and s.tree(others)(o.owner)}; keys = [k for k in s.journal.sent if k in s.journal.touched or k[1] in mine and k[0] not in ("wipe", "lifetime", "scoreboard")]; dark = {r.at for r in s.zeroed or ()}
         s.discard(roots)
         for k in keys: s.restore(k, k[1] in mine)
-        if s.zeroed is not None and not s.tale: s.empty(roots)
+        if s.zeroed is not None: s.leave_fallen() if s.tale else s.empty(roots)
         for o in s.objects:
             if o.row and (o.row.key in mine or o.row.at in dark): o.fresh(); s.catch_up(o, s.restarted[o.row.key]) if o.row.key in s.restarted else None; s.place_kills.pop(o.row.at, None); s.felled.pop(o.row.at, None); s.wave_deaths.pop(o.row.at, None)
         s.flags = set(s.journal.shadow["flags"]); s.wipes = (s.index, s.wipes_now() + 1); s.rebuild(roots); s.zeroed = None; s.completing = s.broken = False; s.start_phase(s.phase(), "(hard wipe)")
@@ -991,6 +996,27 @@ class Host:
         return True
     tale = False      # a mission of the story or a quest (mission.py): there everybody who stood in the room comes again. The rule of empty() is from a recording of a strike; in Queen's Ransom, The Ruling House and A Kell Rising the script waited for ever for the death of squads it had taken away (30 Dec 2026)
     stopped = []
+    fallen, anew = (-1, {}), frozenset()      # (phase, {squad that was dead when it began: its deaths}), and those of them called again since
+    def fallen_now(s):
+        """Whose bodies are all dead at this moment: told so by their owner, killed by the script, or every one of them has a name and is spent."""
+        out = {}
+        for at, st in s.squads.items() if s.tale and "fallen" not in os.environ.get("D1_SCRIPT_OLD", "").split(",") else ():
+            r, x, n = s.facts.at.get(at), s.recs.get(at), st["bodies"] or 0
+            if r is None or n <= 0 or any(o.row is r and o.pending for o in s.objects): continue      # pending: called again, and what was told last is of the life before
+            inc = s.incident_deaths(at)
+            if x and x.alive is not None: dead = x.alive <= 0
+            elif s.v.named_only(s, r): dead = s.v.members_alive(s, r) == 0
+            else: dead = inc is not None and inc - s.place_kills.get(at, 0) >= n
+            if dead or s.felled.get(at) == n: out[at] = (x.deaths if x else None) or inc or n
+        return out
+    def leave_fallen(s):
+        """A mission's wipe: everybody who stood in the room when the part began comes again, but who was dead by then stays dead. They all came back, and in Kings of Decay the first part's boss and his two waves, 31 bodies, left no room for the three turrets the second part is about (RAIDS, 1 Jan 2027)."""
+        if s.fallen[0] != s.index: return
+        for at, died in s.fallen[1].items():
+            if s.sq(s.facts.at[at])["bodies"]: s.bodies(s.facts.at[at], 0); s.v.unplace(s, s.facts.at[at])
+            x = s.rec(at); x.alive, x.deaths = 0, died      # a script that asks whether they are dead hears what it heard before
+        if s.held_wipe: s.held_wipe = (s.held_wipe[0], {a for a in s.held_wipe[1] - s.anew if a in s.fallen[1] or s.sq(s.facts.at[a])["bodies"]})      # whom the part itself calls again may come; so may who stood here and is not put back, because his own script begins anew and calls him (The Dark Beyond, after the second fall in one part: his kill was missing for ever)
+    def lies(s, at): return s.fallen[0] == s.index and at in s.fallen[1] and not s.sq(s.facts.at[at])["bodies"]
     foes = -1, frozenset()        # (phase, the squads with a named member that its own threads have counted)
     fights = -1, frozenset()      # (phase, the "boss" names its own threads have asked for)
     def empty(s, roots):

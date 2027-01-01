@@ -1,30 +1,20 @@
-**Every kind of enemy comes now, the harder raids give their own loot, and missions begin where they should.**
+**After a wipe no enemies stand there too early any more, and being fast no longer stops a mission.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
-**Enemies everywhere**
-- Squads of several kinds come with all of them. Before, only the first kind came, in hundreds of squads of raids, strikes, missions and patrols: plain Thrall, for example, but never the exploding ones. There are no more enemies than before, but another mix. How many of each kind belong together is known for few squads; the rest is split evenly.
+**Strikes and missions**
+- Whoever shot a wave within its first seconds could stop an activity for good, or for up to 40 minutes: it waited to see enemies alive who were dead already. That is over in Chamber of Night, The Plaguelands, A New Den, The Devils' Lair and Cerberus Vae III. All of it was tried in a model, not in the game yet.
+- After a wipe in a story mission, bosses and waves you had already beaten stay away. Before, they came back in 36 missions; in Kings of Decay they took up so much room that the three turrets stayed away. The Dark Beyond no longer stands still for good after a second wipe in the same part. Tried in a model, not in the game yet.
+- Winter's Run: squads of several kinds come with all of them there too, with one Captain or Minotaur leading the small ones. There are no more enemies than before, but another mix. How they were split is our guess.
 
 **Raids**
-- King's Fall on Hard gives the Harrowed gear, and the 390 version its own set. Before, both gave the normal raid's loot. The Kingsbane emblem comes once per character.
-- Wrath of the Machine on Heroic and at 390 gives its own gear as well.
-- Vault of Glass and Crota's End: what came only on Hard comes only on Hard, for example Vex Mythoclast and the raid's primaries from Crota.
-- Whoever wins on Hard first gets that week's normal loot with it. The other way round each counts for itself.
-- King's Fall, the Totems: Thrall and Knights keep coming out of the portals, and the green curtain before the Warpriest stands during the fight and opens after it. Before, it was the other way round.
-- When something or somebody in a room was never reported as in place, the room no longer waits a whole minute, for example after the Hall of Souls.
-
-**Strikes and missions**
-- The Undying Mind: you begin at the right end of the garden, also after a wipe, and the wall at its exit goes when the waves are over. Before, it stayed.
-- Several missions put you down far from the right place. They begin where the original did: The Nexus, Wolves' Gambit, Fist of Crota, Cayde's Stash, King of the Mountain, A Ranger Lost, A Kell Rising, The Silent Fang, The Coming War, The Dreadnaught and The Wretched Eye.
-- The Nexus: Sekrion also wakes up when one of the guards was shot early. Before, the strike could stand still for good.
-- After a wipe it stays dark for about 6 seconds, not 15.
+- After a wipe, or when a room was cleared, enemies could stand there whom nobody had called: at Crota's bridge 13 to 40 of them before anybody was on the plate. 1.0.6 brought most of this in, for strikes and missions too. Seen gone in the game at that bridge; the other rooms only in a model.
+- Crota's End, the Abyss: more Thrall run after you, five and an exploding one in each group. Before, there were two. The number is Ad Astra's; the original's is not known.
 
 **Bots**
-- They leave their starting places faster and no longer stop at edges, on 23 maps.
-
-**The star**
-- Who does not want to be recorded for the bots is not recorded, also when the match runs on their own PC. Before, another player's PC could still do it in that case.
-- Its owner's update no longer gives up when the internet answers slowly.
+- After a drop they run on instead of turning back to the exact spot they had aimed for.
+- At a low ledge they press jump a second time only when they need it, so they get up in a few more places. They can still hang on a high wall for a moment.
+- Routes: 397 short ways on nine maps are open to them again that had been closed by mistake. It helps most on Anomaly and Shores of Time.
 
 **Known**
 
@@ -32,17 +22,20 @@ Missions, strikes and raids
 - No raid has been seen to its end in the game yet. In Wrath of the Machine nobody has been past Vosik's room, in Crota's End nobody past the Abyss. Please report where they stop.
 - Vault of Glass: how Atheon sends players away has not been seen in the game yet.
 - After a wipe: the repair was tried with a model of all rooms, and in the game only in the Abyss. If a room still stands still, orbit and back in helps; please report it.
-- Crota's End: a used lamp stays used after a wipe, and fewer Thrall run after you than in the original.
+- Crota's End: a used lamp stays used after a wipe.
 - The older versions of Vault of Glass and Crota's End give the 2017 gear. What they gave at the very end, we do not know for sure.
+- The Abomination Heist: the ship over the abyss is missing, so most likely nobody gets to the boss. That comes next.
 - Blighted Chalice and Echo Chamber: nothing can be carried yet, and some rooms have the wrong enemies. That comes next.
 - Vault of Glass: the game crashed once after a wipe at Atheon. The cause is not known.
 - Wrath of the Machine: Vosik leaves the yard after three rounds of damage. In the real raid strong teams needed fewer.
+- King's Fall: most of the ships in the jumping room do not leave, so the way across is probably closed. That comes next.
 - King's Fall: the Warpriest, the Daughters and Oryx have fewer small enemies than in the original. That comes next.
 - Prison of Elders: the arenas start. Nobody has told us of a finished one yet.
 - Many story missions were only simulated from start to end. Some still make you wait a few minutes: Shadows at Twilight, Bound by Fire, The Black Garden, The Iron Tomb, Eye of a Gate Lord, Dread Patrol.
 - Which mission belongs to which weekly story list is partly our guess.
 - Patrols: the Walker public event does not come. The game could crash beside one.
 - The Wretched Eye: in the later rooms, some enemies can stay where they appear.
+- The Nexus: in the dig site before the boss, some enemies can stay where they appear.
 - Strikes started from the map give experience, reputation and what enemies drop, but no item at the end: no reliable record says what the original gave there.
 - The team score of SIVA Crisis Strikes stays at 0.
 - A patrol or strike can start with a black screen that does not end. Close the game and start it again.
