@@ -1,26 +1,9 @@
-**The Abomination Heist can be finished.**
+**Vault of Glass: the door behind the Templar opens.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
-**Strikes**
-- The Abomination Heist: the ship over the abyss comes and carries you to the boss. He can be killed, the others go with him, and the strike ends and pays. The ride, the boss and the end were seen in the game with one player; the hall before the ride and a team of three were only tried in a model.
-
 **Raids**
-- Crota's End, the first bridge: the enemies on your side gather on the platform they belong to, not on the next one.
-
-**Your account is safer**
-- When another program held one of our files for a moment, just then something could get lost: your place on a star, your name and clan, your friends list, or the settings. Now the game tries again, and it never writes back a file that it could not read.
-- If such a file stays locked for more than a second at the start, the start stops and tells you which file it is. Start it again then.
-
-**Bots**
-- At low ledges they jump the way they did before 1.0.7. The new way looked better in our simulation, but not in the real game.
-
-**Bots on your own PC**
-- They read the game's files from the drive once, instead of once for every bot. With four bots a map needs 60 % less reading. On our fast drive nobody was in sooner; on a slower one it may help.
-
-**For whoever runs a star on a Mac**
-- The Mac got far more addresses than it can handle well, and that most likely keeps one of its cores busy all the time. Nobody on the star? Then run `cd ~/damascus && sudo sh mac/autostart.sh && ./star restart` once: it finds out by itself how many the Mac can take.
-- A slow name lookup no longer counts as a broken tunnel.
+- Vault of Glass: the big round door behind the Templar opens now, and you can walk through. Before, it stayed shut. Seen twice in the game with one player; the Templar was taken away by the test, so a real kill by a team has not been seen yet. The last part of the way down to the Gorgons has not been walked yet either. If you get stuck there, wait: ten minutes after the Templar the raid should move everybody on by itself.
 
 **Known**
 
