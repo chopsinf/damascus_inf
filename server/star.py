@@ -80,6 +80,7 @@ def share():
         free = [b for b in all_ if may(b) and (b not in busy or b in mine[g])] if g in wants else []; free += [b for b in late if g in wants and may(b) and b not in free and b not in g.away]; free += [b for b in sorted(out) if g in wants and may(b) and b not in free]
         least = max(0, {"both": 6 - len(g.people), "enemy": 3, "mine": 2, "off": 0}[g.way]); lack = min(left, max(0, least - len(free))) if g in wants else 0      # what a match of three a side still lacks: from a big one that can spare them
         g.maybe = set(sorted((b for b in pool if b not in taken), key=lambda b: b not in g.bots)[:lack]); g.bots = tuple(b for b in g.bots if b not in g.maybe)      # whoever is out takes the place, not who was named while still in the other match: bot 3 came out, 2 was named, and 3 sat in orbit (flown 31 Dec 2026)
+        whose = near.party().get("whose") or {}; free.sort(key=lambda b: (b in busy and b not in mine.get(g, ()), whose.get(b) in g.people))      # whoever is still in another match stays behind those who are ready; among those, a PC that is to play loads its own map already: bots from elsewhere first. 1 Jan 2027: somebody's six bots all came from their own PC, five others stood idle on one that did not play, and after 111 s the map was still not loaded
         g.need, g.bots = seats(g, free + sorted(g.maybe)); g.maybe &= set(g.bots); left -= len(g.maybe); DUE[0] += len(g.maybe); taken |= set(g.bots); mine[g] = set(g.bots)
         g.short = "" if g not in wants else "coming" if any(b in g.maybe or b in out or b in late and b in busy for b in g.bots) else "taken" if not g.bots and least and busy else ""
     near.LED[0] = BOT[0].lead if BOT[0] else 0; near.SOUGHT[:] = (BOT[0].what, BOT[0].began) if BOT[0] else (0, 0.0)
@@ -143,11 +144,11 @@ def soon(busy):
 def way(g):
     """The bots modifier: what the fireteam chose whose match it is. Fireteams that do not know each other: both sides alike, or none if nobody wants any."""
     t = near.teams(); units = {t.get(n) or n for n in g.people}; said = near.UP.get("way", {}); get = lambda n: (said.get(n) or b"").decode(errors="replace"); l = [get(u) or get(g.lead) for u in units] if len(units) > 1 else [get(t.get(g.lead) or g.lead) or get(g.lead)]
-    l = [w if w in ("both", "enemy", "mine", "off") else "" for w in l]; w = l[0] if len(l) == 1 else "off" if all(w == "off" for w in l) else "both"; return w or "both"
+    l = [w if w in ("both", "enemy", "mine", "off") else "" for w in l]; w = l[0] if len(l) == 1 else "off" if all(w == "off" for w in l) else "both"; return "both" if w == "mine" else w or "both"      # "mine", all bots with the person: without a real opponent nobody stands on the other side, and the match never begins (1 Jan 2027: given up after two minutes). Strangers who come make it "both" above already
 def seats(g, free):
     """(players it waits for, its bots). As many on one side as on the other."""
     n = len(g.people); m = 6 if room(g.what) == 12 and n + len(free) > 6 else 3; k = {"both": 2 * m - n, "enemy": m, "mine": m - 1, "off": 0}[g.way]; k = max(0, min(k, 2 * m - n, len(free)))
-    if g.way == "both" and k and (n + k) % 2: k -= 1
+    if g.way == "both" and k and (n + k) % 2 and (n == 1 or k > 1 or g.what in alone() or len({near.teams().get(x) or x for x in g.people}) > 1): k -= 1      # a fireteam and the only bot there is: two against one, otherwise nobody would be against them
     if n > 1 and not k and near.os.environ.get("D1_FIRETEAM") == "1" and g.what not in alone():      # one real fireteam and nobody else: the game does not tear it apart and begins nothing without an opponent (seen 28 Dec 2026), so say that somebody is missing
         t = near.teams()
         if len({t.get(x) or x for x in g.people}) == 1: return n + 1, ()
