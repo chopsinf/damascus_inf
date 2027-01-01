@@ -7,7 +7,7 @@ stats.json beside the account: a line that says since when, then one line for ea
 What counts: a death by one's own hand, by the map or by a teammate is a death, but neither people nor bots killed: it stands under Everybody only. Private matches stand apart and are in no other number.
 Somebody who leaves keeps the kills and deaths they had by then, and the match counts as one that was not won. A match whose host was gone in the middle keeps its kills too, but was neither won nor lost."""
 import base64, json, os, re, sys, threading, time
-import near
+import patient, near
 KINDS = (("Super", "0x7225dcf5"), ("Grenade", "0x2454d47c"), ("Melee", "0x1389b1ca", "0x1de23d6a", "0xfb76245a"), ("Auto Rifle", "0xd0945716"), ("Hand Cannon", "0x2d48c7c1"), ("Pulse Rifle", "0x4fc93b16"), ("Scout Rifle", "0x10657965"), ("Shotgun", "0x461f4620"), ("Sniper Rifle", "0xf56f6e6e"), ("Fusion Rifle", "0x421ef1ad"), ("Sidearm", "0xcc4f434d"), ("Heavy weapon", "0xe73c1b15"))
 GUNS = {n: e for n, *l in KINDS[3:] for e in l}      # what the console's report of a kill calls it (jobs.py SEEN, MELEE). New ones only at the end: the file has their numbers
 EMPTY = dict(pk=0, pd=0, pa=0, bk=0, bd=0, ba=0, s=0, ps=0, bs=0)      # kills, deaths, assists with people and with bots on the other side; the most kills in one life: all, of people, of bots
@@ -76,13 +76,16 @@ def put(name, text):
             time.sleep(.02)
 def line(x): return json.dumps(x, separators=(",", ":"), ensure_ascii=False)
 def read(log=print):
-    """The book, from the file at the first time. One that cannot be read is moved aside, never thrown away, and a new one begins."""
+    """The book, from the file at the first time. One that cannot be read is moved aside, never thrown away, and a new one begins. One that Windows refuses is looked at again later ("late"): until then the matches are only kept here, and nothing is written over it."""
     with LOCK:
-        if BOOK.get("of") == path("stats.json"): return BOOK
+        late = BOOK.get("of") == path("stats.json") and BOOK.get("late")
+        if BOOK.get("of") == path("stats.json") and not late: return BOOK
+        if late: return again(log)
         BOOK.clear(); BOOK.update(of=path("stats.json"), since=int(time.time()), filled=0, open=None, lines=[], matches={}, new=True)
         try:
-            with open(path("stats.json"), encoding="utf-8") as h: l = h.read().splitlines()
+            with patient.look(path("stats.json"), wait=1) as h: l = h.read().splitlines()
         except FileNotFoundError: return BOOK
+        except PermissionError as e: log("   STATS: the file is refused, later once more"); BOOK["late"] = time.time() + 5; return BOOK      # refused is not broken: it stays where it is
         except (OSError, UnicodeDecodeError) as e: l = [repr(e)]
         try:
             top = json.loads(l[0]); assert top["stats"] == 1; o = top.get("open"); assert o is None or sound(o); m = {}
@@ -93,12 +96,30 @@ def read(log=print):
             try: os.replace(path("stats.json"), path(aside)); log(f"   STATS: the file could not be read ({type(e).__name__}), it is {aside} now and a new one begins")
             except OSError as e: log(f"   STATS: the broken file cannot be moved: {e}"); BOOK["shut"] = True      # then nothing is written over it either
         return BOOK
+def again(log):
+    """The file was refused before. Once it can be read, what came meanwhile is put to it."""
+    if time.time() < BOOK["late"]: return BOOK
+    try: patient.look(path("stats.json"), wait=.1).close()
+    except FileNotFoundError: pass
+    except OSError: BOOK["late"] = time.time() + 5; return BOOK
+    was = dict(BOOK); BOOK.clear(); b = read(log)
+    if b.get("late"): BOOK.clear(); BOOK.update(was, late=time.time() + 5); return BOOK
+    b.update({k: v for k, v in was.items() if k not in ("of", "since", "filled", "open", "lines", "matches", "new", "late")}); x = b["open"]; b["matches"].update(was["matches"]); b["open"] = was["open"] or x
+    if x and was["open"] and was["open"]["id"] != x["id"] and x["id"] not in b["matches"] and x["t"] - x.get("from", x["t"]) >= SHORT: b["matches"][x["id"]] = dict({k: v for k, v in x.items() if k != "from"}, end="left")      # our server ended in the middle of that one
+    b["lines"] = [line(x) for x in b["matches"].values()]; return b
 def sound(x): return isinstance(x["id"], str) and isinstance(x["mode"], str) and isinstance(x["w"], dict) and isinstance(x["end"], str) and all(isinstance(x[k], int) for k in ("t", "map", "k", "d", "a", "fp", "fb", *EMPTY))
 def save(log=print, page=True):
     b = read(log)
-    if b.get("shut"): return
+    if b.get("late") and not b.get("asks"): b["asks"] = True; threading.Thread(target=later, args=(log,), daemon=True).start()
+    if b.get("shut") or b.get("late"): return
     try: put("stats.json", "\n".join([line(dict(stats=1, since=b["since"], filled=b["filled"], open=b["open"])), *b["lines"]]) + "\n"); page and put("stats.txt", told(list(b["matches"].values()), b["since"]))
     except OSError as e: log(f"   STATS: not written: {e}")
+def later(log):
+    """The file was refused when something was to be written: looked at until it is free, also when no other match comes."""
+    while True:
+        time.sleep(5)
+        with LOCK:
+            if not read(log).get("late"): save(log); return
 def keep(x, log=print):
     """One match more, or in place of what was only supposed of it. -> was it new?"""
     b = read(log); was = b["matches"].get(x["id"])
@@ -166,7 +187,7 @@ def begin(log):
             b = read(log)
             if b.get("begun"): return
             b["begun"] = True; b["open"] and b.get("heard") is None and close(log, True); save(log)
-        if not b["filled"]: fill(log)
+        if not b["filled"] and not b.get("late"): fill(log)
     except Exception as e: log(f"   STATS FAILED: begin: {type(e).__name__} {e}")
 # ---- once: what the logs of this copy still know
 FIRST = (26, 1228, 2212)      # the build from which a fall from the map was no kill of whoever stood near (match.py fallen())

@@ -32,9 +32,9 @@ unsafe extern "system" fn bytes(t: P, o: *mut *mut u8) -> i32 { *o = (*outer(t))
 /// Random identity made once and kept in the game's sandbox; nothing from this PC goes into it.
 pub fn console_id() -> Vec<u8> {
     let p = format!("{}\\console_id.bin", env("D1_USER").unwrap_or_default());
-    if let Ok(v) = std::fs::read(&p) { if v.len() == 64 { return v } }
+    let old = pages::tried(200, || std::fs::read(&p)); let keep = old.is_ok() || pages::gone(&old); if let Ok(v) = old { if v.len() == 64 { return v } }      // refused for a second: one for this time only, the file stays
     use std::hash::{BuildHasher, Hasher}; let mut v = Vec::new(); while v.len() < 64 { v.extend(std::collections::hash_map::RandomState::new().build_hasher().finish().to_le_bytes()); }
-    let _ = std::fs::write(&p, &v); v
+    if keep { let _ = std::fs::write(&p, &v); } v
 }
 // ---- Windows.Storage.Streams.DataReader where there is none (Wine 11.23): just what exe+0x25f2b0 does with it. FromBuffer (6) of the factory; of the reader how many bytes are left (6) and ReadBytes (14).
 #[repr(C)] struct Reader { vt: *const [usize; 32], refs: AtomicU32, data: Vec<u8>, at: AtomicUsize }

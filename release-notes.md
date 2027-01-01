@@ -1,17 +1,26 @@
-**Crota's first bridge can be crossed, and a search with bots always begins.**
+**The Abomination Heist can be finished.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
+**Strikes**
+- The Abomination Heist: the ship over the abyss comes and carries you to the boss. He can be killed, the others go with him, and the strike ends and pays. The ride, the boss and the end were seen in the game with one player; the hall before the ride and a team of three were only tried in a model.
+
 **Raids**
-- Crota's End, the first bridge: the game said that the bridge was formed, but its floor never came, and everybody fell. Now it comes. 1.0.6 and 1.0.7 both had this fault.
+- Crota's End, the first bridge: the enemies on your side gather on the platform they belong to, not on the next one.
 
-**Bots and searching**
-- All bots on your own team and nobody else searching: the match never began. Now bots fill the other side too. With a real opponent in the search everything stays as it was.
-- A fireteam of two, four or six with just one free bot never found a match either. Now it begins, if need be with one more on one side.
-- Bots from a PC on which nobody plays are taken first, those from your own PC last. That makes it lighter for your PC.
+**Your account is safer**
+- When another program held one of our files for a moment, just then something could get lost: your place on a star, your name and clan, your friends list, or the settings. Now the game tries again, and it never writes back a file that it could not read.
+- If such a file stays locked for more than a second at the start, the start stops and tells you which file it is. Start it again then.
 
-**Missions**
-- Enemy of My Enemy and Last Rites: groups that should be filled up again were not. Tried in a model, not in the game yet.
+**Bots**
+- At low ledges they jump the way they did before 1.0.7. The new way looked better in our simulation, but not in the real game.
+
+**Bots on your own PC**
+- They read the game's files from the drive once, instead of once for every bot. With four bots a map needs 60 % less reading. On our fast drive nobody was in sooner; on a slower one it may help.
+
+**For whoever runs a star on a Mac**
+- The Mac got far more addresses than it can handle well, and that most likely keeps one of its cores busy all the time. Nobody on the star? Then run `cd ~/damascus && sudo sh mac/autostart.sh && ./star restart` once: it finds out by itself how many the Mac can take.
+- A slow name lookup no longer counts as a broken tunnel.
 
 **Known**
 
@@ -20,9 +29,10 @@ Missions, strikes and raids
 - Vault of Glass: how Atheon sends players away has not been seen in the game yet.
 - After a wipe: the repair was tried with a model of all rooms, and in the game only in the Abyss. If a room still stands still, orbit and back in helps; please report it.
 - Crota's End, the Abyss: after the second wipe the first lamp is burnt out before you reach it.
+- Crota's End, the first bridge: whoever crosses without the Sword dies, as in the original. Take it from the Swordbearer first. The line "The bridge is fully formed" comes too early.
 - Crota's End, the first bridge: one person alone cannot hold the plate for long, because the Totems go off after ten seconds without anybody. Whether the original gives more time, we do not know.
 - The older versions of Vault of Glass and Crota's End give the 2017 gear. What they gave at the very end, we do not know for sure.
-- The Abomination Heist: the ship over the abyss is missing, so most likely nobody gets to the boss. That comes next.
+- The Abomination Heist: the chest at the end is missing, because we do not know yet what was in it.
 - Blighted Chalice and Echo Chamber: nothing can be carried yet, and some rooms have the wrong enemies. That comes next.
 - Vault of Glass: the game crashed once after a wipe at Atheon. The cause is not known.
 - Wrath of the Machine: Vosik leaves the yard after three rounds of damage. In the real raid strong teams needed fewer.
@@ -49,7 +59,7 @@ Other things
 - How often engrams drop is not known from the original. The numbers are Project Tiger's.
 - The Grimoire score is always 0.
 - When the one whose search made a match quits, the match ends for everybody.
-- Whoever brings bots on their own PC can wait two minutes or more for a map. That comes next.
+- Whoever brings bots on their own PC can wait two minutes or more for a map. If that happens to you, please send a report with F8: it now says how long your drive takes.
 - Memory grows with every new map. A PC with 16 GB is tight from the first match on. After a long session, start the game again.
 - A PC whose graphics are part of the processor has little or no room for bots, and the game runs slowly on some of them.
 - Windows does not know the program and may warn you at the first start: More info, Run anyway.

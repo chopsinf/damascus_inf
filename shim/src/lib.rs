@@ -171,13 +171,21 @@ fn pkg_write(path: &str, access: u32, disp: u32) -> bool {
     let b = path.to_lowercase().contains(".pkg") && (access & 0x500D_0156 != 0 || disp != 3);
     if b { l!("REFUSED write access to package {path:?} access={access:#x} disp={disp}"); unsafe { SetLastError(5) } } b
 }
+/// The game reads its packages past Windows' file cache (FILE_FLAG_NO_BUFFERING), as on a console where it is alone: every copy takes everything off the drive itself, 1.4 GB only to reach orbit, and seven copies read a map seven times. Somebody with six bots on their own PC stood at the loading map for 111 s and gave up (1 Jan 2027).
+/// So the test players' copies read through the cache: the first one reads, the others find it in memory. What lies there Windows gives up before anything else when somebody needs memory; with less than 3 GB free they read as before. The person's own game always does. D1_CACHE=0: nobody, 1: every copy.
+fn shares() -> bool { static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *ON.get_or_init(|| {
+    extern "system" { fn GlobalMemoryStatusEx(m: *mut u64) -> i32; } let mut m = [0u64; 8]; m[0] = 64; unsafe { GlobalMemoryStatusEx(m.as_mut_ptr()); } let free = m[2] >> 20;
+    let on = match env("D1_CACHE").as_deref() { Some("0") => false, Some(_) => true, None => env("D1_NO_RENDER").is_some() && free > 3072 }; l!("READS: packages {}, {free} MB free", if on { "through Windows' cache" } else { "past Windows' cache" }); on }) }
+fn flags(path: &str, f: u32) -> u32 { if f & 0x2000_0000 != 0 && path.to_lowercase().ends_with(".pkg") && shares() { f & !0x2000_0000 } else { f } }
 #[no_mangle] pub unsafe extern "system" fn s_CreateFileW(n: *const u16, a: u32, s: u32, sa: P, d: u32, f: u32, t: P) -> P {
-    let o = ws(n); if let Some(h) = gpu::open_device(&o) { return h } let r = redirect(&o); if pkg_write(&r, a, d) { return usize::MAX as P } let h = CreateFileW(w(&r).as_ptr(), a, s, sa, d, f, t);
+    let o = ws(n); if let Some(h) = gpu::open_device(&o) { return h } let r = redirect(&o); if pkg_write(&r, a, d) { return usize::MAX as P } let h = CreateFileW(w(&r).as_ptr(), a, s, sa, d, flags(&r, f), t);
     l!("CreateFileW {o:?} -> {r:?} access={a:#x} disp={d} = {:#x} err={}", h as usize, GetLastError()); h
 }
 #[no_mangle] pub unsafe extern "system" fn s_CreateFileA(n: *const c_char, a: u32, s: u32, sa: P, d: u32, f: u32, t: P) -> P { s_CreateFileW(w(&cs(n)).as_ptr(), a, s, sa, d, f, t) }
 #[no_mangle] pub unsafe extern "system" fn s_CreateFile2(n: *const u16, a: u32, s: u32, d: u32, p: P) -> P {
-    let o = ws(n); let r = redirect(&o); if pkg_write(&r, a, d) { return usize::MAX as P } let h = CreateFile2(w(&r).as_ptr(), a, s, d, p);
+    let o = ws(n); let r = redirect(&o); if pkg_write(&r, a, d) { return usize::MAX as P } let mut x = [0u32; 8]; let mut p = p;
+    if !p.is_null() && *(p as *const u32) == 32 { std::ptr::copy_nonoverlapping(p as *const u32, x.as_mut_ptr(), 8); x[2] = flags(&r, x[2]); p = x.as_mut_ptr() as P; }      // its flags are the third word
+    let h = CreateFile2(w(&r).as_ptr(), a, s, d, p);
     l!("CreateFile2 {o:?} -> {r:?} access={a:#x} disp={d} = {:#x} err={}", h as usize, GetLastError()); h
 }
 #[no_mangle] pub unsafe extern "system" fn s_GetFileAttributesExW(n: *const u16, v: u32, o: P) -> i32 {
@@ -235,7 +243,23 @@ unsafe fn console_dll(n: &str) -> Option<String> {
 #[link(name = "kernel32")] extern "system" { fn ReadFile(h: P, b: *mut u8, n: u32, got: *mut u32, o: P) -> i32; fn ReadFileEx(h: P, b: *mut u8, n: u32, o: P, done: P) -> i32; }
 /// Windows fills these buffers itself: they must be there (mem.rs, LAZY). In a copy with a picture nothing is asked.
 #[no_mangle] pub unsafe extern "system" fn s_ReadFile(h: P, b: *mut u8, n: u32, got: *mut u32, o: P) -> i32 { mem::need(b as usize, n as usize); mem::need(got as usize, 4); mem::need(o as usize, 32); ReadFile(h, b, n, got, o) }
-#[no_mangle] pub unsafe extern "system" fn s_ReadFileEx(h: P, b: *mut u8, n: u32, o: P, done: P) -> i32 { mem::need(b as usize, n as usize); mem::need(o as usize, 32); ReadFileEx(h, b, n, o, done) }
+#[no_mangle] pub unsafe extern "system" fn s_ReadFileEx(h: P, b: *mut u8, n: u32, o: P, done: P) -> i32 { mem::need(b as usize, n as usize); mem::need(o as usize, 32); reads::ex(h, b, n, o, done) }
+/// How long the game waits for what it reads, for the log: on a friend's PC six bots and the game itself loaded a map for minutes, and nothing said whether it was the drive (1 Jan 2027). Only ReadFileEx: the packages come that way.
+mod reads {
+    use super::*; use std::{collections::HashMap, sync::Mutex, time::Instant}; type Done = unsafe extern "system" fn(u32, u32, P);
+    static OPEN: Mutex<Option<HashMap<usize, (Instant, usize)>>> = Mutex::new(None); /* number, bytes, sum and longest in microseconds, over a tenth of a second, most at once */ static SUM: Mutex<[u64; 6]> = Mutex::new([0; 6]);
+    unsafe extern "system" fn done(e: u32, n: u32, o: P) {
+        let x = OPEN.lock().unwrap().as_mut().and_then(|m| m.remove(&(o as usize))); let Some((t, f)) = x else { return };
+        let u = t.elapsed().as_micros() as u64; { let mut s = SUM.lock().unwrap(); s[0] += 1; s[1] += n as u64; s[2] += u; s[3] = s[3].max(u); s[4] += (u > 100_000) as u64; }
+        std::mem::transmute::<usize, Done>(f)(e, n, o)
+    }
+    pub unsafe fn ex(h: P, b: *mut u8, n: u32, o: P, f: P) -> i32 {
+        if f.is_null() || o.is_null() { return ReadFileEx(h, b, n, o, f) }
+        { let mut m = OPEN.lock().unwrap(); if m.is_none() { *m = Some(HashMap::new()); std::thread::spawn(tell); } let m = m.as_mut().unwrap(); m.insert(o as usize, (Instant::now(), f as usize)); let k = m.len() as u64; let mut s = SUM.lock().unwrap(); s[5] = s[5].max(k); }
+        let r = ReadFileEx(h, b, n, o, done as *const () as P); if r == 0 { let e = GetLastError(); OPEN.lock().unwrap().as_mut().unwrap().remove(&(o as usize)); SetLastError(e); } r
+    }
+    fn tell() { loop { std::thread::sleep(std::time::Duration::from_secs(15)); let s = std::mem::take(&mut *SUM.lock().unwrap()); if s[0] > 0 { l!("READS {} of {} MB in 15 s, on average {} ms, the longest {} ms, {} over 100 ms, at most {} at once", s[0], s[1] >> 20, s[2] / s[0] / 1000, s[3] / 1000, s[4], s[5]); } } }
+}
 #[no_mangle] pub unsafe extern "system" fn s_VirtualAlloc(a: P, s: usize, t: u32, p: u32) -> P {
     // Console-only page-size/GPU bits have no Windows meaning; keep commit/reserve/reset/top-down and the CPU protection.
     let r = if a.is_null() { mem::low(s, if t & 0x8000_0000 != 0 { 0x40_0000 } else { 0x1_0000 }, t & 0x0008_3000, p & 0xff) } else if mem::sparing() && s >= mem::MUCH && t & 0x3000 == 0x1000 && p & 0xff == 4 && (mem::lo()..mem::HI).contains(&(a as usize)) { if !mem::sink(a as usize, s) { mem::put_off(a as usize, s); } a } else { VirtualAlloc(a, s, t & 0x0008_3000, p & 0xff) };

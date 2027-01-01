@@ -9,9 +9,11 @@ fn me() -> u8 { env("D1_ME").and_then(|x| x.parse().ok()).unwrap_or(1) }
 pub fn file() -> String { theirs("friend.txt") }
 fn theirs(name: &str) -> String { if ours(me()) { if let Some(u) = env("D1_USER").and_then(|u| Some(std::path::Path::new(&u).parent()?.join("user").join(name).to_string_lossy().into_owned())) { return u } } format!("{}\\{name}", env("D1_USER").unwrap_or(".".into())) }
 /// What tools/party.py says (D1_PARTY=1): whoever hosts keeps their own number there.
-fn party() -> pages::friends::Party { pages::friends::read(&std::fs::read_to_string(theirs("party.txt")).unwrap_or_default()) }
+fn party() -> pages::friends::Party { static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new()); pages::friends::read(&last(&LAST, &theirs("party.txt")).unwrap_or_default()) }
+/// What is in it; refused: what was in it the last time. None: there is no such file, and then the last time counts for nothing either.
+fn last(at: &std::sync::Mutex<String>, f: &str) -> Option<String> { let r = pages::calm(f); let mut l = at.lock().unwrap(); if pages::gone(&r) { l.clear(); return None } if let Ok(t) = r { *l = t; } Some(l.clone()) }
 /// 0: as it comes, 1: with, 2: against. In a friend's game what the host chose, if party.txt says it.
-pub fn wish() -> usize { let party_ = pages::friends::on(); let told = if party_ { party().hosts_wish() } else { 0 }; if told > 0 { told } else { wished(&std::fs::read_to_string(file()).unwrap_or_default(), party_) } }
+pub fn wish() -> usize { let party_ = pages::friends::on(); let told = if party_ { party().hosts_wish() } else { 0 }; if told > 0 { told } else { wished(&{ static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new()); last(&LAST, &file()) }.unwrap_or_default(), party_) } }
 /// With D1_PARTY=1 nothing chosen yet counts as "with": friends expect to be on one side.
 fn wished(t: &str, party: bool) -> usize { match t.trim() { "with" => 1, "against" => 2, "" if party => 1, _ => 0 } }
 /// The number of the person whose game it is. The user's PC was always number 1; with D1_PARTY=1 it is whoever hosts, and oneself when nobody does.
@@ -44,7 +46,7 @@ pub fn fair(t: &mut [i32], bot: &[bool], good: &[f32]) -> f32 {
     gap(t).abs()
 }
 /// The bots modifier of the launch screen, as this copy's server wrote it down (server/lineup.py tell): the person, how, the bots who take part.
-fn modifier() -> Option<(u8, String, Vec<u8>)> { let f = format!("{}\\lineup.now", env("D1_USER")?); let t = std::fs::read_to_string(f).ok()?; let mut w = t.split_whitespace(); Some((w.next()?.parse().ok()?, w.next()?.into(), w.next()?.split(',').filter_map(|x| x.parse().ok()).collect())) }
+fn modifier() -> Option<(u8, String, Vec<u8>)> { let f = format!("{}\\lineup.now", env("D1_USER")?); static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new()); let t = last(&LAST, &f)?; let mut w = t.split_whitespace(); Some((w.next()?.parse().ok()?, w.next()?.into(), w.next()?.split(',').filter_map(|x| x.parse().ok()).collect())) }
 /// "enemy": all bots against the person, "mine": all with them. Other people as wished, otherwise beside the person against bots, and against the person when the bots are theirs.
 pub fn split(t: &mut [i32], me: usize, bot: &[bool], ft: &[i32], wish: usize, way: &str) { let mine = t[me]; for i in 0..t.len() { if i == me { continue } let with = if !bot[i] && ft[i] == ft[me] { true } else if bot[i] { way == "mine" } else { match wish { 1 => true, 2 => false, _ => way == "enemy" } }; t[i] = if with { mine } else { 1 - mine }; } }
 unsafe extern "system" fn pick(mode: usize, list: usize, group: usize) -> u8 {

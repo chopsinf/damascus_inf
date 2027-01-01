@@ -4,7 +4,7 @@ Mode 2 = plain (greeting and login), mode 1 = AES-128-GCM (tag first). Message =
 Protocol facts from the reference project (ps4/design/bap-transport.md, crates/d1-bap, GPL-2.0-or-later); this is a rewrite.
 Requests are answered strictly in order: the game only matches replies against its oldest open request."""
 import json, time, hmac, importlib, os, socket, struct, threading
-import near, objects, activity, aes, fireteam, resets
+import patient, near, objects, activity, aes, fireteam, resets
 LOGIN_KEYS = (bytes(16), bytes(16))          # must equal the two keys in the sign-on reply (d1server.signon)
 PUTTING = threading.Lock(); SAVE = os.path.join(os.environ['D1_USER'], 'account.json') if os.environ.get('D1_USER') else None
 ACCOUNT = 0xD100000000000001                 # our made-up account number
@@ -204,7 +204,7 @@ class Talk:
             if not s.player.chosen or not os.path.exists(f): continue
             try: os.replace(f, f + ".now")
             except OSError: continue
-            with open(f + ".now", encoding="utf-8") as h: l = [x for x in h.read().splitlines() if x.strip()]
+            with patient.look(f + ".now") as h: l = [x for x in h.read().splitlines() if x.strip()]
             r = [s.player.order(x) for x in l]; [s.log(f"   CLOSET {x}: {'done' if y['ok'] else y['why']}") for x, y in zip(l, r)]
             s.waiting |= any(y["changed"] for y in r)
             if s.waiting and time.time() >= s.due_at: s.dress("after orders for the closet")

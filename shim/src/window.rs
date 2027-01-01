@@ -34,7 +34,7 @@ pub fn natural() -> bool { FIT.load(Relaxed) == 3 }
 /// The renderer asks once a frame: is another swapchain wanted?
 pub fn renew() -> bool { RENEW.swap(false, Relaxed) }
 fn file() -> String { format!("{}\\video.txt", env("D1_USER").unwrap_or(".".into())) }
-fn save() { let s = SIZE.lock().unwrap(); let _ = std::fs::write(file(), format!("fullscreen {}\nwidth {}\nheight {}\nscreen {}\nvsync {}\nfit {}\nfov {}\nrate {}\nchat {}\nshapes 1\n", FULL.load(Relaxed) as u8, s.0, s.1, s.2, vsync() as u8, FIT.load(Relaxed), view::FOV.load(Relaxed), pace::wish(), chat::on() as u8)); }
+fn save() { let s = SIZE.lock().unwrap(); pages::settle(&file(), format!("fullscreen {}\nwidth {}\nheight {}\nscreen {}\nvsync {}\nfit {}\nfov {}\nrate {}\nchat {}\nshapes 1\n", FULL.load(Relaxed) as u8, s.0, s.1, s.2, vsync() as u8, FIT.load(Relaxed), view::FOV.load(Relaxed), pace::wish(), chat::on() as u8)); }
 unsafe fn screens() -> Vec<[i32; 4]> { unsafe extern "system" fn each(_: P, _: P, r: *mut [i32; 4], l: isize) -> i32 { (*(l as *mut Vec<[i32; 4]>)).push(*r); 1 } let mut v: Vec<[i32; 4]> = vec![]; EnumDisplayMonitors(std::ptr::null_mut(), std::ptr::null_mut(), each, &mut v as *mut _ as isize); v }
 /// The mouse is the game's: hidden and kept inside. Or the person's.
 unsafe fn hold(h: P, on: bool) {
@@ -55,7 +55,7 @@ unsafe fn toggle(h: P) { let n = screen_of(h); SIZE.lock().unwrap().2 = n; FULL.
 pub unsafe fn watched(h: P) { for z in [-1isize, -2] { SetWindowPos(h, z as P, 60, 60, 1618, 947, 0x50); } }
 /// At the start: as it was left, the whole screen the first time.
 pub unsafe fn start(h: P) {
-    FULL.store(true, Relaxed); if let Ok(t) = std::fs::read_to_string(file()) { let v = |k: &str| t.lines().find_map(|l| l.strip_prefix(k)?.trim().parse::<i32>().ok()); let mut s = SIZE.lock().unwrap();
+    FULL.store(true, Relaxed); if let Some(t) = pages::settings(&file()) { let v = |k: &str| t.lines().find_map(|l| l.strip_prefix(k)?.trim().parse::<i32>().ok()); let mut s = SIZE.lock().unwrap();
         if let Some(x) = v("fullscreen") { FULL.store(x != 0, Relaxed); } if let (Some(w), Some(t)) = (v("width"), v("height")) { if w >= 320 && t >= 180 { s.0 = w; s.1 = t; } } if let Some(n) = v("screen") { s.2 = n.max(0) as usize; } VSYNC.store(v("vsync") == Some(1), Relaxed); FIT.store(v("fit").filter(|x| (0..4).contains(x) && (*x != 0 || v("shapes").is_some())).unwrap_or(3) as u32, Relaxed); view::FOV.store(v("fov").filter(|x| (60..=120).contains(x)).unwrap_or(0) as u32, Relaxed); chat::set(v("chat") != Some(0)); }
     place(h);
 }

@@ -6,7 +6,7 @@ The work is done by a second program, `crew.py serve`: it is started again when 
 person searches in, together again, out of what one gets stuck in) and roster.py (who they are) do their work here too.
 Try it beside a running game, from a terminal: crew.py PERSON=1 BOTS=3 [SECS=900]; then `want 5`, `state` or `stop` and Enter."""
 import ctypes, json, os, queue, re, subprocess, sys, threading, time, urllib.request; from ctypes import wintypes as w; from pathlib import Path
-sys.path.append(str(Path(__file__).resolve().parent.parent / 'server')); import numbering
+sys.path.append(str(Path(__file__).resolve().parent.parent / 'server')); import patient, numbering
 FIRST, MORE = numbering.BOTS[:5], numbering.BOTS[5:numbering.EACH]; MOST = len(FIRST) + len(MORE)      # with one person twelve, a full match of six against six. D1_MORE (tests): five wanted, and six more by themselves for such a list, as in bots.py
 EACH, FREE = 1.1, 3.0                                           # GB counted for a copy (measured 28 Dec 2026 with three in a Clash match: asks for 0.83 to 0.98, in memory 0.9 while loading, 0.13 to 0.25 while playing), and GB that must stay free for the person's game and the PC
 TOOLS = 'crew bots regroup roster people faces together player squad paths memory ground known netpack words team mood wits medic afoot lessons threat bar brain hands wheel'.split()      # the programs this needs, and what of server/data beside the server's own: for the packing of a release, and tools/crewtest.py plays with these alone
@@ -149,14 +149,15 @@ class Beside:
     NOW = re.compile(rb'NOW ([\w:]+), (\d+) pictures a second, the worst second \d+, wanted (\d+)'); CARD, TYPE = re.compile(rb'RENDERER on ([^\r\n]+)'), re.compile(rb'RENDERER could use ([^\r\n]+), (\w+)')
     SLOW, BAD, GOOD, FIRST, DAY = .8, .5, .93, 3, 86400      # parts of the usual; so many windows at the start of a match do not count: programs for the chip are still being made (the second PC, 28 Dec 2026, no bots: 21 to 22 of 30)
     def __init__(s, root, person, log=lambda t: None):
-        s.now, s.log = root / 'logs' / f'.now{person}', log; s.file = root / os.environ.get('D1_USERDIR', 'user') / 'carry.json'; s.path = None; s.at = 0; s.own = None if NT else False; s.types = {}; s.seen = 0; s.l = []; s.all = []; s.here = 0; s.cut = s.hard = False; s.said, s.sure = '', False
-        try: d = json.loads(s.file.read_text(encoding='utf-8')); s.usual = {int(k): [int(x) for x in v][-40:] for k, v in d['usual'].items()}; s.most = None if d['most'] is None else max(0, int(d['most'])); s.failed = {int(k): float(v) for k, v in d['failed'].items()}; s.good = int(d['good'])
-        except (OSError, ValueError, KeyError, TypeError, AttributeError): s.usual, s.most, s.failed, s.good = {}, None, {}, 0
+        s.now, s.log = root / 'logs' / f'.now{person}', log; s.file = root / os.environ.get('D1_USERDIR', 'user') / 'carry.json'; s.shut = False; s.path = None; s.at = 0; s.own = None if NT else False; s.types = {}; s.seen = 0; s.l = []; s.all = []; s.here = 0; s.cut = s.hard = False; s.said, s.sure = '', False
+        try: d = json.loads(patient.calm(s.file.read_text, encoding='utf-8')); s.usual = {int(k): [int(x) for x in v][-40:] for k, v in d['usual'].items()}; s.most = None if d['most'] is None else max(0, int(d['most'])); s.failed = {int(k): float(v) for k, v in d['failed'].items()}; s.good = int(d['good'])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e: s.usual, s.most, s.failed, s.good = {}, None, {}, 0; s.shut |= isinstance(e, PermissionError)      # there, but refused: it is not written over this time
         s.last = s.drew(); s.cards = None
         if NT: s.own = s.last['inside'] if s.last else None; threading.Thread(target=s.ask, daemon=True).start()
     def drew(s):
         """Which card drew the game the last time, {name, driver, inside: is it a part of the processor}, or None. A PC promised eleven until its game had said that the processor draws it, and then brought one (the second PC, 31 Dec 2026)."""
-        try: d = json.loads(s.file.read_text(encoding='utf-8'))['card']; return dict(name=str(d['name']), driver=str(d['driver']), inside=d['inside'] is True)
+        try: d = json.loads(patient.calm(s.file.read_text, encoding='utf-8'))['card']; return dict(name=str(d['name']), driver=str(d['driver']), inside=d['inside'] is True)
+        except PermissionError: s.shut = True; return None
         except (OSError, ValueError, KeyError, TypeError): return None
     def ask(s):
         """Which cards are there now (tools/ready.py asks as the game does)? Another one than the last time: what was remembered does not count. Nothing remembered: only if all there are belong to the processor it is known already. In any other case, and in doubt, nothing is known until the game says it."""
@@ -168,7 +169,8 @@ class Beside:
         if s.last and l and p and (p['name'], p['driver']) != (s.last['name'], s.last['driver']): s.log('another graphics card or driver than the last time'); s.last = s.own = None
         if s.last is None and l and all(x.get('inside') for x in l): s.own = True
     def save(s):
-        try: t = s.file.with_name('carry.new'); t.write_text(json.dumps(dict(usual=s.usual, most=s.most, failed=s.failed, good=s.good, card=s.last)), encoding='utf-8'); os.replace(t, s.file)
+        if s.shut: return
+        try: t = s.file.with_name('carry.new'); t.write_text(json.dumps(dict(usual=s.usual, most=s.most, failed=s.failed, good=s.good, card=s.last)), encoding='utf-8'); patient.put(t, s.file)
         except OSError: pass
     def fixed(s): return shared() if s.own and not os.environ.get('D1_BOTS_MOST') else 99
     def limit(s, age=99):
@@ -314,7 +316,8 @@ class Serve:
     def account(s, n):
         """An account of its own, begun from the one everybody begins with; roster.py puts somebody in, the copy's server does the rest."""
         u = s.root / f'user{n}'; u.mkdir(exist_ok=True); [(u / d).mkdir(exist_ok=True) for d in 'DTUS']
-        try: s.r.class_of(json.loads((u / 'account.json').read_text(encoding='utf-8'))); return
+        try: s.r.class_of(json.loads(patient.calm((u / 'account.json').read_text, encoding='utf-8'))); return
+        except PermissionError: return      # refused is not missing: this bot keeps its account
         except (OSError, ValueError, KeyError, TypeError): pass
         d = json.loads((s.root / 'start' / 'account.json').read_text(encoding='utf-8')); s.r.put(d, f'user{n}', 'account.json')
     def environ(s, n=None):

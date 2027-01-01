@@ -4,7 +4,7 @@ player.py COPIES=7,8 [SECS=600] [SKILL=K: all of them that good, for a test; els
 Legs: the way over walked cells; every step is checked, without ground there is no step. Eyes: only what is in front or loud. Head: look for them, fight, get behind something when hurt, come back."""
 import sys, os, re, json, glob, time, heapq, math, random, threading, traceback, collections; R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, os.path.join(R, 'tools'))
 import squad, memory, ground, words, team, mood, wits, medic, threat, wheel; from squad import up, wrap, step, dist, EYE, HEAD, CHEST
-sys.path.append(os.path.join(R, 'server')); import numbering
+sys.path.append(os.path.join(R, 'server')); import patient, numbering
 BOTS = {p['name'] for n in (*range(2, 14), *numbering.BOTS) if n != 7 and (p := squad.person(n)) and 'name' in p}      # their lines are no orders
 EARLY = os.environ.get('EARLY')                      # test: do they open a crate that is still shut?
 SUPERS = dict(striker=(5.5, 0, 'once'), defender=(12, 0, 'shield'), sunbreaker=(24, 12, 'throw'), gunslinger=(34, 8, 'throw'), nightstalker=(26, 0, 'once'), bladedancer=(9, 10, 'blade'), voidwalker=(22, 0, 'once'), sunsinger=(16, 9, 'grenades'), stormcaller=(13, 11, 'blade'))      # how near, how many seconds it lasts, how it is used
@@ -80,10 +80,8 @@ class Legs:
                 if not ok: s.g.failed[src, j] += 1; s.stop(); return None, 0, False
             else:
                 jump = 0
-                if need > .45 and not pressed: jump = 5; s.leap[3] = 1; s.from_ = now, feet
-                elif need > 1.3 and pressed == 1 and now - t > .36:
-                    s.leap[3] = 2; u, o = s.from_; v = (math.dist(o[:2], q[:2]) - near) / max(.1, now - u); up_ = q[2] + .2 - o[2]; left = .63 + max(0, 1.8 - up_) ** .5 / 2.12 - (now - u) if up_ < 1.7 else 0      # one press: 1.8 m after .63 s, then 4.5 m/s2 * t2 down; how long he is still above the landing
-                    if not LEDGE or s.barred > 1.0 or need - .15 > 1.45 or feet[2] < q[2] + .15 or near > 1.1 and near - .4 > max(0, v) * (left - .1) or not s.last_up(j): jump = 6      # one press surely carries him there and nothing higher follows: no second. It took them six metres up a wall, where they hung for seconds
+                if need > .45 and not pressed: jump = 5; s.leap[3] = 1
+                elif need > 1.3 and pressed == 1 and now - t > .36: jump = 6; s.leap[3] = 2
                 if feet[2] - q[2] > 1.0 and (deep or floor):      # still up there: on over the edge, not stopping half a metre short of it (the start of Pantheon); in the air on towards the way ahead, not back under the edge
                     e = P[s.way[min(4, len(s.way) - 1)]].p if s.way and not floor else q; o = P[src].p if floor else feet
                     if math.dist(o[:2], e[:2]) > .3 and (not floor or near <= .9): return math.atan2(e[1] - o[1], e[0] - o[0]), jump, False
@@ -109,7 +107,7 @@ class Legs:
                     if math.dist(P[a].p, P[b].p) > ground.GATE: was = next((x[1] for x in reversed(s.been) if math.dist(x[1], feet) > 1.2), feet); s.leap = [b, now, 0, 0, a, math.atan2(feet[1] - was[1], feet[0] - was[0]), feet]; s.way = s.way[k + 1:]; s.mark = (feet, now); return s.steer(now, feet, floor, speed)
                     bar = s.railing(feet, P[b].p) if s.railing else 0
                     if bar is None: s.g.failed[a, b] += 2; s.count['wall before a drop'] += 1; s.stop(); return None, 0, False
-                    s.count['over a railing'] += bar > 0; s.barred = bar or 0; peak = P[a].leap[b][0]; rise = P[b].p[2] - P[a].p[2]; s.leap = [b, now, max(peak * .75 if math.dist(P[a].p[:2], P[b].p[:2]) > 2.2 or rise > .4 else 0, rise + .15 if rise > .4 else 0, bar), 0, a]; s.way = s.way[k + 1:]; s.mark = (feet, now); return s.steer(now, feet, floor, speed)
+                    s.count['over a railing'] += bar > 0; peak = P[a].leap[b][0]; rise = P[b].p[2] - P[a].p[2]; s.leap = [b, now, max(peak * .75 if math.dist(P[a].p[:2], P[b].p[:2]) > 2.2 or rise > .4 else 0, rise + .15 if rise > .4 else 0, bar), 0, a]; s.way = s.way[k + 1:]; s.mark = (feet, now); return s.steer(now, feet, floor, speed)
                 q = P[a].p; h = math.atan2(q[1] - feet[1], q[0] - feet[0]); return s.checked(now, feet, h, floor, False, True)
         t = P[s.way[min(1, len(s.way) - 1)]].p; run = 0                                   # look ahead as far as the line is walked ground, and never past a leap
         for k in range(1, min(len(s.way), 9)):
@@ -118,12 +116,7 @@ class Legs:
             if math.dist(q[:2], feet[:2]) > 6.5 or abs(q[2] - feet[2]) > 1.6 or not s.clear(feet, q): break
             t = q; run = math.dist(q[:2], feet[:2])
         return s.checked(now, feet, math.atan2(t[1] - feet[1], t[0] - feet[0]), floor, run > 4.5)
-    barred = 0; from_ = -9, (0, 0, 0)
     brink = -9      # when the way last led over an edge on purpose
-    def last_up(s, j):
-        """No higher ledge follows soon after this landing: where several stand behind each other he needs the height of both presses (Rusted Lands (-20, -5): three in a row)."""
-        P = s.g.cells; q = P[j].p; w = s.way[:9]
-        return not any(b not in P[a].out and P[b].p[2] > P[a].p[2] + .4 or P[b].p[2] > q[2] + .9 for a, b in zip([j, *w], w) if a != b)
     def checked(s, now, feet, h, floor, run, ledge=False):
         if ledge: s.brink = now
         if floor and not ledge and not (s.back and now < s.back[1]): s.brake(now, feet)
@@ -1262,7 +1255,7 @@ class Told:
         return k[1]
 class Sheet:
     """One line a match in logs/play/matches.txt and in heads.txt: which switches were on, and for each test player skill, class, guns, kills and falls, against people apart, shots, hits, seconds from seeing somebody to the first shot. No names, of nobody, and of a person who has not said yes nothing at all, also not what the test players did against them. The line of a match that still runs is written again every 15 s, so that one is left when the program is ended."""
-    def __init__(s, crew, crates, world, person, root=R, may=lambda n: True): s.may = may; s.crew, s.crates, s.world, s.person, s.file = crew, crates, world, person, os.path.join(root, 'logs', 'play', 'matches.txt'); s.lock = threading.Lock(); s.why = ''; s.begin()
+    def __init__(s, crew, crates, world, person, root=R, may=lambda n: True): s.may = may; s.ended = []; s.crew, s.crates, s.world, s.person, s.file = crew, crates, world, person, os.path.join(root, 'logs', 'play', 'matches.txt'); s.lock = threading.Lock(); s.why = ''; s.begin()
     def begin(s): s.match = s.crates.match; s.t0 = s.last = s.wrote = 0; s.P = {}; s.K = collections.Counter(); s.people = {}; s.base = None
     @staticmethod
     def on(): off = [x for x in SWITCHES if os.environ.get('D1_' + x) == '0']; w = os.environ.get('D1_WITS', 'skill'); return f'rules {w} | on: ' + (' '.join(x for x in SWITCHES if x not in off) or 'none') + (' | off: ' + ' '.join(off) if off else '')
@@ -1308,17 +1301,20 @@ class Sheet:
     def turn(s, now):
         """From the main loop, every few seconds."""
         try:
+            if now < getattr(s, 'later', 0): return
             over = s.crates.match != s.match
-            if s.t0 and (s.last - s.t0 >= 30 or s.K) and (over and s.last > s.wrote or now - s.wrote > 15 and s.last > s.wrote):
+            if s.t0 and (s.last - s.t0 >= 30 or s.K) and s.last > s.wrote and (over or now - s.wrote > 15):
                 with s.lock: x = s.line()
-                s.wrote = now; os.makedirs(os.path.dirname(s.file), exist_ok=True)
+                if over: s.ended.append(x + '\n'); print('MATCH', x, flush=True); b = s.base; s.begin(); s.base = b; x = None; over = False      # the next match counts for itself, also while the file is refused
+            else: x = None
+            if x or s.ended:
+                s.later = now + 3; os.makedirs(os.path.dirname(s.file), exist_ok=True)
                 if s.base is None:
                     try:
-                        with open(s.file, encoding='utf-8') as h: s.base = h.read().splitlines(True)[-300:]
-                    except OSError: s.base = []
-                with open(s.file + '.new', 'w', encoding='utf-8') as h: h.write(''.join(s.base) + x + '\n')
-                os.replace(s.file + '.new', s.file)
-                if over: print('MATCH', x, flush=True)
+                        with patient.look(s.file, wait=.1) as h: s.base = h.read().splitlines(True)[-300:]
+                    except FileNotFoundError: s.base = []      # refused is not gone: the matches before would be written over
+                with open(s.file + '.new', 'w', encoding='utf-8') as h: h.write(''.join([*s.base, *s.ended]) + (x + '\n' if x else ''))
+                patient.calm(os.replace, s.file + '.new', s.file, wait=.1); s.wrote = now; s.later = 0; s.base = [*s.base, *s.ended] if x or not s.ended else None; s.ended = []      # refused: once more in three seconds
             if over: s.begin()
         except Exception as e: s.fault(e)      # never the bots' trouble
 def recall(name, l, crates):

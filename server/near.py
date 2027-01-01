@@ -6,7 +6,7 @@ Inside a server every account has the numbers of copy 1 (0xD100000000000xxx); on
 import queue, base64, concurrent.futures, errno, http.client, itertools, json, os, re, socket, struct, sys, threading, time
 ME = int(os.environ.get("D1_ME") or 1); HOST = f"127.0.0.{ME}"; NET = f"127.0.{os.environ.get('D1_NET', '0')}."; BIND = f"{NET}{ME}"; OFF = ME - 1; HOST_ID = 0xA400000000000000 + ME; ALWAYS = range(ME, ME + 1) if os.environ.get("D1_ALONE") else tuple(map(int, os.environ["D1_WITH"].split(","))) if os.environ.get("D1_WITH") else range(1, 13)      # D1_ALONE: does not look for others; D1_WITH=7,8: only for these
 PARTY = os.environ.get("D1_PARTY") == "1"      # who is here changes while the game runs: user/party.txt, written by tools/party.py, says it
-import numbering; PEOPLE, HELP = tuple(n for n in numbering.PEOPLE if n in numbering.OLD or str(n) not in os.environ.get("D1_BOTS", "").split(",")), numbering.BOTS      # numbers of people; of the hosting PC's test players
+import patient, numbering; PEOPLE, HELP = tuple(n for n in numbering.PEOPLE if n in numbering.OLD or str(n) not in os.environ.get("D1_BOTS", "").split(",")), numbering.BOTS      # numbers of people; of the hosting PC's test players
 def no_game(): return os.environ.get("D1_NO_GAME") == "1"      # this computer hosts and nobody plays on it (mac/host.py): what the party searches is what its guests search, and one of them may bring the bots
 ALONE = dict(state="solo", me=ME, person=ME, host=ME, carrier=0, carriers=frozenset(), nogame=False, bots=0, there=frozenset(), expect=frozenset()); NOW = [0.0, None, ALONE, 0.0]      # when it was looked at, the file's stamp, what it says, when it was written
 def party_file():
@@ -223,7 +223,7 @@ def tell(l):
 def pals():
     """The people of our star for the game's own friends list (shim/src/native.rs): user number, 0 offline / 1 online / 2 in the game, name. Who does not tell their number (an older version, or away since we came) gets one that only this server knows, and account_of understands both."""
     try:
-        with open(party_file(), encoding="utf-8") as h: l = [x.rstrip("\r\n").split("\t") for x in h]
+        with patient.look(party_file(), wait=.3) as h: l = [x.rstrip("\r\n").split("\t") for x in h]
     except OSError: return ""
     l = [x for x in l if x[0] == "person" and len(x) >= 5 and x[1].isdigit() and int(x[1]) != ME and 0 < int(x[1]) < 255]; WENT.update(int(x[1]) for x in l if x[3] == "offline")
     tell([int(x[1]) for x in l if (int(x[1]) not in IDS or int(x[1]) in WENT) and x[3] != "offline" and time.time() - UNTOLD.get(int(x[1]), -1e9) > 30])

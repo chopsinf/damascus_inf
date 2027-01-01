@@ -34,16 +34,24 @@ def busy(l):
     return any(s.startswith(('match', 'searching')) for s in state.values()) or bool(on - set(state))
 class Tunnel:
     """The tunnel's own program runs by itself, beside us; here is only its address (FOLDER/playit/address.txt) and whether it answers. party.py's own one starts playitd.exe."""
-    def __init__(s, user, log): s.log, s.up, s.answers = log, False, False; w = party.get(os.path.join(user, 'playit', 'address.txt')).split(); s.at = w[0] if w and ':' in w[0] else ''
+    def __init__(s, user, log): s.log, s.up, s.answers, s.ip, s.next = log, False, False, '', 0; w = party.get(os.path.join(user, 'playit', 'address.txt')).split(); s.at = w[0] if w and ':' in w[0] else ''
     def start(s):
         if s.at and not s.up: s.up = True; threading.Thread(target=s.ask, daemon=True).start()
+    def find(s, h):
+        """Where the name is, as numbers; kept for ten minutes, and for longer when nobody can say. Asked apart from the call itself, which has five seconds: on a Mac whose name service was busy it took up to five alone, and a tunnel that worked "did not answer" 125 times in a day (31 Dec 2026)."""
+        if time.time() >= s.next:
+            import socket; t = time.time()
+            try: l = sorted({(f != socket.AF_INET, a[0]) for f, _, _, _, a in socket.getaddrinfo(h, None, type=socket.SOCK_DGRAM)}); s.ip = l[0][1]; s.next = time.time() + 600
+            except OSError: s.next = time.time() + 30
+            (n := time.time() - t) > 1 and s.log(f'the name service of this computer took {n:.1f} s for one name')
+        return s.ip or h
     def ask(s):
         while s.up:
-            h, _, p = s.at.rpartition(':')
+            h, _, p = s.at.rpartition(':'); h = s.find(h)
             try: party.bridge.pipe_to(h, int(p), 5).close(); ok = True
             except OSError: ok = False
             if ok != s.answers: s.log('the tunnel ' + ('answers' if ok else 'does not answer'))
-            s.answers = ok; time.sleep(60 if ok else 5)
+            s.answers = ok; s.next = s.next if ok else min(s.next, time.time() + 30); time.sleep(60 if ok else 5)      # it may have moved
     def stop(s): s.up = s.answers = False
 def answers():
     """Does our server really take calls? That its process is there says little."""

@@ -11,8 +11,8 @@ pub const ALL: usize = 16;
 pub const FIRST: Set = Set { dead: [-1; 4], edge: [0; 2], look: [100; 3], curve: 0, flip: [false; 2], trig: [0, 100, 0, 100], buzz: 100, by: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] };
 static NOW: Mutex<Option<Set>> = Mutex::new(None);
 fn file() -> String { format!("{}\\pad.txt", env("D1_USER").unwrap_or(".".into())) }
-pub fn set() -> Set { *NOW.lock().unwrap().get_or_insert_with(|| parse(&std::fs::read_to_string(file()).unwrap_or_default())) }
-fn put(s: Set) { let _ = std::fs::write(file(), text(&s)); *NOW.lock().unwrap() = Some(s); controls::changed(); }
+pub fn set() -> Set { *NOW.lock().unwrap().get_or_insert_with(|| parse(&pages::settings(&file()).unwrap_or_default())) }
+fn put(s: Set) { pages::settle(&file(), text(&s)); *NOW.lock().unwrap() = Some(s); controls::changed(); }
 /// The first line is all there was until 27 Dec 2026: the four dead zones. Then a name and its numbers in each line.
 fn text(s: &Set) -> String {
     let l = |v: &[i32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" ");

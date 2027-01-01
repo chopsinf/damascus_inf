@@ -17,7 +17,7 @@ pub fn steering() -> bool { kmd::frames() <= AIMED_AT.load(Relaxed) + 2 }
 pub fn aiming() -> bool { unsafe { GetTickCount64() < AIMED.load(Relaxed) + 250 } }
 fn file() -> String { format!("{}\\mouse.txt", env("D1_USER").unwrap_or(".".into())) }
 /// 1 = 0.05 degrees per count.
-pub fn sens() -> f32 { let v = SENS.load(Relaxed); if v != 0 { return f32::from_bits(v) } let s = std::fs::read_to_string(file()).ok().and_then(|x| x.trim().parse::<f32>().ok()).filter(|x| (0.05..=20.0).contains(x)).unwrap_or(1.0); SENS.store(s.to_bits(), Relaxed); s }
+pub fn sens() -> f32 { let v = SENS.load(Relaxed); if v != 0 { return f32::from_bits(v) } let s = pages::settings(&file()).and_then(|x| x.trim().parse::<f32>().ok()).filter(|x| (0.05..=20.0).contains(x)).unwrap_or(1.0); SENS.store(s.to_bits(), Relaxed); s }
 /// Where the player's aim lives (turn at +0x38, tilt at +0x3c, radians), and the number of the player's body and the mask that goes with it. For test players (live.rs: me, look).
 pub static AIM: AtomicUsize = AtomicUsize::new(0); pub static BODY: AtomicUsize = AtomicUsize::new(0); static WANT: std::sync::Mutex<Option<(f32, f32, f32)>> = std::sync::Mutex::new(None);
 /// Turn towards this direction, so many degrees a frame at most, until it is reached.
@@ -137,7 +137,7 @@ fn evenness(c: &[u64], d: &[u64]) -> String {
 }
 /// Forget what has not been used yet.
 pub fn rest() { DX.store(0, Relaxed); DY.store(0, Relaxed); }
-pub fn faster(k: f32) { let s = (sens() * k).clamp(0.05, 20.0); SENS.store(s.to_bits(), Relaxed); let _ = std::fs::write(file(), format!("{s:.3}")); l!("MOUSE sensitivity {s:.2}"); }
+pub fn faster(k: f32) { let s = (sens() * k).clamp(0.05, 20.0); SENS.store(s.to_bits(), Relaxed); pages::settle(&file(), format!("{s:.3}")); l!("MOUSE sensitivity {s:.2}"); }
 pub unsafe fn listen(h: P) { if RegisterRawInputDevices(&Raw { page: 1, usage: 2, flags: 0, h }, 1, 16) == 0 { l!("MOUSE not available: {}", GetLastError()); } }
 /// Room for a few bytes of code of ours, near enough to the game for a short jump.
 pub unsafe fn room(base: usize) -> P { let mut c: P = std::ptr::null_mut(); let mut a = (base & !0xffff) - 0x1_0000; while c.is_null() && a > base.saturating_sub(0x7000_0000) { c = VirtualAlloc(a as P, 0x1000, 0x3000, 0x40); a -= 0x1_0000; } c }

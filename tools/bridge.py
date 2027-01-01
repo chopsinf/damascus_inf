@@ -147,7 +147,7 @@ def dial(where, port):
 PARTY = os.environ.get('D1_PARTY') == '1'      # started by tools/party.py beside a running game: numbers are bound only while somebody has them, orders come in at stdin, and every line with an @ is news for it
 DIRECT = os.environ.get('D1_DIRECT', '1') == '1'      # the host's word: may friends be told where this PC is, for a shorter line? With a tunnel that stays hidden unless the person wants it (tools/party.py)
 if PARTY: SPEAKS = 4; SKILL = 3; ROSTER, BYE, WHERE, LOGS, CARRY, TEAM = 8, 9, 10, 11, 12, 13; KEEP += (LOGS, CARRY, TEAM); import logbox, starkeys, fireteams, botnames      # 4: what somebody is called on a star is the star's word, and every PC keeps to it (31 Dec 2026). The host may have any number; a kit from before waits for number 1 for ever, so it is told instead
-import numbering; HELPERS = numbering.BOTS; NOGAME = PARTY and os.environ.get('D1_NO_GAME') == '1'      # the numbers of bots. NOGAME: this host is a computer without the game (mac/host.py), so one of the guests may bring the party's bots
+import patient, numbering; HELPERS = numbering.BOTS; NOGAME = PARTY and os.environ.get('D1_NO_GAME') == '1'      # the numbers of bots. NOGAME: this host is a computer without the game (mac/host.py), so one of the guests may bring the party's bots
 OWN_BOTS = lambda: bool(os.environ.get('D1_OWN_BOTS'))      # .. unless it has some itself (mac/crew_mac.py)
 def tell(**k): print('@' + json.dumps(k), flush=True)
 def say(*a): print(time.strftime('%H:%M:%S'), *a, flush=True)
@@ -592,7 +592,7 @@ def addresses(guests, what='people'):
             except OSError: return False
             finally: x.close()
         return True
-    l = guests if os.name == 'nt' and not os.environ.get('D1_ADDRESSES') else tuple(n for n in guests if has(n)); say(f'room for {len(l)} {what}' + (f'; {len(guests) - len(l)} more after "sudo sh mac/autostart.sh" and a new start' if len(l) < len(guests) else '')); return l
+    l = guests if os.name == 'nt' and not os.environ.get('D1_ADDRESSES') else tuple(n for n in guests if has(n)); say(f'room for {len(l)} {what}' + (f'; {len(guests) - len(l)} more only with more addresses: sudo sh mac/autostart.sh, then ./star restart' if len(l) < len(guests) else '')); return l
 def host(port, mine, guests, codes, also=0):
     if PARTY: guests = addresses(guests); n = os.environ.get('D1_CARRIED', ''); mine = (mine[0], *addresses(mine[1:], 'bots')[:int(n) if n.isascii() and n.isdigit() else numbering.CARRIED]); NOGAME and say(f'{len(mine) - 1} bots are dealt out')      # what is dealt out is only a part of what there are numbers for
     friends = Friends()
@@ -838,15 +838,20 @@ def host(port, mine, guests, codes, also=0):
 class Full(OSError): pass
 class Friends:
     """user/friends.txt for the roster in the game (pages.rs): number, name, on the line now (1 or 0). Who was here once stays in it. While somebody is on the line the file is written again every ten seconds: an old one means nobody is."""
-    def __init__(s): s.file = os.environ.get('D1_FRIENDS') or os.path.join('user', 'friends.txt'); s.lock = threading.Lock(); s.on = set(); s.all = s.read(); threading.Thread(target=s.keep, daemon=True).start()
+    def __init__(s): s.file = os.environ.get('D1_FRIENDS') or os.path.join('user', 'friends.txt'); s.lock = threading.Lock(); s.on = set(); s.all = {}; s.known = False; s.read(); threading.Thread(target=s.keep, daemon=True).start()
     def read(s):
+        """Whoever is in the file already; those who came meanwhile stay. Refused: known stays False, and nothing is written over it."""
         try:
-            with open(s.file, encoding='utf-8') as h: return {w[0]: w[1] for l in h if len(w := l.rstrip('\n').split('\t')) == 3}
-        except OSError: return {}
+            with patient.look(s.file) as h: s.all = {**{w[0]: w[1] for l in h if len(w := l.rstrip('\n').split('\t')) == 3}, **s.all}
+        except FileNotFoundError: pass
+        except OSError: return
+        s.known = True
     def write(s):
+        s.known or s.read()
+        if not s.known: return
         try:
             with open(s.file + '.new', 'w', encoding='utf-8') as h: h.write(''.join(f'{k}\t{n}\t{int(k in s.on)}\n' for k, n in sorted(s.all.items(), key=lambda x: (x[0] not in s.on, x[1].lower()))))
-            os.replace(s.file + '.new', s.file)
+            patient.put(s.file + '.new', s.file)
         except OSError: pass
     def seen(s, who, name, on):
         if not name: return
@@ -855,9 +860,11 @@ class Friends:
         while True:
             time.sleep(10)
             with s.lock: s.on and s.write()
+NAMED = ['']
 def own_name():
     try:
-        with open(os.environ.get('D1_PLAYERFILE') or os.path.join('user', 'player.json'), encoding='utf-8') as h: return clean_name(json.load(h).get('name', '').encode())
+        with patient.look(os.environ.get('D1_PLAYERFILE') or os.path.join('user', 'player.json')) as h: NAMED[0] = clean_name(json.load(h).get('name', '').encode()); return NAMED[0]
+    except PermissionError: return NAMED[0]
     except (OSError, ValueError, AttributeError): return ''
 def own_wish():
     """user/friend.txt: does the host want their friends with or against them? Nothing chosen: with."""
@@ -1152,13 +1159,15 @@ def join_party(l, code, me, hole):
     end('failed', now['why'] or 'silent')
 def todays(f):
     """The code of this evening, 12 hours the same: when the host's game stops and starts again, the friends' PCs come back by themselves instead of asking for a new invitation. Delete the file to shut everybody out."""
+    keep = True
     try:
-        with open(f, encoding='utf-8') as h: at, code = h.read().split()
+        with patient.look(f) as h: at, code = h.read().split()
         if 0 <= time.time() - int(at) < 43200 and re.fullmatch(f'[{LETTERS}]{{5}}(-[{LETTERS}]{{5}}){{3}}', code): return code
+    except PermissionError: keep = False      # refused: a code for this time only, the file stays
     except (OSError, TypeError, ValueError): pass
     code = '-'.join(''.join(secrets.choice(LETTERS) for _ in range(5)) for _ in range(4))
     try:
-        if f: open(f, 'w', encoding='utf-8').write(f'{int(time.time())} {code}')
+        if f and keep: open(f, 'w', encoding='utf-8').write(f'{int(time.time())} {code}')
     except OSError: pass
     return code
 def main():

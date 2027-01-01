@@ -3,7 +3,7 @@
 In: user/chat.out, a line each `team|all TAB text`, from the box in the game (shim/src/chat.rs), or near.py "say" from the bots' heads (tools/words.py). Out: user/chat.txt, the last lines: number, ms, scope, mate|foe|me, name, text.
 A team line goes only to the servers of that team; who is on which the match's host knows ("teams"). Without a match, or alone against all, everybody gets it."""
 import base64, collections, json, os, threading, time
-import near, objects
+import patient, near, objects
 LINES = collections.deque(maxlen=40); LOCK = threading.Lock(); COUNT = [0]; ASKED = [0.0, {}]; LONGEST = 120; RECENT = collections.deque(maxlen=60); HEARD = collections.deque(maxlen=30)      # thirty lines in ten seconds is nobody typing
 def clean(t): return " ".join("".join(c if c.isprintable() else " " for c in str(t)).split())[:LONGEST]
 def name():
@@ -72,5 +72,5 @@ def poll(d, log=print):
     if not os.path.exists(f): return
     try: os.replace(f, f + ".now")
     except OSError: return      # being written
-    with open(f + ".now", encoding="utf-8", errors="replace") as h: l = h.read().splitlines()
+    with patient.look(f + ".now", errors="replace") as h: l = h.read().splitlines()
     for x in l[-5:]: s, _, t = x.partition("\t"); send(s, t, log)

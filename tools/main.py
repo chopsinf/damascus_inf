@@ -4,7 +4,7 @@ It talks to the exe in lines: PROGRESS percent text | NOTE text | OPEN folder-or
     app/ is R here, the folder above it is where the person puts the two folders of the game. Made here: game/made (both put together, tools/gamefiles.py), game/mount (a link to it), run/, user/, logs/, and the names and pictures in server/data.
 For tests: D1_NET, D1_NOBOX=1 (no message boxes), D1_ONLY_PREPARE=1 (stops before the game)."""
 import _winapi, ctypes, hashlib, json, os, re, secrets, shutil, subprocess, sys, threading, time, traceback; from ctypes import wintypes as w; from pathlib import Path
-R = Path(__file__).resolve().parent.parent; OUT = R.parent; U = R / 'user'; RUN = R / 'run'; EXE = 'tiger_release_final.exe'; sys.path.append(str(R / 'server')); import numbering; PEOPLE = numbering.OLD; NET = f"127.0.{os.environ.get('D1_NET', '0')}."; HIDDEN = 0x08000000
+R = Path(__file__).resolve().parent.parent; OUT = R.parent; U = R / 'user'; RUN = R / 'run'; EXE = 'tiger_release_final.exe'; sys.path.append(str(R / 'server')); import patient, numbering; PEOPLE = numbering.OLD; NET = f"127.0.{os.environ.get('D1_NET', '0')}."; HIDDEN = 0x08000000
 VC2012 = 'https://www.microsoft.com/download/details.aspx?id=30679'
 class Stop(Exception):
     """Something only the person can put right. open: a folder or a page that helps."""
@@ -15,13 +15,22 @@ def log(*a):
 def say(kind, t=''): log(kind, t); print(kind, str(t).replace('\r', '').replace('\n', '\\n'), flush=True)
 def progress(n, t): say('PROGRESS', f'{int(n)} {t}')
 def put(f, t):
-    n = Path(str(f) + '.new'); n.write_text(t, encoding='utf-8'); os.replace(n, f)
-def load(f, other=None):
-    try: return json.loads(Path(f).read_text(encoding='utf-8'))
+    n = Path(str(f) + '.new'); n.write_text(t, encoding='utf-8'); patient.put(n, f)
+def held(f): return Stop(f'Another program holds this file, so it cannot be read:\n{f}\n\nNothing was changed. Close what has it open (or start the PC anew), then start damascus_inf.exe again.', Path(f).parent)
+def firm(do, *a):
+    """What writes a new file when there is none (tools/party.py). One that is there and stays refused ends the start, with words."""
+    try: return do(*a)
+    except PermissionError as e: raise held(e.filename or U)
+def load(f, other=None, firm=False):
+    """firm: one that is there and stays refused is an error, never `other`: what comes after would write a new one in its place."""
+    try: return json.loads(patient.calm(Path(f).read_text, encoding='utf-8'))
+    except PermissionError:
+        if firm: raise held(f)
+        return other
     except (OSError, ValueError): return other
 def place(f, b):
     """A new file under the old name, never into the old one: run2 .. of the test players hold the same files under a second name (tools/crew.py, LINKED)."""
-    n = Path(str(f) + '.new'); n.write_bytes(b); os.replace(n, f)
+    n = Path(str(f) + '.new'); n.write_bytes(b); patient.put(n, f)
 def sha(p):
     with open(p, 'rb') as f: return hashlib.file_digest(f, 'sha256').hexdigest()
 
@@ -128,10 +137,10 @@ PLAYED = ('account.json', 'account.json.broken-*', 'account.before-estate.json',
 def account():
     """The account, made once. Somebody new is asked by the start window how they want to begin (launcher/src/ask.rs; the user, 30 Dec 2026): with a Guardian of their own from the first mission, or with the three finished ones. What is there is never touched nor asked about; when it cannot be read, or is gone although somebody has played here, nothing is made in its place."""
     f = U / 'account.json'
-    if isinstance(load(f), dict): return
+    if isinstance(load(f, firm=True), dict): return
     if l := [p.name for n in PLAYED for p in U.glob(n)]: log('no account, but', l); raise Stop(f'Your characters could not be read. The file with them is {"damaged" if f.exists() else "missing"}:\n{f}\n\nNothing was changed. If you have a copy of this file, put it back there; the folder opens now.\n\nIf you want to begin anew instead: give the folder "user" another name, then start damascus_inf.exe again.', U)
     how = {'0': 'blank'}.get(os.environ['READY'], 'ready') if 'READY' in os.environ else ask() if os.environ.get('D1_ASKS') == '1' else 'ready'      # READY: tests. Without a window that can ask (an exe from before 1.0.0 that has just updated itself, tools without one) the three, as before
-    base = load(R / 'start' / 'account.json')
+    base = load(R / 'start' / 'account.json', firm=True)
     if how != 'ready': import starter; base = starter.blank(base)      # nobody in it: the game makes a character with you
     if how == 'new': base['fresh'] = 1      # and that one begins at the beginning (server/objects.py create)
     if not any((U / n).exists() for n in ('lineup.txt', 'crew.txt')): put(U / 'lineup.txt', 'both')      # somebody new has bots from the start (the user, 29 Dec 2026)
@@ -144,10 +153,10 @@ def ask():
 def person():
     """Number, account and name of this install, made once; a newer release leaves them alone."""
     account(); n = 'player.json'
-    if load(U / n) is None:
+    if load(U / n, firm=True) is None:
         if (U / n).exists(): os.replace(U / n, U / (n + f'.broken-{int(time.time())}'))
         shutil.copyfile(R / 'start' / n, U / (n + '.new')); os.replace(U / (n + '.new'), U / n)
-    try: import party; return party.identity(str(U)), party.number(str(U)), party
+    try: import party; return firm(party.identity, str(U)), firm(party.number, str(U)), party
     except ImportError as e:
         log('without party.py:', e); f = U / 'number.txt'; n = f.read_text().strip() if f.exists() else ''
         if not n.isdigit() or int(n) not in numbering.PEOPLE: n = str(secrets.choice(PEOPLE)); put(f, n)
@@ -228,7 +237,7 @@ def play(who, me, party, join=''):
     if party:
         try: import crew as c; crew = c.Crew(str(R), me, lambda *a: log('CREW', *a))
         except Exception as x: log('without test players:', repr(x))
-        p = party.Party(str(U), me, log, crew); join.strip() and p.do('join ' + join); p.start()
+        p = firm(party.Party, str(U), me, log, crew); join.strip() and p.do('join ' + join); p.start()
     mail = None
     if b and p and not os.environ.get('D1_NOBOX'):
         import logbox; mail = logbox.Mail(b, p, R / 'reports').start()      # reports go to the star by themselves
@@ -277,7 +286,7 @@ def main():
     if os.environ.get('D1_ONLY_PREPARE'): return progress(100, 'Ready.')
     join = ''
     while (join := play(who, me, party, join)):
-        me = party.number(str(U)) if party else me; log('again, as player', me)
+        me = firm(party.number, str(U)) if party else me; log('again, as player', me)
         for _ in range(60):      # until the ports of the old one are free
             if not together.taken(NET + str(me)): break
             time.sleep(.5)

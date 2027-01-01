@@ -396,8 +396,10 @@ pub fn again() { touch(); }
 /// Name, clan and clan tag, and how long each may be. They live in user/player.json, which the server writes (order "you").
 const FOLDS: [(&str, &str); 6] = [("Keys", "what every key and mouse button does"), ("Mouse", "sensitivity, aiming, holding or toggling"), ("Look", "how fast the stick turns the view, its curve, inverting"), ("Dead zones", "of both sticks, with a picture of them"), ("Triggers and vibration", "where they begin and end, how strong"), ("Buttons", "what every button of the controller does")];
 const YOU: [(&str, usize); 3] = [("Name", 15), ("Clan", 26), ("Clan tag", 4)];
+static MINE: Mutex<Option<String>> = Mutex::new(None);      // player.json as it was last read
+fn known() -> bool { let r = calm(&worn_file("player.json")); if gone(&r) { return true } if let Ok(t) = r { *MINE.lock().unwrap() = Some(t); } MINE.lock().unwrap().is_some() }
 fn me() -> [String; 3] {
-    let t = std::fs::read_to_string(worn_file("player.json")).unwrap_or_default(); let get = |k: &str| { let Some(i) = t.find(&format!("\"{k}\"")) else { return String::new() }; let r = &t[i + k.len() + 2..]; let Some(a) = r.find('"') else { return String::new() }; let mut o = String::new(); let mut c = r[a + 1..].chars();
+    let r = calm(&worn_file("player.json")); let t = if gone(&r) { String::new() } else { if let Ok(t) = r { *MINE.lock().unwrap() = Some(t); } MINE.lock().unwrap().clone().unwrap_or_default() }; let get = |k: &str| { let Some(i) = t.find(&format!("\"{k}\"")) else { return String::new() }; let r = &t[i + k.len() + 2..]; let Some(a) = r.find('"') else { return String::new() }; let mut o = String::new(); let mut c = r[a + 1..].chars();
         while let Some(x) = c.next() { match x { '"' => break, '\\' => match c.next() { Some('u') => { let h: String = c.by_ref().take(4).collect(); if let Some(x) = u32::from_str_radix(&h, 16).ok().and_then(char::from_u32) { o.push(x); } } Some(x) => o.push(x), None => break }, x => o.push(x) } } o };
     [user::own(), get("clan"), get("tag")]
 }
@@ -521,12 +523,21 @@ fn smaller(f: &mut std::fs::File, i: usize, n: i32) -> Option<Small> { use std::
 /// Disc: middle, half width, inside, ring and its width. Pic: number, corner, size, strength of 255.
 #[derive(Clone, PartialEq)] enum Op { Box([f32; 4], [u8; 3]), Text(f32, f32, usize, [u8; 3], i32, String), Disc(f32, f32, f32, [u8; 3], [u8; 3], f32), Pic(usize, f32, f32, f32, u32), Ring(f32, f32), Live(f32, f32, f32, [u8; 3]) }      // x, middle, size, colour, -1 left 0 middle 1 right
 const DARK: [u8; 3] = [22, 30, 38]; const ROW: [u8; 3] = [38, 50, 61]; const HOT: [u8; 3] = [74, 96, 114]; const LINE: [u8; 3] = [116, 134, 148]; const SHADE: [u8; 3] = [0, 0, 1]; const DEEP: [u8; 3] = [0, 0, 2]; const EDGE: [u8; 3] = [255, 255, 254]; const CORNER: [u8; 3] = [74, 172, 245]; const WHITE: [u8; 3] = [235, 240, 243]; const GREY: [u8; 3] = [182, 198, 208]; const EXOTIC: [u8; 3] = [206, 174, 51]; const LEGEND: [u8; 3] = [82, 47, 100]; const ACTIVE: [u8; 3] = [63, 126, 170]; const FAINT: [u8; 3] = [206, 218, 225]; const TIP: [u8; 3] = [12, 16, 21]; const GOLD: [u8; 3] = [222, 196, 92];
+/// Windows refuses a file for a moment while another program puts a new one in its place: that is not "empty" (server/patient.py).
+pub fn calm(f: &str) -> std::io::Result<String> { tried(3, || std::fs::read_to_string(f)) }      // three short looks: pages are drawn on the way
+pub fn tried<T>(most: u32, f: impl Fn() -> std::io::Result<T>) -> std::io::Result<T> { let mut n = 0; loop { match f() { Err(e) if n < most && matches!(e.raw_os_error(), Some(5 | 32)) => { n += 1; std::thread::sleep(std::time::Duration::from_millis(5)) } r => return r } } }
+pub fn gone<T>(r: &std::io::Result<T>) -> bool { r.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) }
+/// The person's settings (keys, pad, mouse, picture): a file that is there and stays refused is not written over in this run, or the first change would put the defaults in its place.
+static REFUSED: Mutex<Vec<String>> = Mutex::new(vec![]);
+pub fn settings(f: &str) -> Option<String> { let r = tried(40, || std::fs::read_to_string(f)); if r.is_err() && !gone(&r) { l!("SETTINGS refused, they count as new and are not written: {}", f.rsplit('\\').next().unwrap_or("")); REFUSED.lock().unwrap().push(f.into()); } r.ok() }
+pub fn settle(f: &str, t: String) { if !REFUSED.lock().unwrap().iter().any(|x| x == f) { let _ = std::fs::write(f, t); } }
 fn worn_file(n: &str) -> String { format!("{}\\{n}", env("D1_USER").unwrap_or(".".into())) }
 /// What is made of a file the server writes: read again when it has changed, and looked at most every 60 ms (it was read for every movement of the cursor).
 type Kept<T> = Mutex<Option<(std::time::Instant, Option<std::time::SystemTime>, std::sync::Arc<T>)>>;
 fn kept<T>(at: &Kept<T>, n: &str, make: impl Fn(&str) -> T) -> std::sync::Arc<T> {
     let mut g = at.lock().unwrap(); if let Some(k) = g.as_ref() { if k.0.elapsed().as_millis() < if mem::blind() { 1000 } else { 60 } { return k.2.clone() } } let f = worn_file(n); let stamp = std::fs::metadata(&f).and_then(|m| m.modified()).ok(); let now = std::time::Instant::now();
-    if let Some(k) = g.as_mut() { if k.1 == stamp { k.0 = now; return k.2.clone() } } let v = std::sync::Arc::new(make(&std::fs::read_to_string(&f).unwrap_or_default())); *g = Some((now, stamp, v.clone())); v
+    if let Some(k) = g.as_mut() { if k.1 == stamp { k.0 = now; return k.2.clone() } } let t = std::fs::read_to_string(&f); let no = t.as_ref().is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound); if let (true, Some(k)) = (no, g.as_mut()) { k.0 = now; return k.2.clone() }      // refused for a moment: what was there stays, and it is looked at again
+    let v = std::sync::Arc::new(make(&t.unwrap_or_default())); *g = Some((now, stamp.filter(|_| !no), v.clone())); v
 }
 /// loadouts.txt, kept by the server: name, worn now?, what is in it.
 struct Set { name: String, on: bool, what: String, of: Vec<u32> } static SETS: Kept<Vec<Set>> = Mutex::new(None);
@@ -573,12 +584,13 @@ fn hex8(t: &str) -> [u8; 8] { std::array::from_fn(|i| t.get(2 * i..2 * i + 2).an
 fn book() -> std::sync::Arc<Book> {
     static RUNS: AtomicBool = AtomicBool::new(false); static LOOKED: Mutex<Option<std::time::Instant>> = Mutex::new(None); let have = BOOK.lock().unwrap().clone();
     if let Ok(mut t) = LOOKED.try_lock() { if t.is_none_or(|t| t.elapsed().as_millis() >= 60) { *t = Some(std::time::Instant::now()); drop(t); let stamp = std::fs::metadata(worn_file("builder.txt")).and_then(|m| m.modified()).ok();
-        if stamp.is_some() && have.as_ref().is_none_or(|b| b.stamp != stamp) && !RUNS.swap(true, Relaxed) { std::thread::spawn(|| { let b = std::panic::catch_unwind(read_book); if let Ok(b) = b { *BOOK.lock().unwrap() = Some(std::sync::Arc::new(b)); } RUNS.store(false, Relaxed); touch(); }); } } }
+        if stamp.is_some() && have.as_ref().is_none_or(|b| b.stamp != stamp) && !RUNS.swap(true, Relaxed) { std::thread::spawn(|| { let b = std::panic::catch_unwind(read_book); if let Ok(Some(b)) = b { *BOOK.lock().unwrap() = Some(std::sync::Arc::new(b)); } RUNS.store(false, Relaxed); touch(); }); } } }
     have.unwrap_or_default()
 }
-fn read_book() -> Book {
+/// None: refused, and the one there was stays.
+fn read_book() -> Option<Book> {
     let f = worn_file("builder.txt"); let stamp = std::fs::metadata(&f).and_then(|m| m.modified()).ok();
-    let mut b = Book { stamp, ..Default::default() }; for l in std::fs::read_to_string(&f).unwrap_or_default().lines() { let w: Vec<&str> = l.split('\t').collect(); match w.as_slice() {
+    let t = match calm(&f) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => return None, t => t.unwrap_or_default() }; let mut b = Book { stamp, ..Default::default() }; for l in t.lines() { let w: Vec<&str> = l.split('\t').collect(); match w.as_slice() {
         ["O", _, n, st, tx, i] => b.opts.push(Opt { name: n.to_string(), stats: pairs(st), text: tx.to_string(), pic: i.parse().ok() }),
         ["I", c, p, r, kind, el, era, st, q, on, n, pi] => b.items.push(Item { content: c.parse().unwrap_or(0), place: p.parse().unwrap_or(99), rare: match *r { "exotic" => EXOTIC, "legendary" => LEGEND, "rare" => [80, 118, 163], "uncommon" => [54, 111, 66], _ => [120, 116, 110] }, kind: kind.to_string(), element: if *el == "-" { String::new() } else { el.to_string() }, year: era.bytes().next().unwrap_or(b'0').saturating_sub(b'0'), stats: pairs(st), seeds: hex8(q), on: on.bytes().collect(), name: n.to_string(), pic: pi.parse().ok(), nodes: vec![], words: String::new(), find: String::new(), ways: None, best: [0; 8] }),
         ["W", _, l] => b.ways.push(l.split(';').filter_map(|w| { let v: Vec<i32> = w.split(',').filter_map(|x| x.parse().ok()).collect(); (v.len() == 6).then(|| Way { z: [v[0], v[1], v[2]], seed: v[3], value: v[4], node: v[5] }) }).collect()),
@@ -586,7 +598,7 @@ fn read_book() -> Book {
         ["T", t] => if let Some(i) = b.items.last_mut() { i.words = t.to_string(); },
         ["N", j, sd, top, g, o] => if let Some(i) = b.items.last_mut() { i.nodes.push(Node { at: j.parse().unwrap_or(0), seed: sd.parse().unwrap_or(255), top: top.parse().unwrap_or(0), group: g.parse().unwrap_or(0), opts: o.split(',').filter_map(|x| x.parse().ok()).collect() }); }, _ => {} } }
     let n = b.opts.len(); for (k, i) in b.items.iter_mut().enumerate() { for x in &mut i.nodes { x.opts.retain(|o| *o < n); } i.nodes.retain(|x| !x.opts.is_empty()); b.at.entry(i.content).or_insert(k); i.find = [&i.name, &i.kind, &i.element, rarity(i.rare)].into_iter().chain(i.nodes.iter().flat_map(|x| x.opts.iter().map(|o| b.opts[*o].name.as_str()))).collect::<Vec<_>>().join("\n").to_lowercase(); }
-    l!("PAGES builder: {} items, {} perks", b.items.len(), n); b
+    l!("PAGES builder: {} items, {} perks", b.items.len(), n); Some(b)
 }
 /// What the character has: item, seed bytes, nodes, whether it is worn, (1) locked, (2) in the vault, the three stats, its Light.
 struct Own { content: u32, seeds: Option<[u8; 8]>, on: Vec<u8>, worn: bool, lock: bool, vault: bool, three: Option<[i32; 3]>, light: Option<i32> } static OWNS: Kept<Vec<Own>> = Mutex::new(None);
@@ -1082,7 +1094,7 @@ unsafe fn act(a: Act, s: &mut State) {
         Act::Name(n) => { s.rename = Some((n.clone(), n)); s.typing = Some(NAME); s.said.clear(); }
         Act::Tell(0) => s.typing = Some(TELL), Act::Tell(4) => report::make(), Act::Tell(5) => report::folder(), Act::Tell(n) => if let Ok(mut f) = report::FORM.lock() { let l = report::SORTS.len(); match n { 1 => f.sort = (f.sort + l - 1) % l, 2 => f.sort = (f.sort + 1) % l, _ => f.picture ^= true } },
         Act::Copy(i) => { let l = invite(); let t = if i == 9 { l.first().zip(l.last()).map(|(a, c)| format!("{} {}", a.1, c.1)) } else { l.get(i as usize - 1).map(|x| x.1.clone()) }; COPIED.store(if t.is_some_and(|t| copy(&t)) { i } else { 0 }, Relaxed); touch(); }
-        Act::Fold(i) => s.fold = if s.fold == Some(i) { None } else { Some(i) }, Act::Type(i) => { if s.me.is_none() { s.me = Some(me()); } s.typing = Some(i); s.said.clear(); } Act::Put(c) => { if let (Some(i), Some(l)) = (s.typing, s.me.as_mut()) { if l[i].chars().count() < YOU[i].1 { l[i].push(c); } } } Act::Find | Act::Slot(_) | Act::Cat(_) | Act::Other | Act::Kind(_) | Act::Year(_) | Act::Turn(_) | Act::Item(_) | Act::Roll(..) | Act::Stat(..) | Act::Light(_) | Act::Make(_) | Act::Bars | Act::Bar(..) | Act::Most | Act::Spread | Act::Back => {} Act::Bots(d) => next_way(d), Act::Stats(i, d) => stats::turn(i, d), Act::Party(i, d) => friends::act(i, d, sure.as_deref() == Some("leave"), s), Act::Friend(d) => { let w = (teams::wish() as i32 + d).rem_euclid(3) as usize; let _ = std::fs::write(teams::file(), ["any", "with", "against"][w]); }
+        Act::Fold(i) => s.fold = if s.fold == Some(i) { None } else { Some(i) }, Act::Type(i) => { if s.me.is_none() && known() { s.me = Some(me()); } if s.me.is_some() { s.typing = Some(i); s.said.clear(); } else { s.said = "Your name cannot be read just now. Please try again.".into(); } } Act::Put(c) => { if let (Some(i), Some(l)) = (s.typing, s.me.as_mut()) { if l[i].chars().count() < YOU[i].1 { l[i].push(c); } } } Act::Find | Act::Slot(_) | Act::Cat(_) | Act::Other | Act::Kind(_) | Act::Year(_) | Act::Turn(_) | Act::Item(_) | Act::Roll(..) | Act::Stat(..) | Act::Light(_) | Act::Make(_) | Act::Bars | Act::Bar(..) | Act::Most | Act::Spread | Act::Back => {} Act::Bots(d) => next_way(d), Act::Stats(i, d) => stats::turn(i, d), Act::Party(i, d) => friends::act(i, d, sure.as_deref() == Some("leave"), s), Act::Friend(d) => { let w = (teams::wish() as i32 + d).rem_euclid(3) as usize; let _ = std::fs::write(teams::file(), ["any", "with", "against"][w]); }
         Act::Drop(n) => if sure == Some(format!("d{n}")) { order(&format!("drop {n}")); s.said = "One moment ...".into(); } else { s.sure = Some(format!("d{n}")); s.sure_at = Some(std::time::Instant::now()); } }
 }
 /// The Light in an order, only where somebody chose less.
@@ -1239,3 +1251,13 @@ impl Coming {
     for (n, page, s) in l { if !want.is_empty() && !want.iter().any(|w| n.starts_with(w.as_str())) { continue } let ops = layout(page, &s).0; let [bw, bh] = [k as i32, (k * 9 / 16) as i32]; let mut b = vec![]; for go in 0..2 { b = [38u8, 50, 60, 255].repeat((bw * bh) as usize); paint(&mut b, [0, 0, bw, bh], k as f32 / 1920.0, &ATLAS.lock().unwrap(), &ops); if go == 0 { wait(); } }
         let mut f = format!("P6 {bw} {bh} 255\n").into_bytes(); f.extend(b.chunks(4).flat_map(|c| [c[0], c[1], c[2]])); std::fs::write(format!("{d}/{n}.ppm"), f).unwrap(); } }
 #[cfg(test)] mod names { use super::told; #[test] fn once_each() { let mut l = vec![]; assert!(told(&mut l, b"TRIALS OF OSIRIS", 7) && !told(&mut l, b"TRIALS OF OSIRIS", 7) && told(&mut l, b"TRIALS OF OSIRIS", 3) && told(&mut l, b"CONTROL", 7) && !told(&mut l, b"TRIALS OF OSIRIS", 3)); } }
+#[cfg(test)] mod refused {
+    use std::os::windows::fs::OpenOptionsExt;
+    /// A settings file that somebody holds: waited for when it is short, and never written over when it is long.
+    #[test] fn a_refused_file_is_not_an_empty_one() {
+        let d = std::env::temp_dir().join(format!("refused-{}", std::process::id())); std::fs::create_dir_all(&d).unwrap(); let f = d.join("keys.txt").to_string_lossy().into_owned(); let hold = |f: &str| std::fs::OpenOptions::new().read(true).share_mode(0).open(f).unwrap();
+        super::settle(&f, "one".into()); let h = hold(&f); let t = std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(60)); drop(h) }); assert_eq!(super::settings(&f).as_deref(), Some("one")); t.join().unwrap(); super::settle(&f, "two".into()); assert_eq!(std::fs::read_to_string(&f).unwrap(), "two");
+        let g = d.join("pad.txt").to_string_lossy().into_owned(); assert_eq!(super::settings(&g), None); super::settle(&g, "new".into()); assert_eq!(std::fs::read_to_string(&g).unwrap(), "new");      // none there: made
+        let h = hold(&g); assert_eq!(super::settings(&g), None); drop(h); super::settle(&g, "defaults".into()); assert_eq!(std::fs::read_to_string(&g).unwrap(), "new"); let _ = std::fs::remove_dir_all(&d);
+    }
+}

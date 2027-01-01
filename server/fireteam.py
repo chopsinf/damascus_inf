@@ -4,7 +4,7 @@ Family 7 of a person: how to reach the fireteam they are in. The game asks for i
 Family 6 of a person: who is in that fireteam, for the panel of somebody's details. Layouts, KEY and the order of the 78 bytes: Destiny 1 Preservation Project / Project Tiger (d1-responder/src/party.rs, d1-account/src/families/fireteam.rs, GPL-2.0-or-later).
 Everything in family 7 comes out of the console session the leader's game wrote itself (shim/src/mps.rs, near.py mps). The 78 bytes hold the key of the connection: they go to whoever joins, never into a log."""
 import json, re, struct, time
-import near
+import patient, near
 ON = near.os.environ.get("D1_FIRETEAM") == "1"; SILO = 0x5001; LETTERS = "0123456789abcdefghijklmnopqrstuv"      # SILO: field 5 of our sign-on (1) | 0x5000; the game says 20481 in every log
 MINE = ["", False]      # the console session our game's party has, as its shim says it, and whether it is in orbit
 def record(t):
@@ -30,7 +30,7 @@ def leader():
 def names():
     """{number: name} of everybody on the star."""
     try:
-        with open(near.party_file(), encoding="utf-8") as h: return {int(w[1]): w[2] for w in (x.rstrip("\r\n").split("\t") for x in h) if w[0] == "person" and len(w) >= 5 and w[1].isdigit()}
+        with patient.look(near.party_file(), wait=.3) as h: return {int(w[1]): w[2] for w in (x.rstrip("\r\n").split("\t") for x in h) if w[0] == "person" and len(w) >= 5 and w[1].isdigit()}
     except (OSError, ValueError): return {}
 def mates():
     """{number: name} of our fireteam, ourselves included, the leader first. Not those who are only on their way into it."""

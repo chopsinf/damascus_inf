@@ -2,7 +2,7 @@
 """Account data as the game's replicated objects. The game subscribes to (family, root); the server pushes objects of that family.
 Layouts from the reference project (ps4/design/queuez-replication.md, crates/d1-bap/src/lib.rs, GPL-2.0-or-later); this is a rewrite."""
 import threading, json, os, struct, time, unicodedata
-import light as rules
+import patient, light as rules
 ESTATE = "1" in (os.environ.get("D1_ESTATE"), os.environ.get("D1_BEGINNING"))      # things with numbers of their own, money and every vendor's sales, the collections, quests of all vendors, the weekly things, a Trials card one can throw away. Without it everything is as it was before; a character from the beginning (story.py) needs it
 ACCOUNT_TYPE, PROFILE_TYPE = 0x6B30D2B4, 0x003BC6E5   # build 56578
 ROSTER_TYPE, CHARACTER_TYPE = 0xA2AC2C74, 0x3431F1BA
@@ -191,10 +191,14 @@ def clan_in(b):
         if not take(1): raise ValueError("no clan card")
         o.append("".join(chr(c) for c in [take(16) ^ 0x8000 for _ in range(k)] if c))
     return tuple(o)
-def player_file():
+PLAYER = [{}]
+def player_file(sure=False):
     """user/player.json: {"name": gamertag, "clan": up to 26 characters, "tag": up to 4, "emblem": content index}. Resurrectionist is 1536."""
     try:
-        with open(os.path.join(os.environ["D1_USER"], "player.json"), encoding="utf-8") as h: return json.load(h)
+        with patient.look(os.path.join(os.environ["D1_USER"], "player.json")) as h: PLAYER[0] = json.load(h); return dict(PLAYER[0])
+    except PermissionError:
+        if sure: raise      # whoever writes it afterwards: a file that could not be read is not written over
+        return dict(PLAYER[0])      # what was known
     except (KeyError, OSError, ValueError): return {}
 if player_file().get("emblem"): SWAP[12] = (int(player_file()["emblem"]), 0xD10000000000030F)
 # D1_ICONS=2948,3012: show these items' icons in the gear slots of the character screen (to find out what an item is; the figure suffers).
@@ -896,7 +900,7 @@ class Player:
         s.key, s.path, s.look, s.raw, s.settings, s.chosen, s.version, s.flags, s.gear, s.nodes = key, path, None, "", "", False, 0, [], {}, {}; s.fresh = False      # fresh: the first character made here begins at the beginning (tools/main.py account)
         s.slots, s.at, s.vault, s.loadouts, s.lock = [], 0, [], {}, threading.RLock(); s.place = 0xFFFF; s.rolls, s.ring, s.track, s.lying, s.serial, s.given, s.money, s.found = {}, [], None, {}, 0, {}, {}, []
         if path and os.path.exists(path):
-            with open(path, encoding="utf-8") as f: d = json.load(f)
+            with patient.look(path) as f: d = json.load(f)      # the thread of the connection before may be saving: refused, it ended this one
             s.fresh = bool(d.get("fresh"))
             if ESTATE and "serial" not in d: s.before(path)
             s.serial = d.get("serial", 0); s.money = dict(d.get("money", {})); s.found = list(d.get("found", [])); s.vault = list(d.get("vault", [])); s.rolls = dict(d.get("rolls", {})); s.settings = d.get("settings", ""); top = {k: d.get(k) or e for k, e in (("character", ""), ("gear", {}), ("nodes", {}), ("flags", []), ("own", []))}
@@ -1386,13 +1390,13 @@ class Player:
                     if face: s.raw, s.look = q["character"], face      # race, gender and face as well (tools/faces.py)
                     s.gear = Gear(g); s.nodes = {int(k): v for k, v in q.get("nodes", {}).items()}; SEEDS.clear(); SEEDS.update({int(k): v for k, v in q.get("seeds", {}).items()}); ROLLED.clear(); LIGHTS.clear(); EARNED.clear(); f = os.path.join(d, "player.json")
                     with open(f + ".new", "w", encoding="utf-8") as h: json.dump(q["player"], h, indent=1)
-                    os.replace(f + ".new", f); wears(s.gear); s.meet(); s.save(); say = q["player"]["name"]
+                    patient.put(f + ".new", f); wears(s.gear); s.meet(); s.save(); say = q["player"]["name"]
                 elif w == "you":      # name, clan, clan tag, from the page in the game; the emblem stays
-                    a = ([y.strip() for y in x.split("\t")] + ["", ""])[:3]; d = player_file()
+                    a = ([y.strip() for y in x.split("\t")] + ["", ""])[:3]; d = player_file(True)
                     if not 0 < len(a[0]) <= 15: raise ValueError("a name has 1 to 15 letters")
                     d.update(name=a[0], clan=a[1][:26], tag=a[2][:4]); f = os.path.join(os.environ["D1_USER"], "player.json")
                     with open(f + ".new", "w", encoding="utf-8") as h: json.dump(d, h, indent=1)
-                    os.replace(f + ".new", f)
+                    patient.put(f + ".new", f)
                 elif w != "list": raise ValueError(f"unknown order {w}")
                 ok, why = True, say
             except (ValueError, KeyError, IndexError, OSError) as e: ok, why = False, str(e)

@@ -6,12 +6,14 @@ The text holds the ways to the star, as an invitation does, and 160 random bits.
 Whoever steals starkeys.json can therefore not write down anybody's key, but could still come in with a program of their own: the file is private, and taking the key back helps against that, too.
 Files in the star's folder: starkeys.json the keys (only this module writes it), starplaces.txt the star's addresses (tools/party.py), starseats.json who had which number and when (only the bridge). None of it is ever logged."""
 import base64, json, os, re, secrets, struct, sys, time, zlib
-sys.path += [os.path.join(os.path.dirname(os.path.abspath(__file__)), *x) for x in (('..', 'server'), ())]; from aes import hkdf
+sys.path += [os.path.join(os.path.dirname(os.path.abspath(__file__)), *x) for x in (('..', 'server'), ())]; from aes import hkdf; import patient
 KEYS, PLACES, SEATS, MOST = 'starkeys.json', 'starplaces.txt', 'starseats.json', 250; LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 def folder(user=None): return os.path.abspath(user or os.environ.get('D1_USER') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'mac', 'user'))
 def read(f):
+    """{} when it is not there or damaged. One that is there and stays refused is an error: taken for empty, the next save() would throw every key away."""
     try:
-        with open(f, encoding='utf-8') as h: return json.load(h)
+        with patient.look(f) as h: return json.load(h)
+    except PermissionError: raise
     except (OSError, ValueError): return {}
 def write(f, t):
     """Whole or not at all, and for this account only (on a Mac; on Windows the folder of the user is)."""
@@ -133,15 +135,20 @@ def revoke(id, user=None):
     return bool(was)
 class Ring:
     """The bridge's side: which codes are good at this moment, and which number belongs to whom."""
-    def __init__(s, d): s.d = d; s.stamp = 0; s.keys = {}; s.off = False; s.guests = {}; s.look(); x = read(os.path.join(d, SEATS)); s.seats = {i: v for i, v in x.items() if isinstance(v, dict)} if isinstance(x, dict) else {}
+    def __init__(s, d):
+        s.d = d; s.stamp = 0; s.keys = {}; s.off = False; s.guests = {}; s.shut = False; s.look()
+        try: x = read(os.path.join(d, SEATS))
+        except OSError: x = {}; s.shut = True      # refused: who had which number is not written over
+        s.seats = {i: v for i, v in x.items() if isinstance(v, dict)} if isinstance(x, dict) else {}
     def look(s):
         """Looks at the file's date only. -> has something changed?"""
         try: st = os.stat(os.path.join(s.d, KEYS)); n = st.st_mtime_ns, st.st_size, st.st_ino
         except OSError: n = None
         if n == s.stamp: return False
-        k = read(os.path.join(s.d, KEYS)) if n else {}
+        try: k = read(os.path.join(s.d, KEYS)) if n else {}; l = all_(s.d)
+        except OSError: return False      # as below
         if n and not (isinstance(k, dict) and isinstance(k.get('keys'), dict)): return False      # there, but not to be read just now: what was good stays good, and the next look tries again
-        s.stamp = n; s.off = isinstance(k, dict) and k.get('names') == 'off'; s.keys = all_(s.d)
+        s.stamp = n; s.off = isinstance(k, dict) and k.get('names') == 'off'; s.keys = l
         if s.keys and fill(s.d, dict(s.keys)):      # keys from before there were names: each gets one now, and keeps it
             try: change(next(iter(s.keys)), s.d, lambda x, k: None); s.keys = all_(s.d); fill(s.d, s.keys)
             except OSError: pass      # these are good until the file can be written, then others: better than none
@@ -157,6 +164,9 @@ class Ring:
     def reserved(s, n, but=None): return any(i != but and i in s.keys and v.get('number') == n for i, v in s.seats.items())
     def sit(s, i, n, name):
         s.seats = {**{k: v for k, v in [*s.seats.items()] if k in s.keys}, i: dict(number=n, name=name, seen=int(time.time()))}      # whole at once: news() goes through it at the same time
+        if s.shut:      # what stood there counts, and what has come since
+            try: x = read(os.path.join(s.d, SEATS)); s.seats = {**{a: v for a, v in x.items() if isinstance(v, dict)}, **s.seats}; s.shut = False
+            except (OSError, AttributeError): return
         try: write(os.path.join(s.d, SEATS), json.dumps(s.seats))
         except OSError: pass
     def away(s, on):

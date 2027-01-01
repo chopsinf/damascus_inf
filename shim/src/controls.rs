@@ -22,7 +22,7 @@ impl Set { const fn new() -> Set { let mut k = [[0; 2]; N]; let mut i = 0; while
 static NOW: Mutex<Option<Set>> = Mutex::new(None); static WHEEL: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 fn file() -> String { format!("{}\\controls.txt", env("D1_USER").unwrap_or(".".into())) }
 fn set() -> Set {
-    let mut s = NOW.lock().unwrap(); *s.get_or_insert_with(|| { std::fs::read_to_string(file()).map_or(Set::new(), |t| parsed(&t)) })
+    let mut s = NOW.lock().unwrap(); *s.get_or_insert_with(|| { pages::settings(&file()).map_or(Set::new(), |t| parsed(&t)) })
 }
 fn parsed(t: &str) -> Set {
     let mut o = Set::new(); let mut named = [false; N]; { for l in t.lines() { let w: Vec<&str> = l.split_whitespace().collect(); if w.len() < 2 { continue } let on = w[1] == "1";
@@ -34,7 +34,7 @@ fn parsed(t: &str) -> Set {
 }
 fn put(s: Set) {
     let mut t = String::new(); for (i, a) in ACTS.iter().enumerate() { t += &format!("{} {} {}\n", a.0, s.keys[i][0], s.keys[i][1]); } t += &format!("aim_toggle {}\ncrouch_hold {}\nsprint_hold {}\ninvert {}\naiming {:.2}\nnative {}\n", s.aim_toggle as u8, s.crouch_hold as u8, s.sprint_hold as u8, s.invert as u8, s.ads, s.native as u8);
-    let _ = std::fs::write(file(), t); *NOW.lock().unwrap() = Some(s); ERA.fetch_add(2, Relaxed);
+    pages::settle(&file(), t); *NOW.lock().unwrap() = Some(s); ERA.fetch_add(2, Relaxed);
 }
 // for the page in the game (pages.rs)
 pub fn names() -> Vec<&'static str> { ACTS.iter().map(|a| a.1).collect() }

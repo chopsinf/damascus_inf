@@ -27,13 +27,18 @@ def put(f, t):
         for _ in range(40):
             try: return os.replace(f + '.new', f)
             except OSError: time.sleep(.02)      # somebody is reading it
-def get(f):
+def sure(f):
+    """What is in it, '' when there is none. PermissionError when it is there and Windows refuses it, for more than a second: whoever would write a new one afterwards may not. who.txt refused for a moment was "none yet", and this PC became somebody else for its star, for good."""
     try:
-        with open(f, encoding='utf-8-sig', errors='replace') as h: return h.read().strip()
+        with bridge.patient.look(f, encoding='utf-8-sig', errors='replace') as h: return h.read().strip()
+    except PermissionError: raise
+    except OSError: return ''
+def get(f):
+    try: return sure(f)
     except OSError: return ''
 def identity(user):
     """Who this install is for a host, so that it gets its number back: made once. A folder copied from another PC gets one of its own, and a console number of its own too, or two people would be one. To be called before the server and the game start."""
-    f = os.path.join(user, 'who.txt'); here = hashlib.sha256((os.environ.get('COMPUTERNAME', '') + os.path.abspath(user).lower()).encode()).hexdigest()[:16]; was = get(f).split()
+    f = os.path.join(user, 'who.txt'); here = hashlib.sha256((os.environ.get('COMPUTERNAME', '') + os.path.abspath(user).lower()).encode()).hexdigest()[:16]; was = sure(f).split()
     if len(was) != 2 or was[1] != here:
         if was:
             try: os.remove(os.path.join(user, 'console_id.bin'))
@@ -42,16 +47,18 @@ def identity(user):
     return was[0]
 def number(user):
     """The lasting number of this install, chosen at the first start."""
-    n = get(os.path.join(user, 'number.txt'))
+    n = sure(os.path.join(user, 'number.txt'))
     if not n.isdigit() or int(n) not in PEOPLE: n = secrets.choice(bridge.numbering.OLD); put(os.path.join(user, 'number.txt'), str(n))
     return int(n)
 def evening(user, new=False):
     """The code in the invitation: the same for the evening, also after a restart; another one the next day (a day begins at six) or when it is wished."""
-    f = os.path.join(user, 'evening.txt'); w = get(f).split(); day = lambda t: time.localtime(t - 21600)[:3]
+    f = os.path.join(user, 'evening.txt'); keep = True; day = lambda t: time.localtime(t - 21600)[:3]
+    try: w = sure(f).split()
+    except OSError: w = []; keep = new      # refused: a code for this time only, the file stays
     if not new and len(w) == 2 and w[0].isdigit() and re.fullmatch(f'[{bridge.LETTERS}]{{5}}(-[{bridge.LETTERS}]{{5}}){{3}}', w[1]):
         age = time.time() - int(w[0])
         if 0 <= age < 14400 or 0 <= age < 43200 and day(int(w[0])) == day(time.time()): return w[1]
-    c = '-'.join(''.join(secrets.choice(bridge.LETTERS) for _ in range(5)) for _ in range(4)); put(f, f'{int(time.time())} {c}'); return c
+    c = '-'.join(''.join(secrets.choice(bridge.LETTERS) for _ in range(5)) for _ in range(4)); keep and put(f, f'{int(time.time())} {c}'); return c
 def at_home():
     """This PC's addresses in its own network, the one that leads out first."""
     if os.environ.get('D1_HOME'): return os.environ['D1_HOME'].split(',')      # tests
@@ -139,8 +146,10 @@ class Party:
         s.state, s.words, s.note, s.child, s.last, s.where, s.join, s.tries = 'solo', '', ('', 0), None, {}, None, '', 0; s.tunnel = Tunnel(s.user, log); s.there, s.names, s.due = 0, {}, []; s.since = 0; s.outside = ''; s.told = None, 0; s.lined = None, 0, ''; s.offered = '', 0; s.waits = None; s.star = Star(s.user); s.docked = False; s.shine = 'connecting', ''; s.dim = False; s.next = 0; s.slips = 0; s.wrong = '', 0; s.does = ''; s.apart = False; s.came = 0; s.heard = 0; s.held = s.placed = None; s.played = False      # docked: the bridge that runs is the one to the star; shine: how that stands; dim: not now (star off); does: what our game is at, by our server; apart: a search or match began here without the star
         w = get(s.file('crew.txt')).split(); w = w if len(w) in (1, 2) and all(x.isdigit() for x in w) else []; s.owned = min(MOST, int(w[0])) if w and bridge.NOGAME else 0; s.asked = None; s.had = -1e9; s.dealt = ()
         if len(w) == 2 and not bridge.NOGAME:      # as versions up to 0.1.16 wrote it, the number before the skill: 0 was none, whatever the button said. Once only: then the file goes. A number alone (0.1.17, 0.1.18) was the skill, and nobody reads it
-            way = get(s.file('lineup.txt')).strip(); new = 'off' if not int(w[0]) else way if way in ('both', 'enemy', 'mine', 'off') else 'both'; new != way and put(s.file('lineup.txt'), new)
-            try: os.remove(s.file('crew.txt'))
+            try: way = sure(s.file('lineup.txt'))
+            except OSError: way = None      # refused: it stays as it is
+            new = way if way is None else 'off' if not int(w[0]) else way if way in ('both', 'enemy', 'mine', 'off') else 'both'; new != way and put(s.file('lineup.txt'), new)
+            try: way is None or os.remove(s.file('crew.txt'))      # refused: the next start carries it over
             except OSError: pass
         s.bots = s.number()
     def number(s):
@@ -214,7 +223,9 @@ class Party:
         elif k == 'bots' and t.isdigit():
             if bridge.NOGAME: s.owned = min(MOST, int(t[:3])); put(s.file('crew.txt'), f'{s.owned} {bridge.SKILL}')      # the second number for a version before 0.1.19, should one come back
             elif not int(t[:3]): put(s.file('lineup.txt'), 'off'); s.had = -1e9      # a page from before that still sends a number: none, or some
-            elif get(s.file('lineup.txt')).strip() not in ('both', 'enemy', 'mine'): put(s.file('lineup.txt'), 'both')
+            else:
+                try: sure(s.file('lineup.txt')) in ('both', 'enemy', 'mine') or put(s.file('lineup.txt'), 'both')
+                except OSError: pass      # refused: it stays as it is
         elif k == 'new':
             c = evening(s.user, True)
             if s.state == 'hosting': s.code = c; s.tell('code ' + c); s.say('This is a new invitation. The old one lets nobody in any more; who is here stays.')
@@ -407,7 +418,7 @@ class Party:
         return s.net
     def name(s, f, other):
         try:
-            with open(f, encoding='utf-8') as h: return bridge.clean_name(str(json.load(h).get('name', '')).encode()) or other
+            with bridge.patient.look(f, wait=.3) as h: return bridge.clean_name(str(json.load(h).get('name', '')).encode()) or other
         except (OSError, ValueError, AttributeError): return other
     def lines(s):
         d = s.last; host = d.get('person') or s.me if s.state == 'joined' else s.me; c = s.carry(); by = (c or {}).get('by') or 0; person = s.me if c else host; words = s.note[0] if time.time() < s.note[1] else s.words; ms = lambda x: str(x) if x else '-'; g = lambda n, w: bridge.clean_name(str(w).encode()) or f'Guardian {n}'

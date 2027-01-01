@@ -2,7 +2,7 @@
 """The bots modifier of the launch screen (shim/src/pages.rs writes it into lineup.txt beside the person's account): both | enemy | mine | off. Teams of three, or of six (side()).
 The person: copy 1, or copy 7 while the first PC only stands in with bots (STAND_IN); D1_PERSON for tests. Every server asks the person's; the one whose game leads the group tells its game with lineup.now (shim/src/teams.rs)."""
 import json, os, threading, time
-import near
+import patient, near
 WAYS = ("both", "enemy", "mine", "off"); KEPT = [0.0, ""]; BIG = {0x40cb1b93, 0x8431e527, 0xc60ca719, 0xfef612a9}      # with D1_MORE: Clash and Control, Iron Banner's too, six against six, everything else three against three
 ROOMY = BIG | {0x8e631e45, 0x24a4f762, 0xe732d0e4, 0xd7bece61, 0x1bea1631, 0xf8a55282, 0xaf90f1eb, 0x560b24d7, 0x20a98900, 0xe912436f, 0x647253aa, 0xd72b1f06}; SMALL = ("Skirmish", "Elimination", "Salvage", "Doubles", "Trials")      # with a party: the lists with room for six a side (Rift, Supremacy, Zone Control, Mayhem Clash, Combined Arms and both mixes, Iron Banner's Mayhem Clash, Supremacy and Rift, Mayhem and Inferno Supremacy: every list of 343 to 369 whose record in the game says "most players 12", tools/partysize.py; server/data/modes.json); of the private matches all but these
 STANDS_IN = bool(os.environ.get("STAND_IN")); FIXED = int(os.environ.get("D1_PERSON") or (7 if STANDS_IN else 1)); FRIENDS = 0 if STANDS_IN else int(os.environ.get("D1_FRIENDS", 0) or 0); GUESTS = near.PEOPLE      # server/numbering.py
@@ -68,7 +68,7 @@ def there():
 def file(name): return os.path.join(os.environ.get("D1_USER") or ".", name)
 def own():
     try:
-        with open(file("lineup.txt")) as f: w = f.read().strip()
+        with patient.look(file("lineup.txt"), wait=.3) as f: w = f.read().strip()
         return w if w in WAYS else ""
     except OSError: return ""
 def way():
@@ -179,5 +179,5 @@ def note(v, c=None):
         if t == NOTED[0]: return
         try:
             with open(f + ".new", "w") as h: h.write(t)
-            os.replace(f + ".new", f); NOTED[0] = t
+            patient.put(f + ".new", f); NOTED[0] = t
         except OSError: pass
