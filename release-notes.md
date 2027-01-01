@@ -1,9 +1,14 @@
-**Vault of Glass: the door behind the Templar opens.**
+**The bots aim more like people.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
+**Bots**
+- Surprise a good bot from the side, and its first shot comes later, about as late as a good player's. In a test match on Last Exit it took 1.2 seconds instead of just under 1. They did not die more often for it.
+- When a bot is caught on a corner or a railing, it steps around it. In 6,200 simulated walks on all maps they arrived more often and stood still for a quarter of the time. On the lobby stairs of Last Exit, 17 of 20 got up, before 12 of 17.
+- These are small numbers. Please tell us how the bots feel to you.
+
 **Raids**
-- Vault of Glass: the big round door behind the Templar opens now, and you can walk through. Before, it stayed shut. Seen twice in the game with one player; the Templar was taken away by the test, so a real kill by a team has not been seen yet. The last part of the way down to the Gorgons has not been walked yet either. If you get stuck there, wait: ten minutes after the Templar the raid should move everybody on by itself.
+- Vault of Glass: the way from the Templar's door down to the cliff above the Gorgons has now been walked in the game. The cliff itself has not.
 
 **Known**
 

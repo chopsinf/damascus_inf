@@ -11,6 +11,7 @@ SUPERS = dict(striker=(5.5, 0, 'once'), defender=(12, 0, 'shield'), sunbreaker=(
 import afoot      # his own way where none is known
 HANGS = {'pvp_subway': ((-11, -31.7, 49.2), (-2.5, -29, 54.6))}      # the escalator of Last Exit bots hang on (three of three, 4 to 11 s, 31 Dec 2026); on the one beside it 22 of 22 ran up in 1.2 s
 HOP = os.environ.get('D1_HOP', '1') != '0'
+CORNER = os.environ.get('D1_CORNER', '1') != '0'      # round a corner he is caught on, see Legs.round_
 LEDGE = os.environ.get('D1_LEDGE', '1') != '0'      # up a ledge without losing time (2 Jan 2027, see Legs.steer)
 class Legs:
     """From here to there on walked ground. Knows nothing of the game: steer(now, feet, on the floor?) -> (heading or None, jump, run?). Tested by tools/playertest.py."""
@@ -117,18 +118,31 @@ class Legs:
             t = q; run = math.dist(q[:2], feet[:2])
         return s.checked(now, feet, math.atan2(t[1] - feet[1], t[0] - feet[0]), floor, run > 4.5)
     brink = -9      # when the way last led over an edge on purpose
+    roomy = None      # (feet, [directions]) -> [does a body fit that way for most of a metre?], one question to the game; set by the player
+    slip = None      # (direction, until)
+    slips = 0; eyed = -9
+    def round_(s, now, feet, h):
+        """He pushes on and does not move: the way cuts a corner and his shoulder is on it (Last Exit, 1 Jan 2027: 1.4 s and more each time at the railing by the lobby stairs). The side that is free and turns least, towards the next step of the way."""
+        P = s.g.cells; q = next((P[i].p for i in s.way[:3] if math.dist(P[i].p[:2], feet[:2]) > .6), None); a = math.atan2(q[1] - feet[1], q[0] - feet[0]) if q else h; l = [a + d for d in (0, .6, -.6, 1.1, -1.1, 1.6, -1.6)]
+        if s.slips % 2: l = [l[i] for i in (0, 2, 1, 4, 3, 6, 5)]      # the other side first next time
+        k = max(0, min(.6, (q[2] - feet[2]) / max(.6, math.dist(q[:2], feet[:2])))) if q else 0; t = s.roomy(feet, l, k); s.slips += 1; return next((x for x, ok in zip(l, t) if ok and s.may(feet, x, 1)), None)
     def checked(s, now, feet, h, floor, run, ledge=False):
+        if s.slip and now < s.slip[1] and floor and not ledge: return s.slip[0], 0, False
         if ledge: s.brink = now
         if floor and not ledge and not (s.back and now < s.back[1]): s.brake(now, feet)
         if s.back and now < s.back[1]: h = s.back[0]; return (h, 0, False) if s.may(feet, h, 1) else (None, 0, False)
         if s.mark is None or math.dist(s.mark[0][:2], feet[:2]) > .9 or floor and abs(s.mark[0][2] - feet[2]) > .9: s.mark = (feet, now)
-        elif now - s.mark[1] > .6 and floor:
+        elif now - s.mark[1] > (.4 if CORNER and s.roomy else .6) and floor:
             late = now - s.mark[1]
+            o = next((x for x in reversed(s.been) if now - x[0] > .28), None)
+            if CORNER and late > .4 and s.roomy and not ledge and now - s.eyed > .5 and o and now - o[0] < .6 and math.dist(o[1][:2], feet[:2]) < .25:      # pushes and stands still: not merely slow to start
+                s.eyed = now; x = s.round_(now, feet, h)
+                if x is not None: s.slip = x, now + .25; s.count['round a corner'] += 1; return x, 0, False
             if late > 1.4:                                                                # something is there that nobody can see: remember, step back, another way
                 for a, b in zip(s.way[:3], s.way[1:4]): s.g.failed[a, b] += 2
                 for i in s.way[1:3]: s.g.cells[i].bad += 1
                 s.count['blocked'] += 1; s.back = (h + math.pi + s.r.uniform(-.6, .6), now + .35); s.goal = None; s.way = []; s.mark = (feet, now); return None, 0, False
-            if now - s.asked > .9 and s.may(feet, h, 1) and s.worth(now, feet, h): s.asked = now; s.count['hop'] += 1; return h, 5, False
+            if late > .6 and now - s.asked > .9 and s.may(feet, h, 1) and s.worth(now, feet, h): s.asked = now; s.count['hop'] += 1; return h, 5, False
         if not floor: return h, 0, False
         far = 3 if run else 1
         for a in (0, .3, -.3, .6, -.6, .95, -.95):
@@ -327,7 +341,7 @@ class Player(threading.Thread):
     crates = None; fetch = None; fetch_at = 0; no = {}; at_it = 0; flag = None; toward = None; match_ = None
     top = False      # this one is of skill 5: the hands of the last row itself (below it they are .7 of a level behind the head), the trigger waits until the gun is nearer, the head only from near. Eyes, reaction and turning are the same as before
     def __init__(s, n, g, sides, skill, end, fight, track):
-        super().__init__(daemon=True); s.n, s.g, s.sides, s.end, s.fight, s.track = n, g, sides, end, fight, track; s.r = random.Random(n * 7919 + int(time.time())); s.legs = Legs(g, s.r); s.stood = None; s.legs.railing = s.bar; s.legs.low = s.knee_high; s.legs.void = s.below; s.legs.wheel = wheel.Wheel(getattr(g, 'name', ''), lambda l: s.k.rays(l) if s.k else []); s.k = None; s.count = collections.Counter(); s.told = {}; s.anger = mood.Anger(); s.greeter = mood.Greeter(s.r); s.mad = None; s.alive = False; s.num = None; s.feet = (0, 0, 0); s.sits(squad.person(n), skill); s.reset(0)
+        super().__init__(daemon=True); s.n, s.g, s.sides, s.end, s.fight, s.track = n, g, sides, end, fight, track; s.r = random.Random(n * 7919 + int(time.time())); s.legs = Legs(g, s.r); s.stood = None; s.legs.railing = s.bar; s.legs.low = s.knee_high; s.legs.roomy = s.roomy; s.legs.void = s.below; s.legs.wheel = wheel.Wheel(getattr(g, 'name', ''), lambda l: s.k.rays(l) if s.k else []); s.k = None; s.count = collections.Counter(); s.told = {}; s.anger = mood.Anger(); s.greeter = mood.Greeter(s.r); s.mad = None; s.alive = False; s.num = None; s.feet = (0, 0, 0); s.sits(squad.person(n), skill); s.reset(0)
     def sits(s, who, skill):
         """Who plays here, and all that comes from it: how good, how bold, with which guns."""
         s.who, s.skill, s.top = who, skill, skill >= 5; s.steady = None      # None: the game has not been told this hand
@@ -567,6 +581,14 @@ class Player(threading.Thread):
     def knee_high(s, feet, h):
         """Blocked at the shin or the knee, free from the chest up."""
         q = step(feet, h, 1.3); t = s.k.rays([(up(feet, z), up(q, z)) for z in (.35, .7, 1.5, 2.0)]) if s.k else (); return len(t) == 4 and bool(t[0] or t[1]) and not t[2] and not t[3]
+    def roomy(s, feet, l, k_=0):
+        """Which of these directions has room for a body: middle and both shoulders, at hip and breast, and at the knee (there along the slope k_, so that stairs are no kerb)."""
+        R = []
+        for h in l:
+            c, d = math.cos(h), math.sin(h)
+            for k in (-.35, 0, .35):
+                for z, e in ((.45, .75 * k_), (.8, 0), (1.3, 0)): a = (feet[0] - d * k, feet[1] + c * k, feet[2] + z); R.append((a, (a[0] + .75 * c, a[1] + .75 * d, a[2] + e)))
+        t = s.k.rays(R); return [not any(t[9 * i:9 * i + 9]) for i in range(len(l))] if len(t) == len(R) else [False] * len(l)
     def below(s, feet, q):
         a = s.k.rays([(up(feet, .7), up(q, .7)), (up(q, .7), up(q, -2.6))]); return len(a) == 2 and not a[0] and not a[1]
     def bar(s, feet, q):

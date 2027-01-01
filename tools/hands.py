@@ -32,6 +32,8 @@ HAND = {1: (11, .08, .60, .060, .2), 2: (9, .12, .57, .046, .35), 3: (8, .18, .5
 #      lift   metres the crosshair goes up and down on him
 HUMAN = 3.5, (.055, .32, .40, .25, .6, .10)      # up to this skill nothing of it (nobody is to play worse than in 1.0.0), at 5 all of it
 Uneven = collections.namedtuple('Uneven', 'late spread wave rest face lift')
+SETTLE = .17, .35, .30, .55      # somebody who shows up beside the crosshair, further than the first of it (radians; from the second on in full): with the gun on him a person still takes .4 s on average until the first shot, now more and now less. Measured on the user's recordings beside ours
+                                 # (1 Jan 2027; 699 and 439 meetings): looking there already both shot after .7 s; 10 to 75 degrees beside, he after 1.2 s and a bot after .7. Near by it is short: within 12 m .8 against .65. Only the first shot; not for who has just been hit, nor for somebody fought in the last 3 s (SPARRING: who kept stepping behind a wall was never shot at). For it his hand is never slack in the first shots: later, but not weaker. Nothing of it up to skill 4 (it made those weaker), all of it at 5. D1_SETTLE=0: without
 LOOSE = .07         # and in any case so much less particular: more shots, not better ones
 PULL, TOL = .6, .6       # how much a slack moment takes from the pull of the hand, and how much less particular the finger is then
 TIGHT, EASE, FIRM = .2, .15, .12      # between two shots the hand lets go (EASE of its pull is left at skill 5) and takes hold again, a little firmer (FIRM), so many seconds before the gun is ready: he is followed less closely, the shots are as good as before
@@ -59,7 +61,7 @@ def his(kinds, d): return max((worth(*HIS[k], d, k == 'sniper') for k in kinds i
 class Hands:
     going = None; nap = staticmethod(time.sleep)
     def __init__(s, p): s.p = p; s.r = p.r; s.n = s.of = None; s.reset(0)
-    def reset(s, now): s.of = None; s.next = 0; s.since = -99; s.tol = .5; s.scope = False; s.high = False; s.side = 1; s.side_at = 0; s.low_at = -99; s.low_till = 0; s.hop = now + s.r.uniform(3, 8); s.at = s.lead = None; s.at_t = -99; s.pull = None; s.eye = {}; s.swapped = -99; s.charge = -99; s.nade = now + s.r.uniform(1, 5); s.shots = 0; s.calm = 0; s.dive = -99; s.wander = 0; s.gun = None; s.bar = 2; s.met = None; s.going = None; s.crouch = False; s.had = None; s.hot_at = -99; s.wave_at = 0; s.slack = 1; s.lift = 0; s.spot = None
+    def reset(s, now): s.faced = {}; s.settle = 0; s.of = None; s.next = 0; s.since = -99; s.tol = .5; s.scope = False; s.high = False; s.side = 1; s.side_at = 0; s.low_at = -99; s.low_till = 0; s.hop = now + s.r.uniform(3, 8); s.at = s.lead = None; s.at_t = -99; s.pull = None; s.eye = {}; s.swapped = -99; s.charge = -99; s.nade = now + s.r.uniform(1, 5); s.shots = 0; s.calm = 0; s.dive = -99; s.wander = 0; s.gun = None; s.bar = 2; s.met = None; s.going = None; s.crouch = False; s.had = None; s.hot_at = -99; s.wave_at = 0; s.slack = 1; s.lift = 0; s.spot = None
     @property
     def k(s):
         """The numbers of who sits here now."""
@@ -77,7 +79,7 @@ class Hands:
         """In a fight the hand is steadier for a moment and then less so, and the crosshair higher and lower on him."""
         if not s.u: return
         g = s.p.guns[s.p.gun]; ready = max(s.next, s.p.busy); easy = ready - now > TIGHT and s.new_hand()
-        if now >= s.wave_at: s.wave_at = now + s.r.uniform(.4, 1.2); s.lift = s.r.gauss(-.3 * s.u.lift, s.u.lift); s.m = min(2.4, math.exp(s.r.gauss(0, s.u.wave * s.way[1]))); s.slack = min(1.6, max(1, s.m ** TOL) * (1 + LOOSE * min(1, 2 * s.f)))
+        if now >= s.wave_at: s.wave_at = now + s.r.uniform(.4, 1.2); s.lift = s.r.gauss(-.3 * s.u.lift, s.u.lift); s.m = min(2.4, math.exp(s.r.gauss(0, s.u.wave * s.way[1]))); s.m = min(s.m, 1) if s.settle and s.shots < 4 else s.m; s.slack = min(1.6, max(1, s.m ** TOL) * (1 + LOOSE * min(1, 2 * s.f)))
         elif easy == s.easy: return
         s.easy = easy
         if s.new_hand(): l, pull, swing, drift, guess = squad.level(HAND, s.p.skill); s.p.hand = (round(l, 4), round(pull * min(1.1, max(.55, s.m ** -PULL)) * (1 - (1 - EASE) * s.f if easy else 1 + FIRM * s.f), 4), round(swing, 4), round(drift * s.m, 4), round(guess, 4)); s.p.steady = None      # a slack hand trails, a tight one follows, and with a slack one the finger is less particular
@@ -112,7 +114,7 @@ class Hands:
     # ---- the finger
     def pulled(s, now, said, fire):
         """The game counts how often the trigger went. With that shot the gun's own pause begins, no other. A pull after which the magazine is as full as before was none: at once again."""
-        p = s.p; w = said.split()[-1:]; n = int(w[0]) if w and w[0].isdigit() else None; was, p.pulls = p.pulls, n; g = p.guns[p.gun]; a = p.k.ammo
+        p = s.p; w = said.split()[-1:]; n = int(w[0]) if w and w[0].isdigit() else None; s.settles(now, said); was, p.pulls = p.pulls, n; g = p.guns[p.gun]; a = p.k.ammo
         had, s.had = s.had, a and [x[0] for x in a]; p.sheet and p.sheet.look(p, now, n, was); p.kept = ''
         if had and a and a[p.gun][0] < had[p.gun]: s.vain = 0
         elif fire and now > p.busy: s.vain += 1 / 15
@@ -125,6 +127,20 @@ class Hands:
         p.shot_at = now; s.shots += 1; p.count['shots'] += 1; s.pull = (now, p.gun, had[p.gun]) if had else None      # had: at the look before, the shot is not in it yet
         if g.kind == 'sniper': p.edge = (p.edge[0], p.edge[1] + n - was) if p.edge and dist(p.edge[0], p.feet) < 3 else (p.feet, n - was); p.burnt = tuple(p.feet), now + 10
         s.next = p.next = now - .01 + g.beat * (1 + s.k.slip * abs(s.r.gauss(0, 1.2))); return False
+    settle = 0; on_at = None; faced = {}
+    def surprise(s, now, feet, b, d):
+        """A new meeting: how long the crosshair rests on him before the first shot."""
+        off = abs(wrap(b - s.p.face)); lo, full, middle, uneven = SETTLE; s.on_at = None; s.settle = 0
+        if s.u and off > lo and now - s.faced.get(s.whose, -99) > 3 and os.environ.get('D1_SETTLE') != '0' and now - s.p.hurt > .6: s.settle = max(0, min(1.1, middle * max(0, min(1, s.p.skill - 4)) * s.way[0] * min(1, off / full) * max(.3, min(1, (d - 7) / 10)) * math.exp(s.r.gauss(0, uneven))) - .1)      # a tenth goes by anyway: seen on target, then told to shoot
+    def settles(s, now, said):
+        """said: `ok METRES PULLS`, how far the gun is off him. The rest begins when it is nearly there."""
+        w = said.split()
+        if s.settle and s.on_at is None and len(w) > 2 and now > s.since:
+            try: s.on_at = now if float(w[1]) < 1.3 * s.tol else None
+            except ValueError: pass
+    def rests(s, now):
+        if s.p.hurt > s.since: s.settle = 0      # hit meanwhile: no more waiting
+        return bool(s.settle) and not s.shots and now - s.since < 2.2 and now - s.p.hurt > .3 and (s.on_at is None or now - s.on_at < s.settle)
     # ---- what is in the hands
     def ammo(s, i): a = s.p.k.ammo; return a[i] if a and i < len(a) else (5, 5, 5) if i == 0 else (0, 0, 0)
     def fits(s, i, d):
@@ -199,8 +215,8 @@ class Hands:
         p = s.p; return min(seen, key=lambda i: dist(feet, seen[i]) - (6 if i == p.foe else 0) - (12 if i == p.mad else 0) - (5 if i == focus else 0) - (8 if p.bars.get(i, 2) < .8 else 0) + 5 * abs(wrap(math.atan2(seen[i][1] - feet[1], seen[i][0] - feet[0]) - p.face)))
     def fight(s, now, feet, seen, floor, press, way_out=None, focus=None, close=False):
         p, k = s.p, s.k; i = s.whom(feet, seen, focus); q = seen[i]; d = dist(feet, q); b = math.atan2(q[1] - feet[1], q[0] - feet[0]); s.tidy(now); s.calm = 0; s.at = s.spot = None
-        if i != s.met or p.lost is None or now - p.lost[0] > .4: s.since = p.duel_at = now; s.shots = 0; s.high = p.high = s.r.random() < k.head * (s.u.face * s.way[2] if s.u else 1); s.wave_at = 0; p.legs.stop(); s.k      # a new meeting: nothing is waited for
-        s.met = p.foe = i; p.lost = (now, q); bar = s.bar = p.bars.get(i, 2); p.weak = now if bar < .9 else -99; arms = p.arms(i, now)
+        if i != s.met or p.lost is None or now - p.lost[0] > .4: s.since = p.duel_at = now; s.shots = 0; s.high = p.high = s.r.random() < k.head * (s.u.face * s.way[2] if s.u else 1); s.wave_at = 0; p.legs.stop(); s.k; s.whose = i; s.surprise(now, feet, b, d)      # a new meeting: nothing is waited for
+        s.faced[i] = now; s.met = p.foe = i; p.lost = (now, q); bar = s.bar = p.bars.get(i, 2); p.weak = now if bar < .9 else -99; arms = p.arms(i, now)
         if s.low_till and now > s.low_till: s.stand(press)
         if s.crouch: s.crouch = False; s.low_at = now; s.low_till = now + s.r.uniform(.35, .7); s.down() or press.append('B')
         fire = s.sup(now, feet, seen, i, d, bar, press)
@@ -215,7 +231,7 @@ class Hands:
         sharp = not s.scope or g.kind != 'sniper' and d < g.sights + HIP or p.up_yet(now) or waited > (.55 if g.kind == 'sniper' else RAISE)
         s.tol = {'shotgun': .9, 'rocket': 1.5, 'machine gun': .8, 'fusion': 2.5}.get(g.kind) or (k.tol * .6 if g.kind == 'sniper' else k.tol + (.15 if g.hold else 0)) * s.slack      # a fusion rifle is aimed while it charges
         wait = g.kind == 'shotgun' and KILLS < d < g.far + RUN_IN and bar > .8 and not s.shots and s.closing(feet, i, q)      # two more steps and one blast does it
-        fire = free and mag > 0 and now >= s.next - EARLY and d < g.far and sharp and not wait and not (g.kind == 'rocket' and d < 7.5)
+        fire = free and mag > 0 and now >= s.next - EARLY and d < g.far and sharp and not wait and not s.rests(now) and not (g.kind == 'rocket' and d < 7.5)
         p.kept = p.doing if not free else 'empty' if mag <= 0 else 'too_far' if d >= g.far else 'beat' if now < s.next else 'sight' if not sharp else 'aim'
         h = s.steps(now, feet, b, d, arms, way_out, bar, close); jump = 0
         if h is not None:
