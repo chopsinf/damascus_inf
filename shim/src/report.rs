@@ -54,11 +54,14 @@ pub fn start() {
         if let Ok(mut r) = RATE.lock() { if r.len() >= 15 { r.remove(0); } r.push((s - shown).min(9999) as u32); } shown = s;
         if f == frame && f > 0 { still += 1; if still == 10 { l!("NOW stuck: no new picture for 10 seconds"); } } else { if still >= 10 { l!("NOW it goes on, after {still} seconds"); } still = 0; } frame = f; if n % 15 == 0 && still == 0 { now(); even::told(); } } });
 }
-/// The renderer has given up: without this the game went on with nothing to see, and nobody knew why. Says so and ends; run.py knows the number.
+/// The number the program ends with when the graphics card was lost and did not come back; tools/ready.py has the words, and the launcher shows them in its window.
+pub const LOST: u32 = 0xD1D1_0004;
+/// The renderer has given up: without this the game went on with nothing to see, and nobody knew why. Says so and ends; run.py knows the number. Lost on the way: every copy ends, one without a person too (tools/crew.py starts it again).
 pub fn no_picture(first: bool) {
-    l!("NO PICTURE: the renderer {}", if first { "did not start" } else { "could not go on" }); if !on() { return } logbook::flush();
+    l!("NO PICTURE: the renderer {}", if first { "did not start" } else { "could not go on" }); if !first { lost() } if !on() { return } logbook::flush();
     #[link(name = "user32")] extern "system" { fn MessageBoxW(h: P, t: *const u16, c: *const u16, f: u32) -> i32; } extern "system" { fn TerminateProcess(p: P, c: u32) -> i32; fn GetCurrentProcess() -> P; }
-    let t = if first { "The graphics card did not start, so the game has no picture.\n\nMost often the driver is too old: get the newest one from NVIDIA, AMD or Intel, restart the PC and try again. The card has to support Vulkan 1.3." } else { "The graphics driver stopped, and the game could not get it going again, so there is no picture any more.\n\nMost often this is an overclocked card, one that gets too hot, or a driver with a fault. Start the game again; if it comes back, try another driver." };
+    let t = "The graphics card did not start, so the game has no picture.\n\nMost often the driver is too old: get the newest one from NVIDIA, AMD or Intel, restart the PC and try again. The card has to support Vulkan 1.3.";
     unsafe { MessageBoxW(std::ptr::null_mut(), w(&format!("{t}\n\nAfter OK a small report is made on this PC, in the folder logs. If you play on a star or in a friend's game, a cleaned copy goes there too.")).as_ptr(), w("damascus_inf").as_ptr(), 0x5_1010); TerminateProcess(GetCurrentProcess(), 0xD1D1_0001); }
 }
+fn lost() -> ! { logbook::flush(); extern "system" { fn TerminateProcess(p: P, c: u32) -> i32; fn GetCurrentProcess() -> P; } loop { unsafe { TerminateProcess(GetCurrentProcess(), LOST); } std::thread::sleep(std::time::Duration::from_secs(1)); } }
 #[cfg(test)] #[test] fn smaller_by_the_mean() { let p: Vec<u8> = [[0u8, 10, 100, 9], [100, 30, 200, 9], [0, 10, 100, 9], [100, 30, 200, 9]].concat(); assert_eq!(shrink(2, 2, &p, 1), (1, 1, vec![150, 20, 50, 255])); let (w, h, o) = shrink(2560, 1080, &vec![7; 2560 * 1080 * 4], 960); assert_eq!((w, h, o.len()), (960, 405, 960 * 405 * 4)); assert_eq!(shrink(0, 0, &[], 9).0, 0); assert_eq!(shrink(2, 1, &p[..8], 960), (2, 1, vec![100, 10, 0, 255, 200, 30, 100, 255])); }

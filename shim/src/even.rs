@@ -43,6 +43,12 @@ pub static SMALL: AtomicU64 = AtomicU64::new(0);
 fn small(share: u64, size: u64) -> u64 { if size == 0 || share == 0 { share } else { share.min(size * 6 / 7) } }
 /// What that leaves for images, once buffers and the driver's own have theirs. 0 would be no limit.
 fn leaves(share: u64, used: u64, images: u64) -> u64 { share.saturating_sub(used.saturating_sub(images)).max(1) }
+/// For a lost card (vk.rs `clerk`): how full it is.
+pub fn full() -> String { let (u, s) = unsafe { card() }; if s == 0 { return "card memory not known".into() } format!("card memory {u} of {s} MB allowed") }
+/// The longest the chip has worked at one portion since the last line, microseconds. Windows takes the card away at two seconds.
+pub static LONGEST: AtomicU64 = AtomicU64::new(0);
+/// Once a minute, in every copy with a picture: how full the card is (from DXGI, the same numbers as VK_EXT_memory_budget, and they are still there after a loss), the most so far, and the longest portion.
+pub fn minute() { static ONCE: std::sync::Once = std::sync::Once::new(); ONCE.call_once(|| { std::thread::spawn(|| { let mut most = 0; loop { for _ in 0..12 { std::thread::sleep(std::time::Duration::from_secs(5)); most = unsafe { card() }.0.max(most); } l!("EVEN card: {}, most so far {most}; images {} MB, of that textures {} and {} free in our pieces; longest portion {:.0} ms", full(), pool::USED.load(Relaxed) >> 20, vk::STORED.load(Relaxed) >> 20, vk::IDLE.load(Relaxed) >> 20, LONGEST.swap(0, Relaxed) as f64 / 1e3); } }); }); }
 pub fn watch(follow: bool) { static ONCE: std::sync::Once = std::sync::Once::new(); ONCE.call_once(|| { std::thread::spawn(move || loop { let images = pool::USED.load(Relaxed) >> 20; let (u, s) = unsafe { card() }; if follow { CARD[0].store(u, Relaxed); CARD[1].store(s, Relaxed); } if s == 0 { return } if SMALL.load(Relaxed) != 0 { pool::LIMIT.store(leaves(s, u, images) << 20, Relaxed); } std::thread::sleep(std::time::Duration::from_secs(2)); }); }); }
 /// Every 15 seconds (report.rs): the line, and everything begins anew; 40 lines LONG at most until then.
 pub fn told() {

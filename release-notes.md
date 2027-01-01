@@ -1,10 +1,17 @@
-**Nobody is left behind any more.**
+**The gate in The Dark Beyond opens.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
-**Raids, strikes and missions**
-- "Joining Allies In 5" is back: when one of the team is in the next fight and somebody is still in another part of the map, the game counts down and brings them there, as in the original. Seen in the game with two players in King's Fall. In the other raids, strikes and missions it is switched on where the map has a place for it, and not tried yet. What exactly started it in the original, we do not know; here it is the first one who stands in the room.
-- King's Fall, the jumping room: the ships leave now, come again for everybody and keep going for people who are behind. On the second ride one big ship goes across, as in the original. Our test player got to the fifth of eleven ships.
+**Missions**
+- The Dark Beyond: the big gate after the film with the Hive opens now. Before, the mission could not be finished.
+- After a film in the middle of a mission, doors and enemies in that place could stop reacting. That was one fault for many missions. It should also help in The Coming War, A Ranger Lost, The Dreadnaught and King of the Mountain.
+
+**King's Fall**
+- The Warpriest's enemies come in waves now, up to 30 at once. From the start of a round to the glyphs it takes 74 seconds, in recordings 68 to 80. Are they too many or too few? Please tell us.
+- After a win a chest stands there, as the game's data says. It is there to look at: what you won still comes with the win itself.
+
+**When the graphics card drops out**
+- The game tries for about six seconds to get the picture back. If that does not work, it ends and starts again by itself, at most once in ten minutes. Before, the picture stayed black. Tried on one NVIDIA card; the new start by itself has only been tried in a model.
 
 **Known**
 
@@ -21,9 +28,9 @@ Missions, strikes and raids
 - Vault of Glass: the game crashed once after a wipe at Atheon. The cause is not known.
 - Wrath of the Machine: Vosik leaves the yard after three rounds of damage. In the real raid strong teams needed fewer.
 - King's Fall, the jumping room: from the sixth ship on, the times are calculated and nobody has ridden them yet. Please tell us on which ship it stops: too far, too high, too early or too late.
-- King's Fall: the Warpriest, the Daughters and Oryx have fewer small enemies than in the original. That comes next.
+- King's Fall: the Daughters and Oryx have fewer small enemies than in the original. That comes next.
 - Prison of Elders: the arenas start. Nobody has told us of a finished one yet.
-- The Dark Beyond: the big gate after the film with the Hive stays shut, so the mission cannot be finished. We are working on it.
+- The Dark Beyond: two locks still hang in the open gate. Walk around them.
 - Many story missions were only simulated from start to end. Some still make you wait a few minutes: Shadows at Twilight, Bound by Fire, The Black Garden, The Iron Tomb, Eye of a Gate Lord, Dread Patrol.
 - Which mission belongs to which weekly story list is partly our guess.
 - Patrols: the Walker public event does not come. The game could crash beside one.

@@ -219,12 +219,18 @@ class Hang:
         a = ctypes.WinDLL('user32').MessageBoxW(None, STILL, 'damascus_inf', 0x51034)      # yes or no, in front of the game
         try: s.yes = a == 6 and s.f.stat().st_mtime_ns == k      # it may have gone on in the meantime
         except OSError: pass
+LOST = [-1e9]      # when the game was last started again because of the graphics card
+def back(t, now):
+    """Did the game end because the graphics card was lost (shim/src/report.rs LOST)? Then it is started again by itself, but once in ten minutes at most: a card that goes again and again needs its person."""
+    if not re.search(r'^exited by itself, code 0xd1d10004\b', t, re.M) or now - LOST[0] < 600: return False
+    LOST[0] = now; return True
 AGAIN = ' '      # what play() gives back to be started once more as the same player
 def play(who, me, party, join=''):
     """One run of the game. -> the text to join with when it has to start again under another number (AGAIN: under the same), else None."""
     import together
     if together.taken(NET + str(me)): raise Stop('The game is still running from before, or is just ending. Wait half a minute and try again. If that does not help, restart the PC.')
     progress(96, 'Starting the game ...'); say('NOTE', ''); e = dict(os.environ, D1_ME=str(me), D1_RUN='run', D1_USERDIR='user', D1_LIVE='1', D1_LIVE_PORT=str(8096 + me), D1_WITH=','.join(map(str, sorted({1, *numbering.PEOPLE, *numbering.BOTS}))), D1_START_WAIT='5', D1_WHO=who)
+    e['D1_BACK'] = str(int(time.monotonic() - LOST[0] >= 600))      # run.py: no window then
     if not e.get('D1_NET'): [e.pop(k, None) for k in ('D1_PRESS', 'D1_QUIET', 'D1_NO_RENDER', 'D1_MIN_PLAYERS')]
     crew = p = None; b = box(); kept = [0, False]; came = False; look = 0; os.environ.pop('D1_LOGBOX', None); since = time.time() - 1
     if b and b.on(): os.environ['D1_LOGBOX'] = str(OUT / 'logs')      # bridge.py: where a guest's package lies, and where the host's PC puts those of friends
@@ -260,6 +266,7 @@ def play(who, me, party, join=''):
                     if kept[0] < 6 and hang.look(): keep('freeze', hang.what); q.kill(); q.wait(); progress(96, 'Starting the game again ...'); return AGAIN      # as below: the game ends with run.py
             if p and p.state == 'again' and p.again: again = p.again; time.sleep(4); q.kill(); q.wait(); progress(96, 'Starting the game again ...'); return again      # four seconds to read the sentence on the page; the game ends with run.py (one job)
         t = out.read_text(encoding='utf-8', errors='replace'); log('the game has ended:', t.splitlines()[:1]); m = re.search(r'^\*\*\* (.+)', t, re.M); keep(None if shown else 'start', m[1] if m else '' if shown else (t.strip().splitlines() or [''])[-1][:300])
+        if e['D1_BACK'] == '1' and back(t, time.monotonic()): log('the graphics card was lost: once more'); progress(96, 'The graphics card stopped answering. Starting the game again ...'); return AGAIN
         if not shown and '*** ' not in t and 'exited by itself' not in t: raise Stop('The game did not start: ' + (t.strip().splitlines() or ['no reason was given'])[-1][:300], R / 'logs')      # with *** the person has been told
     finally:
         if mail: mail.over = True; mail.look(20)      # one written in the window after the game

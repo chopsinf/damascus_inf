@@ -131,6 +131,7 @@ fn run(l: &str) -> String {
         "late" => if let Some(n) = a.get(1).and_then(|x| x.parse::<i64>().ok()) { pace::LIMIT.store(n.clamp(1, 28), Relaxed); },
         "out" => pace::OUT.store(num(1, 0) != 0, Relaxed), "world" => return format!("{}", pace::world()),
         "slow" => if let Some(n) = a.get(1).and_then(|x| x.parse::<u32>().ok()) { vk::SLOW.store(n.min(500), Relaxed); },
+        "lose" => { if a.get(1) == Some(&"gone") { vk::GONE.store(true, Relaxed); } vk::LOSE.store(if a.get(1) == Some(&"hang") { 2 } else { 1 }, Relaxed); }      // a test: the graphics card is lost with the next picture; `lose hang`: really, with a program that never ends; `lose gone`: and does not come back
         "early" => vk::EARLY.store(a.get(1).and_then(|x| x.parse().ok()).unwrap_or(0), Relaxed),
         "torn" => return vk::Vk::torn(),
         "eager" => if let Some(n) = a.get(1).and_then(|x| x.parse::<u32>().ok()) { vk::EAGER.store(n, Relaxed); },

@@ -247,8 +247,13 @@ class Pve(match.Place):
                 if was is not None and a != was:
                     h.moved = now; h.due = (now + .3, now + 2.5); s.log(f"   PVE: seat {n} from area {was} to {a}"); b = a >> 3; been = h.__dict__.setdefault("been", {was >> 3})
                     if b != was >> 3 and b in been and s.holds.get(b) == n:      # back again: it put the area down as it left, and only a word that differs from the last makes it take it up (93, 30 Dec 2026: it fought there and reported no squad any more)
-                        s.turn[b] = s.turn.get(b, 0) % 65535 + 1; s.log(f"   PVE: seat {n} runs area {a} again"); again = getattr(s, "handed", None); again and again(b, h)
+                        s.turn[b] = s.turn.get(b, 0) % 65535 + 1; s.log(f"   PVE: seat {n} runs area {a} again"); again = getattr(s, "handed", None); again and again(b, h); h.__dict__.get("down_", set()).discard(b)
                     been.add(b)
+                b = a >> 3; w = s.__dict__.get("wiping")
+                if b in h.__dict__.get("down_", ()) and s.holds.get(b) == n and getattr(h, "stands", None) == a and not (w and w.get("load") not in (None, "done")):
+                    # It put the part down (message 32) and its area is still, or again, in the same part: a film has an area of its own in the part it plays in, so the part never changed and nobody gave it back. From then on it took no word about anything there: the gate of the launch tubes stayed shut (174, 1 Jan 2027). Said as it leaves, the new word waits for it there: so it was flown, both ways of the film. What it put down stays without an owner: two of the locks hang in the open gate.
+                    # Project Tiger found the same: the word for a part is spent with message 32, and the same word again leaves the game without it (d1-activity-host link/mod.rs, release_abdicated_word, GPL-2.0-or-later).
+                    h.down_.discard(b); s.turn[b] = s.turn.get(b, 0) % 65535 + 1; h.due = (now, now + 2); s.log(f"   PVE: seat {n} put part {b} down (area {a}): it gets it again"); again = getattr(s, "handed", None); again and again(b, h)
                 if h.playing and s.area(h) not in s.__dict__.setdefault("open", set()): s.open.add(s.area(h)); s.enter(s.area(h)); h.due = (now, now + 2)
             s.rehouse()
             if s.first is None and any(h.playing for h in s.seats.values()): s.first = now; s.when("start")

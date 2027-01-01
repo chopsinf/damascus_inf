@@ -163,7 +163,9 @@ class Host:
             if g := s.game and s.game.__dict__.get("gen", 0): r[0x194] = s.epoch = g      # the number its world begins with: every later 24 and 42 has to be exactly one more, or the game stops on purpose (Project Tiger, epoch_rule.rs)
             s.say(4, RESULT, r); s.everything(True); threading.Thread(target=s.beat, daemon=True).start()
         elif kind == 17 and s.join: s.everything(False)
-        elif kind in (25, 32) and hasattr(s.game, "lets_go"): s.game.lets_go(s, kind, bytes(p[1:0x601]))
+        elif kind in (25, 32):
+            if kind == 32 and p: s.__dict__.setdefault("down_", set()).add(p[0])      # the part of the map it has put down (pve.tick gives it back)
+            hasattr(s.game, "lets_go") and s.game.lets_go(s, kind, bytes(p[1:0x601]))
         elif kind == 19 and s.join: s.say(0, SLOTS, s.game.numbers(s, int.from_bytes(p[:4], "big")) if s.game else bytes(0x600))
         elif kind == 6 and not s.playing:
             s.playing = True; s.loaded = time.time(); s.game and s.game.met(); s.t.log(f"   THE MAP IS LOADED, after {s.gone} tries")

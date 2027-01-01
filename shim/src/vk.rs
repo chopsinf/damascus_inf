@@ -63,6 +63,8 @@ type Desk = std::sync::Arc<(std::sync::Mutex<Line>, std::sync::Condvar)>;
 /* the newest finished picture << 24 | that time, or the one before's if that was shorter */ static NEWEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); pub static WAITS: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64) = (std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0)); pub static QUEUE: AtomicU32 = AtomicU32::new(42); pub static PILED: AtomicU32 = AtomicU32::new(0);
 /// Is room made at once when graphics memory is short (`home`)? Bytes free in our own pieces, and bytes of kept textures, for the line EVEN.
 pub static RELIEF: AtomicU32 = AtomicU32::new(1); pub static IDLE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); pub static STORED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// A test (`lose`, `lose hang` on the live link, D1_LOSE=STATE/FRAMES with D1_LOSE_HOW=hang): the card is lost with the next picture. 1: only pretended, 2: really.
+pub static LOSE: AtomicU32 = AtomicU32::new(0); static FAMILY: AtomicU32 = AtomicU32::new(0); pub static GONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub static LAG: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static BUSY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); /* [shown, skipped] steps apart */ pub static BUSY2: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 /// How much of something can be seen: the game has the pixels counted that a draw got past the depth of the scene (events 0x115 at an address and at the address + 8, eight pairs of 64 bits, the top bit: written) and shows
@@ -80,14 +82,15 @@ pub static COUNTS: std::sync::Mutex<std::collections::VecDeque<(u64, u64)>> = st
 const ASK_MAX: u32 = 4096;
 #[derive(Default)] struct Asks { pool: vk::QueryPool, n: u32, live: Option<u32>, open: Vec<(u64, Vec<u32>)>, done: Vec<(u64, Vec<u32>)> }
 unsafe fn clerk(dev: ash::Device, desk: Desk) {
-    let mut told: HashMap<u64, u64> = Default::default();
+    let mut told: HashMap<u64, u64> = Default::default(); let mut told_lost = false;
     let mut last = std::time::Instant::now(); let mut before = 0u64; /* the picture before this one: one slow picture alone is no pile, a chip with time to spare works it off by itself */ loop {
         let (j, lost) = { let mut l = desk.0.lock().unwrap(); loop { if let Some(j) = l.jobs.front() { if j.fence.is_none() || l.sent >= j.seq { break (j.clone(), l.lost) } } if l.quit { return } l = desk.1.wait(l).unwrap(); } };
-        let at = j.at.get().copied().unwrap_or(last); let bad = j.fence.and_then(|f| if lost { Some(vk::Result::ERROR_DEVICE_LOST) } else { dev.wait_for_fences(&[f], true, 3_000_000_000).err() }); if let Some(e) = bad { l!("RENDERER stopped at job {}: {e:?}", j.seq); }
+        let at = j.at.get().copied().unwrap_or(last); let bad = j.fence.and_then(|f| if lost { Some(vk::Result::ERROR_DEVICE_LOST) } else { dev.wait_for_fences(&[f], true, 3_000_000_000).err() }); if let Some(e) = bad { let ms = |t: std::time::Instant| t.elapsed().as_millis(); l!("RENDERER stopped at job {}: {e:?}; handed over {} ms ago, {} ms of it alone at the chip, {} draws, {}", j.seq, ms(at), ms(last.max(at)), j.draws, if j.idle { "a step that is not shown".into() } else if j.picture != 0 { format!("the end of picture {}", j.picture) } else { "the middle of a picture".to_string() });
+            if !told_lost { told_lost = true; let n = desk.0.lock().unwrap().jobs.len(); l!("RENDERER LOST the graphics card: {} portions were open; {}; images {} MB; {}", n, even::full(), pool::USED.load(Relaxed) >> 20, gamelog::latest()); } }
         // `slow N` on the live link, a test: as if the GPU needed N tenths of a microsecond for every draw of a shown frame.
         let s = SLOW.load(Relaxed); if s > 0 && j.fence.is_some() && !j.idle { let end = last.max(at) + std::time::Duration::from_nanos(s as u64 * 100 * j.draws as u64); while std::time::Instant::now() < end { std::thread::yield_now(); } }
         if j.picture != 0 { mouse::finished(j.picture); if j.at.get().is_some() { let t = at.elapsed().as_micros() as u64; NEWEST.store(j.picture << 24 | t.min(before).min(0xff_ffff), Relaxed); before = t; WAITS.0.fetch_add(t, Relaxed); WAITS.1.fetch_add(1, Relaxed); } }
-        if j.fence.is_some() { let now = std::time::Instant::now(); let took = now.duration_since(last.max(at)).as_micros() as u64; BUSY.fetch_add(took, Relaxed); BUSY2[j.idle as usize].fetch_add(took, Relaxed); even::SPENT[2].fetch_add(took, Relaxed); last = now; LAG.fetch_max(now.duration_since(at).as_micros() as u64, Relaxed); }
+        if j.fence.is_some() { let now = std::time::Instant::now(); let took = now.duration_since(last.max(at)).as_micros() as u64; BUSY.fetch_add(took, Relaxed); BUSY2[j.idle as usize].fetch_add(took, Relaxed); even::SPENT[2].fetch_add(took, Relaxed); even::LONGEST.fetch_max(took, Relaxed); last = now; LAG.fetch_max(now.duration_since(at).as_micros() as u64, Relaxed); }
         for &(a, n, h) in &j.sums { if let Some(p) = cpu(a, n as usize) { let b = std::slice::from_raw_parts(p as *const u8, n as usize); if hash(b) != h { let mut t = TORN.lock().unwrap(); let e = t.entry((a, n)).or_insert((0, 0)); e.0 += 1; } } }
         if bad.is_none() { for b in &j.back { for y in 0..b.rows { if let Some(p) = cpu(b.to + (y * b.pitch) as u64, b.row) { let mut old = 0; if VirtualProtect(p as P, b.row, 4, &mut old) != 0 { std::ptr::copy_nonoverlapping((b.from + y * b.row) as *const u8, p as *mut u8, b.row); VirtualProtect(p as P, b.row, old, &mut old); } } } } } // mapped for the GPU to write only
         if bad.is_none() && !j.asks.1.is_empty() { answer(&dev, &j, &mut told); let l: Vec<_> = j.labels.iter().filter(|(a, v)| !j.asks.1.iter().any(|q| *a < q.0 + 0x80 && q.0 < *a + 4 * v.len() as u64)).cloned().collect(); pm4::release_labels(&l); } // the game empties the place before it asks: that must not come after the answer
@@ -226,13 +229,13 @@ fn allowed(room: u64, kept: u64, idle: u64, used: u64, share: u64) -> u64 { if s
         assert_eq!(allowed(3000 * M, 600 * M, 0, 9000 * M, 5000 * M), 512 * M);
     } }
 impl Vk {
-    pub unsafe fn new() -> Option<Vk> { static L: std::sync::Once = std::sync::Once::new(); L.call_once(live::start); match Self::init() { Ok(v) => Some(v), Err(e) => { l!("RENDERER could not start: {e:?}"); None } } }
+    pub unsafe fn new() -> Option<Vk> { static L: std::sync::Once = std::sync::Once::new(); L.call_once(live::start); match Self::init() { Ok(v) => Some(v), Err(e) => { l!("RENDERER could not start: {e:?}"); crate::ledger::close(); pool::forget(); None } } }      // what was made until then must not stay: the next attempt would find it in its way
     unsafe fn init() -> R<Vk> {
         let dll = LoadLibraryExW(w("vulkan-1.dll").as_ptr(), std::ptr::null_mut(), 0x800); let f = GetProcAddress(dll, c"vkGetInstanceProcAddr".as_ptr()); if f.is_null() { return Err(vk::Result::ERROR_INITIALIZATION_FAILED) }
-        let entry = ash::Entry::from_static_fn(ash::StaticFn { get_instance_proc_addr: std::mem::transmute(f) });
+        let entry = crate::ledger::entry(dll as usize, f as usize);
         let app = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
         let ie = [ash::khr::surface::NAME.as_ptr(), ash::khr::win32_surface::NAME.as_ptr()];
-        let inst = entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app).enabled_extension_names(&ie), None)?;
+        let inst = entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app).enabled_extension_names(&ie), None)?; crate::ledger::instance(&inst);
         let pd = *inst.enumerate_physical_devices()?.iter().max_by_key(|&&p| { let q = inst.get_physical_device_properties(p); let n = q.device_name_as_c_str().map(|c| c.to_string_lossy().to_lowercase()).unwrap_or_default(); l!("RENDERER could use {n}, {:?}", q.device_type); (env("D1_GPU").is_some_and(|x| !x.is_empty() && n.contains(&x.to_lowercase())) as u32) << 1 | (q.device_type == vk::PhysicalDeviceType::DISCRETE_GPU) as u32 })      /* D1_GPU=part of a name: that one */.ok_or(vk::Result::ERROR_INITIALIZATION_FAILED)?;
         let name = inst.get_physical_device_properties(pd); l!("RENDERER on {}", name.device_name_as_c_str().map(|c| c.to_string_lossy().into_owned()).unwrap_or_default());
         LARGE.store(match env("D1_SIZE").as_deref() { Some("1080") => true, Some("900") => false, _ => inst.get_physical_device_properties(pd).device_type == vk::PhysicalDeviceType::DISCRETE_GPU }, Relaxed);
@@ -243,14 +246,14 @@ impl Vk {
         let mut f13 = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true);
         let feat = vk::PhysicalDeviceFeatures::default().shader_int64(true).geometry_shader(true).image_cube_array(true).independent_blend(true).depth_bias_clamp(true).texture_compression_bc(true).depth_clamp(true).depth_bounds(true).shader_clip_distance(true).pipeline_statistics_query(true).occlusion_query_precise(true);
         let qi = [vk::DeviceQueueCreateInfo::default().queue_family_index(qf).queue_priorities(&[1.0])];
-        let mut di = vk::DeviceCreateInfo::default().queue_create_infos(&qi).enabled_extension_names(&de).enabled_features(&feat).push_next(&mut f12).push_next(&mut f13); if exec { di = di.push_next(&mut fex); } let dev = inst.create_device(pd, &di, None).inspect_err(|e| l!("RENDERER the card gives no device: {e:?}"))?; if exec { let _ = crate::forge::EXEC.set(ash::khr::pipeline_executable_properties::Device::new(&inst, &dev)); }
+        let mut di = vk::DeviceCreateInfo::default().queue_create_infos(&qi).enabled_extension_names(&de).enabled_features(&feat).push_next(&mut f12).push_next(&mut f13); if exec { di = di.push_next(&mut fex); } let dev = inst.create_device(pd, &di, None).inspect_err(|e| l!("RENDERER the card gives no device: {e:?}"))?; crate::ledger::device(&dev); FAMILY.store(qf, Relaxed); if exec { let _ = crate::forge::EXEC.set(ash::khr::pipeline_executable_properties::Device::new(&inst, &dev)); }
         if isa { let _ = crate::forge::ISA.set(ash::amd::shader_info::Device::new(&inst, &dev)); } else if env("D1_ISA").is_some() { l!("ISA not told by this driver"); }
         let mem = inst.get_physical_device_memory_properties(pd); let q = dev.get_device_queue(qf, 0); bench::run(&inst, pd, &dev, q, qf);
         let cp = dev.create_command_pool(&vk::CommandPoolCreateInfo::default().queue_family_index(qf).flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER), None)?;
         let cb = dev.allocate_command_buffers(&vk::CommandBufferAllocateInfo::default().command_pool(cp).command_buffer_count(SLOTS as u32 * 2))?;
         let sync = dev.create_fence(&vk::FenceCreateInfo::default(), None)?;
         let ws = ash::khr::win32_surface::Instance::new(&entry, &inst); let hwnd = window();
-        let surf = ws.create_win32_surface(&vk::Win32SurfaceCreateInfoKHR::default().hinstance(GetModuleHandleW(std::ptr::null()) as isize).hwnd(hwnd as isize), None)?;
+        let surf = ws.create_win32_surface(&vk::Win32SurfaceCreateInfoKHR::default().hinstance(GetModuleHandleW(std::ptr::null()) as isize).hwnd(hwnd as isize), None)?; crate::ledger::surface(surf);
         let b: Vec<_> = (0..64).map(|i| vk::DescriptorSetLayoutBinding::default().binding(i).descriptor_count(1).stage_flags(vk::ShaderStageFlags::ALL_GRAPHICS).descriptor_type(if i < 32 { vk::DescriptorType::SAMPLED_IMAGE } else { vk::DescriptorType::SAMPLER })).collect();
         let dsl = dev.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&b), None)?;
         let bb: [_; 2] = std::array::from_fn(|i| vk::DescriptorSetLayoutBinding::default().binding(i as u32).descriptor_count(1).stage_flags(vk::ShaderStageFlags::ALL_GRAPHICS).descriptor_type(vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC)); let dsl_blocks = dev.create_descriptor_set_layout(&vk::DescriptorSetLayoutCreateInfo::default().bindings(&bb), None)?;
@@ -265,7 +268,12 @@ impl Vk {
             asks: Default::default(), sc: vk::SwapchainKHR::null(), sc_images: vec![], sc_ext: Default::default(), acq: vk::Semaphore::null(), mem, last_col: None, staged: (u64::MAX, false), tap: None, taps: 0, late: (0, 0), lastonly: env("D1_STAGE_LAST").and_then(|x| x.parse().ok()).unwrap_or(0), counters: None, stats: env("D1_STAGE_STATS").is_some(), meshes: env("D1_STAGE_MESHES").is_some(), table: std::ptr::null_mut(), table_dev: 0, imports: BTreeMap::new(), epoch: usize::MAX, zero_dev: 0, up: std::ptr::null_mut(), up_off: 0, up_buf: vk::Buffer::null(), fa: std::ptr::null_mut(), fa_off: 0, fa_buf: vk::Buffer::null(), twin: None, consts: HashMap::default(), ts: None,
             showing: Default::default(),
             passes: 0, made: Default::default(), words: Default::default(), loans: vec![], trust: HashMap::default(), whole: false, zw: true, peek: false, peeked: Default::default(), synced: Default::default(), ready: 0, left: 0, since: 0, blocks: HashMap::default(), block: vec![], asked: [None, None], got: Default::default(), big: vec![], used: Default::default(), odd: 0, pours: Default::default(), pour_all: env("D1_POUR").is_some(), fits: HashMap::default(), refits: HashMap::default(), fitting: env("D1_PADDED").is_none(), shelf: HashMap::default(), lies: (1, 0, vk::Buffer::null()), lending: vec![], backs: HashMap::default(), bars: vec![], fresh: std::cell::Cell::new(false), loose: std::cell::Cell::new(true), ahead: vec![], sound: Default::default(), went: None, fetches: HashMap::default(), last_set: ((usize::MAX, 0), vec![], vk::DescriptorSet::null()), grave: vec![], idle: false, idles: 0, cmasks: HashMap::default(), testing: env("D1_SELFTEST").is_some(), targets: HashMap::default(), texs: HashMap::default(), samplers: HashMap::default(), shaders: HashMap::default(), by_code: HashMap::default(), pipes: HashMap::default(), near: HashMap::default(), fa_dev: 0, shared: name.device_type == vk::PhysicalDeviceType::INTEGRATED_GPU, keep: Default::default(), into: Default::default(), inplace: env("D1_COPIES").is_none(), pool_: Default::default(), forge: forge_, waited: (0, 0.0), rects: HashMap::default(), dsl, layout, pool, blank: HashMap::default(), stale: Default::default(), again: (0, 0, 900), small: None, sheet: None, piece: None, scene: None, slip: None, layer: None, pass: Default::default(), quick: HashMap::default(), seen: Default::default(), spans: HashMap::default(), skips: BTreeMap::new(), gen: 0, draws: 0, frame: 0, selftests: 0, lost: false, room: 0, short: false, tight: 0, redo: 0, old: vec![], notes: Default::default(), reads: Default::default(), early: Default::default() };
-        let (_, p, d) = v.card_buffer(PAGES * 8)?; v.table = p as *mut u64; v.table_dev = d;
+        // From here on threads work with the device: after an error they have to end before it goes.
+        if let Err(e) = v.furnish(dsl_blocks, &name) { v.discard(); return Err(e) } even::minute(); std::mem::forget((entry, inst)); Ok(v)
+    }
+    /// The second half of the start: memory, tables, the window's pictures.
+    unsafe fn furnish(&mut self, dsl_blocks: vk::DescriptorSetLayout, name: &vk::PhysicalDeviceProperties) -> R<()> {
+        let v = self; let (_, p, d) = v.card_buffer(PAGES * 8)?; v.table = p as *mut u64; v.table_dev = d;
         let (_, z, d) = v.host_buffer(0x8000)?; std::ptr::write_bytes(z, 0, 0x8000); v.zero_dev = d; gcn::HIGH.store(d >> 47 & 1 != 0, Relaxed);
         for i in 0..PAGES { v.set_page(i, v.zero_dev.wrapping_sub((i << 14) as u64)); }
         let (b, p, d) = v.host_buffer(UPLOAD)?; v.up = p; v.up_buf = b; for k in 0..UPLOAD >> 14 { let a = UPLOAD_VA + (k << 14); v.set_page(Self::idx(a), d.wrapping_sub((UPLOAD_VA - BASE) as u64)); }
@@ -283,7 +291,7 @@ impl Vk {
         if env("D1_SIZES").is_some_and(|x| x == "0") { SIZES.store(0, Relaxed); }
         if v.shared { EAGER.store(env("D1_EAGER").and_then(|x| x.parse().ok()).unwrap_or(100), Relaxed); }
         if prof::on() { let pool = v.dev.create_query_pool(&vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(SLOTS as u32 * 2048), None)?; use vk::QueryPipelineStatisticFlags as F; let stat = if env("D1_COUNT").is_some() { v.dev.create_query_pool(&vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::PIPELINE_STATISTICS).query_count(SLOTS as u32 * 1024).pipeline_statistics(F::INPUT_ASSEMBLY_VERTICES | F::INPUT_ASSEMBLY_PRIMITIVES | F::VERTEX_SHADER_INVOCATIONS | F::CLIPPING_INVOCATIONS | F::CLIPPING_PRIMITIVES | F::FRAGMENT_SHADER_INVOCATIONS), None)? } else { vk::QueryPool::null() }; v.ts = Some(std::cell::RefCell::new(Times { stat, work: HashMap::default(), pool, tick: name.limits.timestamp_period as f64, names: Default::default(), n: [0; SLOTS], open: false, sums: HashMap::default() })); }
-        v.keep_start(); if press::built() { v.rec.press(press::Press::new(v.fa, v.fa_dev, v.zero_dev, !v.keep.on, v.told.clone())); } ready::start(!v.keep.on); if env("D1_BAKE").map_or_else(recipes::brought, |x| x != "0") { v.forge.bake(!v.keep.on); } v.swapchain()?; std::mem::forget((entry, inst)); Ok(v)
+        v.keep_start(); if press::built() { v.rec.press(press::Press::new(v.fa, v.fa_dev, v.zero_dev, !v.keep.on, v.told.clone())); } ready::start(!v.keep.on); if env("D1_BAKE").map_or_else(recipes::brought, |x| x != "0") { v.forge.bake(!v.keep.on); } v.swapchain()?; Ok(())
     }
     fn idx(a: usize) -> usize { ((a - BASE) >> 14) & (PAGES - 1) }
     unsafe fn set_page(&self, i: usize, v: u64) { *self.table.add(i) = v; }
@@ -892,13 +900,13 @@ impl Vk {
             self.back.push(Back { from: self.up as usize + o, to: da + (dy as usize * pitch + dx as usize * bpe as usize) as u64, row, pitch, rows: ext.1 as usize });
         } }
     }
-    /// The driver gave up on us (Windows does that when the GPU does not answer for 2 seconds). Let go of everything so that a new renderer can start.
+    /// The driver gave up on us (Windows does that when the GPU does not answer for 2 seconds). Let go of everything so that a new renderer can start: first who works with it, then what is counted here, then all the rest with device, window surface and instance (ledger.rs).
     pub unsafe fn discard(mut self) {
         tile::settle(); self.open = false; self.rec.stop(); { let mut l = self.desk.0.lock().unwrap(); l.quit = true; self.desk.1.notify_all(); } if let Some(c) = self.clerk.take() { let _ = c.join(); } self.forge.stop(); let _ = self.dev.device_wait_idle(); self.bury(true); let d = &self.dev;
         for (_, (_, b, m, _)) in std::mem::take(&mut self.imports) { d.destroy_buffer(b, None); d.free_memory(m, None); }
         let gone = |i: Image| { d.destroy_image_view(i.view, None); d.destroy_image(i.img, None); pool::give(d, i.mem); };
         let shelf = std::mem::take(&mut self.shelf).into_iter().map(|(k, t)| (k.0, t)); for (_, t) in std::mem::take(&mut self.targets).into_iter().chain(shelf) { if t.att != t.im.view { d.destroy_image_view(t.att, None); } for (_, v) in t.sels { d.destroy_image_view(v, None); } for (_, (c, _)) in t.copies { gone(c); } gone(t.im); } for (_, t) in std::mem::take(&mut self.texs) { gone(t.im); } self.pool_.clear(d);
-        if !self.sc.is_null() { self.sc_fn.destroy_swapchain(self.sc, None); } self.surf_fn.destroy_surface(self.surf, None);
+        l!("RENDERER gives back {}", crate::ledger::count()); crate::ledger::close(); pool::forget();
     }
     pub fn idles_now(&self) -> bool { self.idle }
     /// The number of the portion that holds the last thing recorded so far.
@@ -1167,7 +1175,10 @@ impl Vk {
     pub unsafe fn present(&mut self, addr: u64, w: u32, h: u32, frame: u64) {
         place::shown(addr);
         if FLOW.load(Relaxed) > 0 { FLOW.store((FLOW.load(Relaxed) + 1) % 3, Relaxed); l!("FLOW frame {frame}"); }
-        guard::tell(); self.fresh.set(false); self.frame = frame; gcn::turn(); prof::step(self.idle); prof::frame(frame); let _p = prof::scope(10); if self.lost { return } let hidden = self.idle; self.idle = pace::late(self.piled()) && !self.staging(); if self.idle { self.left = frame + 1; } if !hidden { SHOWN.fetch_add(1, Relaxed); } if hidden { self.idles += 1; self.roll(); return } self.tidy(); if frame % 600 < 2 && self.idles > 0 { l!("PACE {} frames not drawn so far", self.idles); } if gamelog::due("D1_LOSE", frame) { l!("RENDERER test: pretending the device was lost"); self.lost = true; return } if self.sc.is_null() && self.swapchain().is_err() { return }
+        guard::tell(); self.fresh.set(false); self.frame = frame; gcn::turn(); prof::step(self.idle); prof::frame(frame); let _p = prof::scope(10); if self.lost { return } let hidden = self.idle; self.idle = pace::late(self.piled()) && !self.staging(); if self.idle { self.left = frame + 1; } if !hidden { SHOWN.fetch_add(1, Relaxed); } if hidden { self.idles += 1; self.roll(); return } self.tidy(); if frame % 600 < 2 && self.idles > 0 { l!("PACE {} frames not drawn so far", self.idles); } if gamelog::due("D1_LOSE", frame) { LOSE.store(if env("D1_LOSE_HOW").is_some_and(|x| x == "hang") { 2 } else { 1 }, Relaxed); }
+        match LOSE.swap(0, Relaxed) { 0 => {} 1 => { l!("RENDERER test: pretending the device was lost"); self.lost = true; return }
+            _ => { l!("RENDERER test: a program without end, the device will be lost"); let (q, at) = (self.q, self.zero_dev); self.rec.put(scribe::Do::Other(Box::new(move |d, _| { if let Err(e) = crate::endless::hang(d, q, FAMILY.load(Relaxed), at) { l!("RENDERER test: that did not work: {e:?}"); } }))); self.rec.send(); } }
+        if self.sc.is_null() && self.swapchain().is_err() { return }
         if window::renew() && self.swapchain().is_err() { return }
         { let bad = { let mut l = self.showing.0.lock().unwrap(); while l.0 { l = self.showing.1.wait(l).unwrap(); } std::mem::take(&mut l.1) }; if bad && self.swapchain().is_err() { return } }      // the window's pictures belong to one thread at a time
         let _w = prof::few(16); let r = self.sc_fn.acquire_next_image(self.sc, 1_000_000_000, vk::Semaphore::null(), self.sync); let i = match r { Ok((i, _)) => i, Err(_) => { let _ = self.swapchain(); return } };

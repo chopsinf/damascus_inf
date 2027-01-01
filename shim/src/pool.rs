@@ -15,6 +15,8 @@ pub unsafe fn ask(dev: &ash::Device, size: u64, kind: u32) -> Result<vk::DeviceM
     LARGE.lock().unwrap().get_or_insert_with(HashMap::new).insert(m.as_raw(), size); let n = USED.fetch_add(size, Relaxed) + size; PEAK.fetch_max(n, Relaxed); Ok(m)
 }
 pub unsafe fn give(dev: &ash::Device, m: vk::DeviceMemory) { if m == vk::DeviceMemory::null() { return } if let Some(n) = LARGE.lock().unwrap().as_mut().and_then(|l| l.remove(&m.as_raw())) { USED.fetch_sub(n, Relaxed); } dev.free_memory(m, None); }
+/// Everything went at once (ledger.rs): nothing is counted any more.
+pub fn forget() { *LARGE.lock().unwrap() = None; USED.store(0, Relaxed); }
 struct Piece { mem: vk::DeviceMemory, kind: u32, free: BTreeMap<u64, u64> }
 #[derive(Default)] pub struct Pool { pieces: Vec<Piece>, held: HashMap<u64, (usize, u64, u64)>, /* the driver ran out once: from then on it gets empty pieces back */ pub short: bool }
 fn empty(p: &Piece) -> bool { !p.mem.is_null() && p.free.len() == 1 && p.free.get(&0).is_some_and(|l| *l >= PIECE) }

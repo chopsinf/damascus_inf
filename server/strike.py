@@ -83,6 +83,7 @@ class Strike(mission.Mission):
         return told
     def handed(s, slot, h):
         """Another console runs this from now on. Squads that are beaten are asked for with nobody in them, in the same life: it would fill them up again."""
+        h.__dict__.get("down_", set()).discard(slot)
         for k, q in s.squads.items():
             if slot not in s.home(k) or not q.want(): continue
             q.handed(); v = s.values.get(k)

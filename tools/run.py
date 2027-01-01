@@ -35,6 +35,8 @@ except OSError as x: srv.kill(); t = ready.not_started(x); ready.tell(t) if SOME
 try: code = until(p, time.time() + T) & 0xffffffff; c = f"exited by itself, code {code:#x}"
 except subprocess.TimeoutExpired: p.kill(); p.wait(); c = f"still running after {T:g}s, stopped by run.py"
 srv.kill(); srv.wait()
-if SOMEBODY: report.after(R, u, R/RUN, lg, code, beside)
+BACK = code == 0xD1D10004 and e.get("D1_BACK") == "1"      # the graphics card was lost, and only a new start gets it back: tools/main.py does that at once, so no window stands in its way
+if BACK and beside: beside.over = True
+if SOMEBODY and not BACK: report.after(R, u, R/RUN, lg, code, beside)
 print(c, "| log:", lg.name); t = lg.read_text(errors="replace").splitlines() if lg.exists() else ["(no log)"]
 print("\n".join(t[:90])); print(f"... {len(t)} lines") if len(t) > 90 else None; print("\n".join(t[-50:])) if len(t) > 140 else None
