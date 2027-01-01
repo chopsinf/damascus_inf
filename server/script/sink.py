@@ -12,6 +12,10 @@ def put(b, at, f, *v): struct.pack_into("<" + f, b, at, *v)
 def ticks(s): return max(-0x7FFFFFFF, min(0x7FFFFFFF, round(s * TICKS)))
 def clock(b, at, on, lo, hi, base, length, stamp, rate=1.0): b[at] = on; put(b, at + 4, "iiiiif", lo, hi, base, length, stamp, rate)
 def TRIG(on): return 0x80800463, struct.pack("<Bxxxi", on, 0)
+def split(kinds, variants, n):
+    """n bodies over a squad's kinds of enemy. kinds: the hashes of their names; variants: how many looks the package has for each (not bodies). -> one number for each kind, n in all.
+    Evenly, the first ones one more: OURS, no source. Against the 110 recorded squads exact for 33; too few Dregs, Psions and Goblins, too many Vandals and anchors. A better rule goes in here and nowhere else."""
+    q, more = divmod(n, len(variants)); return [q + (i < more) for i in range(len(variants))]
 class Sink:
     def __init__(s, rows): s.rows = rows; s.wanted, s.wire, s.parts = {}, {}, set(); s.life, s.sent, s.cargo, s.waves, s.gen, s.despawned, s.seen_dev, s.filters, s.flags, s.gated, s.at, s.later, s.turn, s.killed, s.seats, s.cues, s.home = {}, {}, {}, {}, {}, {}, {}, {}, set(), {}, 0, [], {}, {}, 1, {}, {}; s.own, s.announced, s.moves, s.base, s.asked = set(), False, {}, {}, set()      # own: named members that came by a record of their own in this life of their squad; moves: orders for single parts of a thing; base: how far its own count was ahead of ours; asked: whose carrier a script wants to know
     def one(s, kind, key, st, first=False):
@@ -35,7 +39,7 @@ class Sink:
         s.life[key] = life; s.killed[key] = how
         if not st["carried"] and not n: s.cargo.pop(key, None); s.waves.pop(key, None)
         elif st["wave"] != old["wave"] and s.cargo.get(key) == 2: s.cargo.pop(key)
-        b = bytearray(SQUAD_BASE); c = [0] if not n else [int(x) for x in st["roster"]][:8] if st["roster"] else [n]
+        b = bytearray(SQUAD_BASE); c = [0] if not n else [int(x) for x in st["roster"]][:8] if st["roster"] else s.per_kind(key, n)
         if c != [0] and not any(c): c = [n]
         if not n and s.rows.get(key) is not None: s.own.difference_update(m.key for m in s.rows[key].members)
         c = c if st.get("beside") else s.others(key, c, n)
@@ -45,6 +49,10 @@ class Sink:
         m = st["temperaments"] or ()
         if m: put(b, 0x10, f"i{len(m[:6])}I", len(m[:6]), *m[:6])
         return 0x8080071E, bytes(b)
+    def per_kind(s, key, n):
+        """A squad nobody wrote counts for: one number for each of its kinds, as in all 110 such squads of Ad Astra's recordings (lovingly, Jim). D1_SCRIPT_OLD=flat: one for all, as before."""
+        r = s.rows.get(key); k = len(r.cells or ()) if r is not None and r.k == 1 else 0
+        return [n] if not 2 <= k <= 8 or "flat" in OLD else split(r.names or [0] * k, r.cells, n)
     def place_of(s, o, st):
         """+0x68: how a squad behaves at its place of the objective. The number stands beside each place in the packages (the objective's list 0x8080050B at +12): equal in 26 of 26 orders of the recorded first mission and in 66 of 66 of the recorded open worlds (28 Dec 2026). Until then nearly every squad got 0."""
         t = s.rows[o].tasks if o in s.rows else (); n = int(st["task"] or 0); told = st.get("selector")

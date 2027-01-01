@@ -12,6 +12,7 @@ PAGE = 'https://github.com/chopsinf/damascus_inf/releases/'; MOST = 60 << 20; E 
 N = 0xc8d916241069b59f8976b63f601082aa340cb2e570a88f32d801e5a044d163c5b1ba95f5a68a8b50e9d5103ba5c81cf9ddedea72d017abc8d681ce1f103783ef819d043e96890340aac9bd79dbf84373df51d895083db2a6ebb4c87352e18e9eed45064bcc75a06e7c899e8b23ebb00c6e05ebdb426412b73629fe1c5e3b62dedb8da86e848cc6657b0372631a9b332d7ff14ac876e429c0e319ef11dc1bac7757ae61471649b8af41c3b861b9f8e2b2486c11842a274d9280619aa0783d0336724892c62da23868eea14744de5a927428658bd99e24d79032f8ac8f811357099f558b94dafd84510abffb3df21d6bfc0fe89a28d018fa144ce42feec102f2519dd4bff50cae4915605c9d1ef6bae1cbb02577092142a96028f292e94b03021a08abe8ef4adea5b0c1f12f6ad5dbfee2dfc4695540ce0ed469df5cb5554c1b042f12ba0995f54b9be01b07757f8ccc642cb25a860ae2e4fc1628c4d50b9a0c41b8ad913dc99e2a1ad1546a297aa7925366c7dab22dbeebf78d0794246ca93365      # KEY: the public half, written here by tools/sign.py new
 OURS = re.compile(r'(?:damascus_inf\.exe|READ ME\.txt|app/(?:LICENSE|version\.txt|files\.txt)|app/(?:source|server|tools|python|ours|start)/.+|app/logs/(?:logs go here\.txt|iat\.json|perks/.+))')
 class No(Exception): pass
+SLOW = 25      # seconds curl may take to reach GitHub, looking the name up included: on the star each name takes 4 s and a download needs four of them; with 4 s it gave up (1 Jan 2027)
 NT = os.name == 'nt' and not os.environ.get('D1_MAC_TEST')
 
 def version(t):
@@ -32,7 +33,7 @@ def by_curl(url, out, most, wait, told, plain):
     """The same on a Mac: curl is part of macOS and knows its certificates. No settings of the person's (-q), https only, also after being sent on."""
     c = shutil.which('curl'); kinds = '=https,http' if plain else '=https'; n = 0; keep = []
     if not c: raise No('no curl')
-    p = subprocess.Popen([c, '-q', '-sSfL', '--proto', kinds, '--proto-redir', kinds, '--max-redirs', '5', '--connect-timeout', str(max(1, wait // 1000)), '--speed-limit', '1', '--speed-time', str(max(1, wait // 1000)), '-A', 'damascus_inf', '--url', url], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    p = subprocess.Popen([c, '-q', '-sSfL', '--proto', kinds, '--proto-redir', kinds, '--max-redirs', '5', '--connect-timeout', str(max(SLOW, wait // 1000)), '--speed-limit', '1', '--speed-time', str(max(SLOW, wait // 1000)), '-A', 'damascus_inf', '--url', url], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     stop = threading.Timer(1800, p.kill); stop.daemon = True; stop.start()
     try:
         with open(out, 'wb') if out else open(os.devnull, 'wb') as f:

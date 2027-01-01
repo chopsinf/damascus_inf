@@ -25,7 +25,7 @@ def begin(m, a, world, log):
     if not M: return log(f"   BEYOND: switched on, but not all of it is here ({WHY}): the Crucible only")
     if M["strike"].on(): m.region = M["strike"].START.get(a.get("world"), m.region)
     if M["raid"].ours(m.index, a): log(M["raid"].begin(m, a))
-    elif M["mission"].ours(m.index, a.get("world")): m.region = (M["mission"].begin() or {}).get("area") or m.region; m.spawn = int(((M["mission"].data(m.index) or {}).get("spawns") or {}).get(str(m.region), "0x811C9DC5"), 0)      # most have a script of their own and no list of steps
+    elif M["mission"].ours(m.index, a.get("world")): m.region = (M["mission"].begin() or {}).get("area") or m.region; m.spawn = int(((M["mission"].data(m.index) or {}).get("spawns") or {}).get(str(m.region), "0"), 0) or M["strike"].spots(a).get(m.region) or M["mission"].landings(a.get("world")).get(m.region) or 0x811C9DC5      # most have a script of their own and no list of steps
     elif M["pve"].ours(a): m.region = M["pve"].region(a, world); log(f"   PVE: area {m.region}")
 def place(index, a, world):
     """What runs this activity, called like match.Game, or None: the match host's own."""

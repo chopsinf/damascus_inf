@@ -22,6 +22,11 @@ def scripted(world):
     try: import script
     except ImportError: return None
     return script
+def landings(world):
+    """{area: name of the spot to land at}, as a recording of the real servers has it (data/landings.tsv). Without a name the game takes "default": in Wolves' Gambit 294 m from where the team began, and A Kell Rising and The Silent Fang have none in the area they begin in."""
+    try:
+        with open(os.path.join(HERE, "data", "landings.tsv"), encoding="utf-8") as f: return {int(w[1]): int(w[2], 16) for w in (l.rstrip("\n").split("\t") for l in f if l[:1] != "#") if len(w) > 2 and w[0] == world}
+    except (OSError, ValueError): return {}
 def ours(index, world=None):
     """Is this activity one of these? Never a match or the Tower: Project Tiger's pack has scripts for twelve maps of the Crucible and for the Tower as well, and with D1_STORY=1 and D1_SCRIPT=1 a Clash on The Anomaly was run as a mission until 30 Dec 2026."""
     k = __import__("host").ACTIVITIES.get(int(index), {}).get("type", "")
@@ -50,7 +55,7 @@ def begin():
 class Mission(pve.Pve):
     """One mission. s.at: the next step; s.stood: when the last one came."""
     def __init__(s, recs, areas, rule, log, world="", index=0):
-        pve.Pve.__init__(s, recs, areas, rule, log, world); s.rule = dict(s.rule, teams=1); d = data(index) or dict(steps=[]); x = scripted(world); s.run = x.open(world, log=log, saved=s.begins()) if x else None; kind = __import__("host").ACTIVITIES.get(index, {}).get("type", ""); s.run and setattr(s.run.h, "tale", "STORY" in kind or kind.startswith(("QUEST", "CREDITS"))); s.resumes = bool(s.begins()); s.people, s.stood_in, s.up, s.phase_ = None, {}, {}, None; s.index, s.steps = index, d["steps"]; s.events = gifts(d); s.waits = [When(x["when"]) for x in s.steps]; s.spawns = {int(k): int(v, 0) for k, v in d.get("spawns", {}).items()}
+        pve.Pve.__init__(s, recs, areas, rule, log, world); s.rule = dict(s.rule, teams=1); d = data(index) or dict(steps=[]); x = scripted(world); s.run = x.open(world, log=log, saved=s.begins()) if x else None; kind = __import__("host").ACTIVITIES.get(index, {}).get("type", ""); s.run and setattr(s.run.h, "tale", "STORY" in kind or kind.startswith(("QUEST", "CREDITS"))); s.resumes = bool(s.begins()); s.people, s.stood_in, s.up, s.phase_ = None, {}, {}, None; s.index, s.steps = index, d["steps"]; s.events = gifts(d); s.waits = [When(x["when"]) for x in s.steps]; s.spawns = {**landings(world), **{int(k): int(v, 0) for k, v in d.get("spawns", {}).items()}}
         s.plan = dict(s.plan, back=0, steps=[dict(name="-", when=[], do=[])]); s.at, s.stood, s.told_, s.crossed, s.move, s.arrival = 0, None, [], [], None, None      # nothing comes by itself, nothing comes back
         s.ground = [*dict.fromkeys(a for x in s.steps for a in ([x["area"]] if "area" in x else []) + ([int(x["when"][1:].split("|")[0])] if x["when"][0] == "%" else []))]; s.first_area = None
         s.run and s.ground.extend(int(x["slice_set"]) for x in __import__("host").SLICES if x["world"] == world and int(x["slice_set"]) not in s.ground)

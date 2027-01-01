@@ -133,7 +133,7 @@ class Run:
         g, _, n = key; r = s.h.rec((g, n)); now = s.sink.life.get(key, 0); life = now if life is None else life; was = s.fell.get((key, life), 0)
         if died > was: s.fell[key, life] = died; r.deaths = (r.deaths or 0) + died - was
         if life == now:
-            r.alive = max(0, there); s.h.v.stale(s.h, (g, n), there)
+            r.alive = max(0, there); s.h.v.stale(s.h, (g, n), there or died)      # who died in this life stood there, also when nobody said so: a group of one that never came to its place was never known, and a raid's "all dead" waited for it until the time ran out (King's Fall, the portal's Wizard, 1 Jan 2027)
             if there > 0: [setattr(b, "pending", False) for b in s.h.objects if b.pending and b.row and b.row.at == (g, n)]      # it was seen alive, also when nobody asked just then
         s.answer()
     def crossed(s, key, seat=None): s.h.seen_trigger((key[0], key[2]), seat); s.portal(key); s.answer()

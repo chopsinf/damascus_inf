@@ -66,13 +66,17 @@ class Legs:
         if s.leap:                                                                        # on the way over an edge or up a ledge: straight at the landing until the feet are down
             if len(s.leap) > 5: return afoot.through(s, now, feet, floor)
             j, t, need, pressed, src = s.leap; q = P[j].p; h = math.atan2(q[1] - feet[1], q[0] - feet[0]); near = math.dist(feet[:2], q[:2])
-            if floor and now - t > .35 and (near < 1.3 and abs(feet[2] - q[2]) < 1.0 or now - t > 1.6) or now - t > 3.2:
-                ok = near < 1.6 and abs(feet[2] - q[2]) < 1.2; s.count['leap ok' if ok else 'leap missed'] += 1; s.leap = None
+            deep = P[src].p[2] - q[2] > 3; down = deep and floor and abs(feet[2] - q[2]) < 1.5 and near < 11 and s.g.near(feet, 1) is not None      # a deep fall carries him metres past the landing; down there is down there
+            if down or floor and now - t > .35 and (near < 1.3 and abs(feet[2] - q[2]) < 1.0 or now - t > 1.6) or now - t > 3.2:
+                ok = down or near < 1.6 and abs(feet[2] - q[2]) < 1.2; s.count['leap ok' if ok else 'leap missed'] += 1; s.leap = None
                 if not ok: s.g.failed[src, j] += 1; s.stop(); return None, 0, False
             else:
                 jump = 0
                 if need > .45 and not pressed: jump = 5; s.leap[3] = 1
                 elif need > 1.3 and pressed == 1 and now - t > .36: jump = 6; s.leap[3] = 2
+                if feet[2] - q[2] > 1.0 and (deep or floor):      # still up there: on over the edge, not stopping half a metre short of it (the start of Pantheon); in the air on towards the way ahead, not back under the edge
+                    e = P[s.way[min(4, len(s.way) - 1)]].p if s.way and not floor else q; o = P[src].p if floor else feet
+                    if math.dist(o[:2], e[:2]) > .3 and (not floor or near <= .9): return math.atan2(e[1] - o[1], e[0] - o[0]), jump, False
                 return (h if near > .5 else None), jump, False
         if not s.way: return None, 0, False
         s.been.append((now, feet))
@@ -269,7 +273,13 @@ class Crates:
         return squad.skill(dict(name=x.replace('_', ' ')))
     def whose(s, g, n):
         """Which copy has this account. The one that holds the match signs in with the first account, whatever its number (d1000000..), so in its own log that is itself. Until 29 Dec 2026 a test player that held the match was in no team for itself, took its team's flags for the enemy's and stood on them for up to two minutes."""
-        k = os.path.basename(g).split('-')[0]; return int(k) if n == 1 and k.isdigit() and int(k) in s.copies else n
+        k = os.path.basename(g).split('-')[0]; k = k[3:] if k.startswith('far') else k      # far26-3: what the star's number 26 holds (crew.py Far)
+        if n != 1: return n
+        if k.isdigit() and (int(k) in s.copies or int(k) in numbering.PEOPLE): return int(k)
+        own = os.environ.get('D1_PERSON', '1'); return int(own) if k.isdigit() and len(k) == 8 and own.isdigit() and int(own) in numbering.PEOPLE else n      # 20261231-060718: the game of the person at this PC. Until 1 Jan 2027 a person who held the match stayed number 1: nobody is at 127.0.0.1, so what they wear was never known, and on somebody else's PC their no was not looked at
+    def holder(s):
+        """The number of the person who holds the match, None: a test player does."""
+        n = s.whose(s.now, 1) if s.now else 1; return None if n in s.copies else n
     @staticmethod
     def stage(was, word):
         """The heavy ammo: ('open' from the moment its marks show, 'taken' from the first crate opened, None: none there; how often it came)."""
@@ -1111,7 +1121,7 @@ class Player(threading.Thread):
     def first(s, pals):
         """The one to stay with, if he stands (wits.group): the player at this PC (account 1) before all others, if the seats' numbers are the ones the eyes tell."""
         if 'pair' not in s.w or not pals: return None
-        seat = s.crates.seats.get(s.crates.now, {}) if s.crates else {}; return wits.group(s.num, pals, {i for i in pals if seat.get(i) == 1} - s.ours() if seat.get(s.num) == s.n else ())
+        seat = s.crates.seats.get(s.crates.now, {}) if s.crates else {}; return wits.group(s.num, pals, {i for i in pals if seat.get(i) is not None and seat.get(i) == getattr(s.crates, 'holder', lambda: 1)()} - s.ours() if seat.get(s.num) == s.n else ())
     def along(s, now, feet, pals, i):
         """A place beside the first of the three, where he will be in a second."""
         apart = 7 if any(s.arms(k, now, False).near for k in list(s.sides[s.num if s.alone else s.team].seen)) else 4; P = s.g.cells; q = tuple(a + b for a, b in zip(pals[i], s.speed(i))); o = [p for k, p in pals.items() if k != i]; c = [j for j in s.g.goals if abs(P[j].p[0] - q[0]) < 12 and abs(P[j].p[1] - q[1]) < 12 and abs(P[j].p[2] - q[2]) < 4]

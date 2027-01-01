@@ -49,11 +49,15 @@ class Squad(pve.Squad):
     def done(s, now, new):
         if s.dead >= s.want() and s.place == 0 and s.gone is None: s.gone = now
         return new
+def spots(a):
+    """{area: name of the place to begin at} of a strike, as its script names them (@region_spawn_transition). Without a name the game takes the part's "default", and that is not always the start: in The Undying Mind it is the way OUT of the Lower Garden (-608, -1065), the recorded strike began at (-866, -1292) (Project Tiger, worlds/spawn-transitions.tsv, after a recording; the places: tools/scriptdata.py, landing). Strikes only: the same names of the story missions have not been flown. a: the row of activities.tsv."""
+    if not any(x in (a.get("type") or "").upper() for x in ("STRIKE", "NIGHTFALL")): return {}
+    c = mission.scripted(a.get("world")); p = c and c.pack(); x = p and p.phases.get(p.start.get(a.get("world"))) or {}; return {int(k): v for k, v in (x.get("regions") or {}).items()}
 class Strike(mission.Mission):
     COUNT = Squad; GATHER = GATHER
     def __init__(s, *a, **k):
         s.falls, s.kills, s.resets, s.back, s.bodies, s.slain, s.risen, s.wiping, s.last, s.changing, s.homes, s.past, s.again, s.came = [], [], None, [], {}, {}, set(), None, {}, {}, {}, {}, None, {}; mission.Mission.__init__(s, *a, **k)
-        kind = __import__("host").ACTIVITIES.get(s.index, {}).get("type", ""); s.rules_ = {DARK_WAIT: 30.0} if "STRIKE" in kind.upper() else {}
+        kind = __import__("host").ACTIVITIES.get(s.index, {}).get("type", ""); s.rules_ = {DARK_WAIT: 30.0} if "STRIKE" in kind.upper() else {}; s.spawns.update(spots(__import__("host").ACTIVITIES.get(s.index, {})))
         s.log(f"   STRIKE: {s.world}, everybody down {'starts the room anew' if s.wipes() else 'changes nothing'}")
     def wipes(s): return os.environ.get("D1_WIPE") != "0" and bool(s.run) and s.wiper() is not None
     def wiper(s): return next((k for k in s.values if k[1] == WIPE), None) or next((r[:3] for r in s.recs if r[1] == WIPE), None)
@@ -336,8 +340,8 @@ class Strike(mission.Mission):
                 s.flush(True); go(2, 5.7); w["end"] = now + PATIENCE; w["door"] = s.door(); w["door"] and s.set(s.life, s.lasts(match.PLAY)); s.log("   STRIKE: dark" + (f", to begin again in area {w['door'][0]} at {w['door'][1]:08x}" if w["door"] else ""))      # 5.7: Elimination's time, for consoles that do not tell their stage
         elif w["step"] == 2:
             if s.loads(w, now): return
-            x = s.stage(4)
-            if not (x or x is None and late or now >= w["end"]) or w["raid"] and "release" not in r.wants: return
+            x = s.stage(3)      # dark and cleared up. 4 they say only after the word to begin (seen in every flight that logged it, with and without D1_RELOAD): waiting for it was 15 s of dark each time, until the patience ended
+            if not (x is not False and late or now >= w["end"]) or w["raid"] and "release" not in r.wants: return
             r.wants.pop("release", None)
             for n, x in r.h.seats.items(): x.dead = x.spawned = x.bound = False; s.up[n] = False      # nobody is up yet: else the same defeat would count twice
             r.again() if w["raid"] else (s.untold(), r.h.reset(), r.drain()); s.slain.clear(); s.bodies.clear(); s.last.clear(); s.again = dict(keys={k for k in s.crossed if k[1] == 29}, at=now + 1e9, phase=w["phase"], done=set()); s.crossed.clear(); s.flush()
@@ -373,7 +377,7 @@ class Strike(mission.Mission):
         if os.environ.get("D1_DOOR") == "0" or not l or s.run.h.v.is_raid(s.run.h): return
         p = s.run.wants.get("phase") or {}; a = max(l, key=lambda x: (l.count(x), p.get("bubble") == x >> 3)); b = a >> 3      # there is one name for all; who fell in another part of the map is put back by the game's own rule
         if a & 7 or b not in d: return
-        doors, starts = d[b]; l = doors.get(s.came.get(b), []); n = [match.fnv(f"{s.world}_{p.get('name')}")] * (p.get("bubble") == b) + l * (len(l) == 1)
+        doors, starts = d[b]; l = doors.get(s.came.get(b), []); n = [match.fnv(f"{s.world}_{p.get('name')}")] * (p.get("bubble") == b) + [s.spawns[x] for x in (a,) if x in s.spawns] + l * (len(l) == 1)
         if len(l) > 1 or s.first_area is not None and b == s.first_area >> 3: n.append(match.fnv("default"))      # two doors between the same parts (Dust Palace): which one they took is not known here, the part's own place is
         return next(((a, x) for x in n if x in starts), None)
     def lasts(s, phase):

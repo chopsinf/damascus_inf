@@ -181,14 +181,27 @@ def table():
     try: return objects.once(f, read)
     except (OSError, ValueError): return {}
 CLASS = ("titan", "hunter", "warlock")
+VERSION = {161: ".hard", 621: ".390", 625: ".390", 381: ".hard", 622: ".390", 626: ".390"}      # King's Fall and Wrath of the Machine: which rows an activity has in raidloot.tsv; without a word here: those of the raid itself
+HARD_ONLY = {12: {7371, 6919, 6813, 7025, 1880}, 15: {7359, 7361, 7363, 7369, 2702, 2719}}      # what the raid's rows hold and its normal version does not give. Vault of Glass: Vex Mythoclast, the helmets, "Aspect of Glass" (destinygamewiki.com; a tester in Project Tiger's issue 2138 says the same). Crota's End: the four primaries (destinygamewiki.com, the press of January 2015), Glowhoo, "Bane of Dark Gods" (Destinypedia). Which year's set the old versions gave at the end is open: one tester only
+NORMAL = {161: 160, 13: 12, 14: 12, 16: 15, 381: 380}      # {hard: the normal one}. Of the Vault players wrote in 2014 that Hard first gave its own loot twice; Bungie's help speaks of every raid and is the later word: who wins an encounter on Hard first has earned both for the week, and the normal one then counts as won. The other way round Hard pays its own part only (Bungie's help, 360049201951, and its rules of October 2015). Whether 390 shares the week with them no source says: it counts by itself (ours)
 def chest(p, act, world, name, r, log):
     """One draw of each group of this chest, once a week for each chest and activity. -> what was won"""
-    import career, engrams, objects; b = book(p); k = f"{act}.{name}"; got = []; held = []; groups = {}; cls = p.cls()
-    if k in b["chests"]: log(f"   RAID: chest {name} was opened this week"); return got
-    for x in table().get((world, name), ()):
+    b = book(p); k = f"{act}.{name}"
+    if k in b["chests"]: log(f"   RAID: chest {name} was opened this week"); return []
+    got = draw(p, act, world, name, r, log); n = NORMAL.get(act)
+    if n and f"{n}.{name}" not in b["chests"]: log(f"   RAID: chest {name}: Hard came first, so the normal one's is earned too"); got += draw(p, n, world, name, r, log)
+    return got
+def draw(p, act, world, name, r, log):
+    import career, engrams, objects; b = book(p); k = f"{act}.{name}"; got = []; held = []; groups = {}; cls = p.cls(); once = p.slots[p.at].setdefault("raid_once", [])
+    for x in table().get((world + VERSION.get(act, ""), name), ()):
+        if x[0] in HARD_ONLY.get(act, ()): continue
         if x[1] in ("any", CLASS[cls] if isinstance(cls, int) and 0 <= cls < 3 else str(cls).lower()): groups.setdefault(x[2], []).append(x)
     for g, l in groups.items():
-        if g.startswith("once_"): continue
+        if g.startswith("once_"):      # once for each character, ever: it is ticked off when it was really given
+            c = l[0][0]
+            if c in once or c in p.all_kinds(): log(f"   RAID: {objects.called(c)} comes once for each character: it has it"); c in once or once.append(c)
+            elif career.won(p, c, r, "lighthouse"): once.append(c); got.append(objects.called(c))
+            continue
         if g == "engram" and engrams.on():      # which places and how often: the table, Project Tiger's
             if r.random() < l[0][4]:
                 try: got.append(engrams.hand(p, r.choices(l, [x[3] for x in l])[0][0], r))
