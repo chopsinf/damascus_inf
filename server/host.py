@@ -160,7 +160,7 @@ class Host:
             if s.game and beyond.enemies(s.game) and not beyond.fit(bytes(s.join[0x20:0x28]), s.t.log): r[0x100] = 1; s.game = None; s.say(4, RESULT, r); s.join = None; return s.t.log("   NOT LET IN: this PC is not ready for places with the game's enemies (an older version, or its first start is not finished), sent back to orbit")
             if why := s.game and s.game.barred(bytes(s.join[0x20:0x28])): r[0x100] = 1; s.game = None; s.say(4, RESULT, r); s.join = None; return s.t.log(f"   NOT LET IN: a bot, {why}")
             s.game and s.game.sit(s)
-            if g := s.game and s.game.__dict__.get("gen", 0): r[0x194] = s.epoch = g      # the number its world begins with: every later 24 and 42 has to be exactly one more, or the game stops on purpose (Project Tiger, epoch_rule.rs)
+            if g := s.game and s.number(): r[0x194] = s.epoch = g      # the number its world begins with: every later 24 and 42 has to be exactly one more, or the game stops on purpose (Project Tiger, epoch_rule.rs)
             s.say(4, RESULT, r); s.everything(True); threading.Thread(target=s.beat, daemon=True).start()
         elif kind == 17 and s.join: s.everything(False)
         elif kind in (25, 32):
@@ -186,9 +186,14 @@ class Host:
         if s.on: s.on = False; s.game and s.game.leave(s)
     def counts(s):
         """The number of the lists went up. From now on only lists of this number count; without this they are thrown away. Always exactly one more. What everybody has let go of is deleted with it (strike.lets_go)."""
-        g, n = s.game.__dict__.get("gen", 0), getattr(s, "epoch", 0); x = s.game.__dict__.get("gone", b"")
+        g, n = s.number(), getattr(s, "epoch", 0); x = s.game.__dict__.get("gone", b""); left = s.game.__dict__.get("swept_", {})      # left: {number: what was let go of on the way into a film or out of it} (strike.emptied)
         if not s.playing or g == n or x is None: return
-        [s.raw(42, bytes([i, 0])) for i in range(n + 1, g)]; s.epoch = g; s.raw(24, schema.encode(0x80800D10, bytes([1, g, 0, 0]) + x)) if x else s.raw(42, bytes([g, 0]))
+        while n != g:
+            n = n + 1 & 255; why, m = (4, left[n]) if n in left else (1, x if n == g else b"")      # 4: on the way to another area, 1: a new start, both as the real servers said it (Ad Astra's recordings, lovingly, Jim)
+            s.epoch = n; s.raw(24, schema.encode(0x80800D10, bytes([why, n, 0, 0]) + m)) if m else s.raw(42, bytes([n, 0]))
+    def number(s):
+        """The number of the world. It goes up with every new start, as that of the lists does, and with every 24 on the way to another area, where the lists keep theirs (seen in the recordings: 24 with 2, 4, 6 ... and the lists at 0 all along)."""
+        return s.game.__dict__.get("gen", 0) + s.game.__dict__.get("more", 0) & 255
     def beat(s):
         """Move the match on and pass its news on. The game leaves a host that is silent for 20 seconds."""
         full = 0; state = time.time()

@@ -223,7 +223,12 @@ class Mission(pve.Pve):
     def clock(s):
         """"Mission end: seconds remaining" shows the lifetime's clock, as at the end of a match (match.py go). Until 30 Dec 2026 nobody set it here, and it stood at 0 for the whole half minute until the page with the results. After the lifetime's record, never before it."""
         if s.timer and s.OVER == match.POSTGAME and s.__dict__.get("over_") and (left := (s.__dict__.get("home_at") or 0) - time.time()) > 0: s.set(s.timer, match.timer(left, s.stamp()))
-    def lasts(s, phase): t, v = match.lifetime(phase, s.rules_); return t, fetch.write(s, bytearray(s.run.lifetime(v)))
+    def lasts(s, phase): t, v = match.lifetime(phase, s.rules_); return t, s.rescued(fetch.write(s, bytearray(s.run.lifetime(v))))
+    def rescued(s, v):
+        """The spot that gave a body after another one had given none (pve.black) stays the one for that area."""
+        x = s.__dict__.get("rescue_")
+        if x and (struct.unpack_from("<iI", v, 0x4C8) == (x[0], x[2]) or struct.unpack_from("<i", v, 0x4C8)[0] == -1 and time.time() - x[3] < 30): struct.pack_into("<iI", v, 0x4C8, *x[:2])
+        return v
     def note(s, r, here):
         """Tests (tools/storyflight.py): D1_USER/story.now, what the script waits for, which way points are on and who stands where."""
         f = os.path.join(os.environ.get("D1_USER") or ".", "story.now"); on = [f"{k[0]:08x}:{k[1]}:{k[2]}" for k, (v, _) in s.values.items() if k[1] == 29 and len(v[1]) > 4 and v[1][4]]

@@ -255,6 +255,7 @@ class Pve(match.Place):
                     # Project Tiger found the same: the word for a part is spent with message 32, and the same word again leaves the game without it (d1-activity-host link/mod.rs, release_abdicated_word, GPL-2.0-or-later).
                     h.down_.discard(b); s.turn[b] = s.turn.get(b, 0) % 65535 + 1; h.due = (now, now + 2); s.log(f"   PVE: seat {n} put part {b} down (area {a}): it gets it again"); again = getattr(s, "handed", None); again and again(b, h)
                 if h.playing and s.area(h) not in s.__dict__.setdefault("open", set()): s.open.add(s.area(h)); s.enter(s.area(h)); h.due = (now, now + 2)
+            s.black(now)
             s.rehouse()
             if s.first is None and any(h.playing for h in s.seats.values()): s.first = now; s.when("start")
             s.when("after")
@@ -269,9 +270,33 @@ class Pve(match.Place):
             for a in list(s.__dict__.get("open", ())):      # nobody there for a minute: the next visit finds it full again
                 if any(s.area(h) == a for h in s.seats.values()): s.__dict__.setdefault("left", {}).pop(a, None)
                 elif now - s.__dict__.setdefault("left", {}).setdefault(a, now) > 60 and not s.plan.get("steps"): s.open.discard(a); s.left.pop(a); s.holds.pop(a >> 3, None); [s.light(q, [0]) for q in s.squads.values() if q.area == a and q.want()]
+    BLACK = 12.0; DEFAULT = 0x2EA8FB98      # FNV-1 of "default"
+    def black(s, now):
+        """Somebody is in the place by his own console's word, and no body comes: a black screen for good. Seen in two of 497 arrivals in our own flights (King's Fall with a starting spot that is on the game's list and still gives none, and the second player in Crota's End); in all others the body was there at most 7.9 s after that word, or after the film that was running. Then the place's default spot is named, once for each player. Why a spot of the list gives no body is not known. D1_BLACK=0: off."""
+        if os.environ.get("D1_BLACK", "1") == "0" or s.__dict__.get("wiping") or s.__dict__.get("over_") or s.__dict__.get("home_at"): return
+        for n, h in s.seats.items():
+            b = h.__dict__.setdefault("body_", dict(got=False, film=False, since=None, done=False))
+            if b["got"] or b["done"] or not h.playing or n not in s.here: continue
+            if b["film"]: b["since"] = None; continue
+            if b["since"] is None: b["since"] = now
+            if now - b["since"] < s.BLACK: continue
+            b["done"] = True; s.unblack(n, h)
+    def unblack(s, n, h):
+        a = getattr(h, "stands", None); a = s.area(h) if a is None or a < 0 else a; was = getattr(h.match, "spawn", match.EMPTY); r = getattr(s, "run", None); d = (getattr(r.facts, "doors", {}) if r else {}).get(a >> 3)
+        say = f"   PVE: seat {n} is in area {a} for {s.BLACK:.0f} s and has no body (spot {was:08x})"
+        if was in (match.EMPTY, s.DEFAULT): s.log(say + ": that is the default spot already"); return
+        if d and s.DEFAULT not in d[1]: s.log(say + ": this part of the map has no default spot"); return
+        s.log(say + ": it gets the default spot"); s.rescue_ = (a, s.DEFAULT, was, time.time()); s.__dict__.get("spawns", {}).pop(a, None); h.match.region, h.match.spawn = a, s.DEFAULT; h.say(1, 0x80800E76, h.match.state())
+        for k in [k for k in s.values if k[1] == match.LIFETIME]:
+            t, v = s.values[k][0]; v = bytearray(v); struct.pack_into("<iI", v, 0x4C8, a, s.DEFAULT); s.set(k, (t, v))
+        h.due = (now := time.time(), now + 2)
     def leave(s, host):
         host.hands = set(); match.Place.leave(s, host); s.here.discard(getattr(host, "seat", None))
     def heard(s, host, names, m, p):
+        b = host.__dict__.setdefault("body_", dict(got=False, film=False, since=None, done=False))      # black()
+        if "player_spawned" in names: b["got"] = True
+        elif "cinematic_started" in names: b["film"] = True
+        elif "cinematic_finished" in names: b["film"] = False
         if any("kill" in x for x in names): s.kill = time.time()
         if "0x9b60ab3f" in names and "any_kill" in names:
             e, x = __import__("engrams").hashes(struct.unpack_from(f"<{min(struct.unpack_from('<I', m)[0], 25)}I", m, 4)), bytes(m[0xD8:0xD8 + struct.unpack_from("<I", m, 0xD4)[0]]); __import__("engrams").heard(s, host, e, x); __import__("kills").heard(s, host, e, x)      # what the enemy leaves behind, and the experience

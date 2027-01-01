@@ -1,17 +1,19 @@
-**The gate in The Dark Beyond opens.**
+**Things can be carried now.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
+**Strikes**
+- Blighted Chalice: the Tomb Husks can be picked up, carried and put into the door, and each one takes a seal off. Malok appears at the start and sends his Taken, then the Hive come in groups.
+- Echo Chamber: the charges can be picked up, carried and handed in.
+- Fallen S.A.B.E.R.: the Warsat comes down on the shore with its countdown, and in the core the two Servitors come before the boss.
+
 **Missions**
-- The Dark Beyond: the big gate after the film with the Hive opens now. Before, the mission could not be finished.
-- After a film in the middle of a mission, doors and enemies in that place could stop reacting. That was one fault for many missions. It should also help in The Coming War, A Ranger Lost, The Dreadnaught and King of the Mountain.
+- The Dark Beyond: the gate opens for two players as well, also when the second one is late, and the locks no longer hang in it.
+- What was left over from before a film is cleared away, in every mission.
+- Last Rites and Summoner's Circle: the key should fit its place now. Only tried in a model.
 
-**King's Fall**
-- The Warpriest's enemies come in waves now, up to 30 at once. From the start of a round to the glyphs it takes 74 seconds, in recordings 68 to 80. Are they too many or too few? Please tell us.
-- After a win a chest stands there, as the game's data says. It is there to look at: what you won still comes with the win itself.
-
-**When the graphics card drops out**
-- The game tries for about six seconds to get the picture back. If that does not work, it ends and starts again by itself, at most once in ten minutes. Before, the picture stayed black. Tried on one NVIDIA card; the new start by itself has only been tried in a model.
+**Black screen at the start**
+- When somebody is in the place and gets no body, the game notices it after 12 seconds and sets them down properly.
 
 **Known**
 
@@ -24,13 +26,15 @@ Missions, strikes and raids
 - Crota's End, the first bridge: one person alone cannot hold the plate for long, because the Totems go off after ten seconds without anybody. Whether the original gives more time, we do not know.
 - The older versions of Vault of Glass and Crota's End give the 2017 gear. What they gave at the very end, we do not know for sure.
 - The Abomination Heist: the chest at the end is missing, because we do not know yet what was in it.
-- Blighted Chalice and Echo Chamber: nothing can be carried yet, and some rooms have the wrong enemies. That comes next.
+- Blighted Chalice and Echo Chamber: nobody has played them to the end yet. In Echo Chamber we have not seen whether the gates really open. If a husk or a charge gets lost, the way opens by itself after five minutes.
+- Fallen S.A.B.E.R.: nobody has seen the boss die yet.
+- Sepiks Perfected: his coloured shields are missing. That comes next.
+- Wrath of the Machine: all Voltage Eaters are the sniping kind. That comes next.
 - Vault of Glass: the game crashed once after a wipe at Atheon. The cause is not known.
 - Wrath of the Machine: Vosik leaves the yard after three rounds of damage. In the real raid strong teams needed fewer.
 - King's Fall, the jumping room: from the sixth ship on, the times are calculated and nobody has ridden them yet. Please tell us on which ship it stops: too far, too high, too early or too late.
 - King's Fall: the Daughters and Oryx have fewer small enemies than in the original. That comes next.
 - Prison of Elders: the arenas start. Nobody has told us of a finished one yet.
-- The Dark Beyond: two locks still hang in the open gate. Walk around them.
 - Many story missions were only simulated from start to end. Some still make you wait a few minutes: Shadows at Twilight, Bound by Fire, The Black Garden, The Iron Tomb, Eye of a Gate Lord, Dread Patrol.
 - Which mission belongs to which weekly story list is partly our guess.
 - Patrols: the Walker public event does not come. The game could crash beside one.
@@ -38,7 +42,7 @@ Missions, strikes and raids
 - The Nexus: in the dig site before the boss, some enemies can stay where they appear.
 - Strikes started from the map give experience, reputation and what enemies drop, but no item at the end: no reliable record says what the original gave there.
 - The team score of SIVA Crisis Strikes stays at 0.
-- A patrol or strike can start with a black screen that does not end. Close the game and start it again.
+- A patrol or strike could start with a black screen that did not end. One cause is repaired: after 12 seconds you are set down in the right place. If it still stays black, please send a report with F8.
 - Ammo syntheses do not work on patrol yet.
 - Some quests still stop at a step that isn't built yet, most often those from Tyra Karn, Cayde-6, Banshee-44, Zavala and Eris Morn.
 - Some first-year gear needs Ascendant Shards or Energy, which can't be earned here yet. It still comes complete.

@@ -131,7 +131,7 @@ class Raid(strike.Strike):
         """The place's record with the spot this encounter begins at: after a wipe everybody stands there (Project Tiger, reserve_raid_spawn)."""
         t, v = strike.Strike.lasts(s, phase); p = s.run.wants.get("phase") if s.run else None; x = p and start(s.world, p.get("number", -1))
         if x and p.get("bubble") == x[0] >> 3: struct.pack_into("<iI", v, 0x4C8, *x[:2])
-        return t, v
+        return t, s.rescued(v)
     # ---- the page at the end
     def score(s):
         """A raid's own lists (statdefs 0x80aa3ee9, Crota's End 0x80aaec0a) have the kills in the second place and show nothing else by default; the screen after a wipe reads the same row by the missions' list: first the kills, 18 precision, 22 deaths. So both are filled (Project Tiger, story_scoreboard.rs)."""

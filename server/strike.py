@@ -113,6 +113,7 @@ class Strike(mission.Mission):
         s.inside(now)
         if s.back: l, s.back = s.back, []; [s.put(*x) for x in l]
         mission.Mission.play(s, now, here)
+        for n in s.run.wants.pop("cues", ()): s.tell(n)      # a line of text the script shows (S.A.B.E.R.'s "Heatsinks extended"); until 1 Jan 2027 only raids sent them out
     def gathers(s, now):
         """The dark waits until everybody of the start is up. The first byte of its record (kind 34) means: nobody comes to life in this part of the map, and whoever arrives late arrives dead (seen 30 Dec 2026 in the Abyss begun at its checkpoint: one was in 30 s before the other, who was up for a third of a second and lay there for the rest).
         Ad Astra (lovingly, Jim) found the byte in the game and sends it only once everybody is there. Who joins a fight that is under way finds it as the game has it. D1_GATHER=0: as before."""
@@ -273,6 +274,8 @@ class Strike(mission.Mission):
     # (a recording read by Ad Astra, lovingly, Jim: checkpoint_release.go; the rule for its number: Project Tiger, authority.rs, GPL-2.0-or-later). We only said the number (42) until 31 Dec 2026. D1_SCRIPT_OLD=purge: so again.
     def lets_go(s, h, kind, mask):
         """A console names what it has let go of: 25 what it held itself, 32 what it ran for everybody."""
+        if f := s.__dict__.get("film_"):
+            with s.lock: f["let"] = bytes(a | b for a, b in zip(f["let"], mask))
         if s.move and s.move[0] == 2 and s.__dict__.get("gone", b"") is None:
             with s.lock: s.let = bytes(a | b for a, b in zip(s.let, mask)); kind == 32 and s.gave.add(h.seat)
     def purge(s, last=False):
@@ -283,13 +286,27 @@ class Strike(mission.Mission):
     def go_to(s, area):
         """Not while the room is loaded anew: the order would take the place of that one, and the old things would stay. It is carried out as soon as everybody is in again (loads)."""
         if s.move and s.move[0] in (2, 3) and s.wiping and "load" in s.wiping and s.wiping["load"] != "done" and not s.__dict__.get("over_"): s.wiping["later"] = area; s.log(f"   STRIKE: area {area} waits, the room is being loaded"); return
+        s.film_ = dict(let=bytes(0x600), out=set(), at=time.time()) if os.environ.get("D1_FILMPURGE", "1") != "0" else None
         mission.Mission.go_to(s, area)
+    def sweep(s, h):
+        """Everybody is sent to another area, into a film or out of it, and the last one is out of the old one: what they let go of there is deleted, or it stays without an owner beside the new ones (the locks of the launch tubes' gate hung in the open gate, 174, 1 Jan 2027). D1_FILMPURGE=0: off.
+        In Ad Astra's recordings (lovingly, Jim) the real servers did it 0.1 to 0.5 s after a console put its part down: they offered the things to somebody first (23), and deleted what nobody could take (26, 24). Ours leaves the offer out: everybody goes. Who does not go in ten seconds keeps everything as it was."""
+        f = s.__dict__.get("film_")
+        if not f: return
+        f["out"].add(h.seat)
+        if time.time() - f["at"] > 10 or s.move and s.move[0] == 2: s.film_ = None; return
+        if not {n for n, x in s.seats.items() if x.playing} <= f["out"]: return
+        s.film_ = None
+        if not any(f["let"]): return
+        with s.lock:
+            s.more = s.__dict__.get("more", 0) + 1; n = h.number(); l = s.__dict__.setdefault("swept_", {}); l[n] = f["let"]; l.pop(n + 128 & 255, None); s.log(f"   STRIKE: {sum(x.bit_count() for x in f['let'])} things they left behind are deleted, the world has number {n}")
     def room_(s):
         """The area the encounter begins in again: the one of its phase, not the one somebody was last sent to."""
         p = s.run.wants.get("phase") or {}; b = p.get("bubble"); l = [s.area(h) for h in s.seats.values()]; l = [a for a in l if b is None or a >> 3 == b] or [a for a in sorted(s.ground) if a >> 3 == b]
         return next((a for a in l if not a & 7), None)      # only a whole area can be loaded, not a film's
     def emptied(s, h):
         """A console has left its area (host.walks). What it told of the things in there is over: their new ones count from nothing, and it tells only what is not nothing."""
+        s.sweep(h)
         if not s.move or s.move[0] != 2: return
         with s.lock: h.left = True; b = s.move[1] >> 3; [d.pop(k, None) for d in (h.seen, h.__dict__.get("news", {}), h.__dict__.get("came", {})) for k in list(d) if k != "no" and k[1] != match.PLAYER and b in s.home(k)]
     def loads(s, w, now):
