@@ -134,7 +134,7 @@ class Ground:
         return s
     def can(s, i, j):
         """A jump or drop a bot can copy: any way down, up to 2.2 m up, not too far."""
-        a, b = s.cells[i], s.cells[j]; d = math.dist(a.p[:2], b.p[:2]); up = b.p[2] - a.p[2]; return d > GATE or d < (4.5 if up > .5 else 6.5) and -11 < up < (2.8 if a.leap.get(j, (0,))[0] >= 2.5 else 2.2)      # higher than 2.2 only where somebody was seen to do it
+        a, b = s.cells[i], s.cells[j]; d = math.dist(a.p[:2], b.p[:2]); up = b.p[2] - a.p[2]; return d > GATE or d < (4.5 if up > .5 else 6.5) and -9 < up < (2.8 if a.leap.get(j, (0,))[0] >= 2.5 else 2.2)      # higher than 2.2 only where somebody was seen to do it
     through = None
     def gates(s):
         """[(where one goes in, where one comes out)]"""

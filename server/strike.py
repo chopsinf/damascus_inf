@@ -275,6 +275,10 @@ class Strike(mission.Mission):
         if s.__dict__.get("gone", b"") is None and (last or s.holds.get(s.move[1] >> 3, -1) in s.gave):
             s.gone = s.let if any(s.let) else b""; s.log(f"   STRIKE: {sum(x.bit_count() for x in s.let)} old things of area {s.move[1]} are deleted")
     LOADS = 30
+    def go_to(s, area):
+        """Not while the room is loaded anew: the order would take the place of that one, and the old things would stay. It is carried out as soon as everybody is in again (loads)."""
+        if s.move and s.move[0] in (2, 3) and s.wiping and "load" in s.wiping and s.wiping["load"] != "done" and not s.__dict__.get("over_"): s.wiping["later"] = area; s.log(f"   STRIKE: area {area} waits, the room is being loaded"); return
+        mission.Mission.go_to(s, area)
     def room_(s):
         """The area the encounter begins in again: the one of its phase, not the one somebody was last sent to."""
         p = s.run.wants.get("phase") or {}; b = p.get("bubble"); l = [s.area(h) for h in s.seats.values()]; l = [a for a in l if b is None or a >> 3 == b] or [a for a in sorted(s.ground) if a >> 3 == b]
@@ -309,7 +313,9 @@ class Strike(mission.Mission):
             return True
         if state == 3 and not (now - t > .5 and all(h.__dict__.get("goes", 0) == 0 for h in l) or now - t > 10): return True
         if state == 3: s.move = None; s.met()
-        w["load"] = "done"; s.__dict__["ttok"] = 0; return False
+        w["load"] = "done"; s.__dict__["ttok"] = 0
+        if (a := w.pop("later", None)) is not None: s.go_to(a)
+        return False
     def wipe(s, now, here):
         """1 the countdown; 2 dark: the fight is taken down; 3 it is put up again, everybody back on his feet; 4 the room is dark again. A revive during the countdown ends it."""
         s.lost(now); w = s.wiping; r = s.run; raid = r.wants.get("wipe")

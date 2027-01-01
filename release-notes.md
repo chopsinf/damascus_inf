@@ -13,7 +13,7 @@ Copies from 0.1.5 on update themselves at the next start, and your characters st
 - The launch tubes mission on the Moon goes on at the gate. Before, it could stand still there for ever.
 
 **Bots**
-- They no longer jump on the spot on stairs, and they find better ways out of their starting places.
+- They no longer jump on the spot on stairs.
 
 **Known**
 
