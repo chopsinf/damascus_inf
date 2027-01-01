@@ -7,7 +7,7 @@ A step says when it comes and what the map's things are from then on (tools/miss
 |N: seconds after which the step comes anyway. A trigger already passed is never told again, so no wait is without an end.
 Areas, enemies, who runs them and what a death is: pve.py, one solution for all places with enemies. The list and the rules for steps, areas and triggers: Project Tiger (ps4/fixtures/56578/mission, d1-activity-host main.rs and state.rs, docs/activity/story/a-guardian-rises.md; GPL-2.0-or-later); this is a rewrite."""
 import functools, json, os, struct, time
-import match, near, pve, schema
+import match, near, pve, schema, fetch
 HERE = os.path.dirname(os.path.abspath(__file__)); FOLDER = os.path.join(HERE, "data", "mission"); TRIGGER = 3403
 THEIR_PLAYER, THEIR_HOST = bytes.fromhex("d100000000000201"), 0xD1A0000000000001      # whoever played in the test the list was made in, and its server: replaced
 ECHO = 2.0      # an event this soon after a step still belongs to the step before (one film's end is told twice)
@@ -197,6 +197,7 @@ class Mission(pve.Pve):
             s.go_to(a)
         if (a := w.pop("portal", None)) is not None and any(getattr(h, "stands", None) != a for h in here): s.go_to(a)      # a gateway goes by where people stand, not by the last area they were sent to: they may have walked away from it since
         if (w.get("ended") or (w.get("complete") or s.OVER == match.POSTGAME) and (w.get("state") or 0) >= 5) and not s.__dict__.get("over_"): s.over_ = 1; s.home_at = now + (6 if s.index in CHAINED or r.only_films else 30); x = next((x["complete"] for x in s.steps if x.get("complete")), None); s.clock(); s.complete(x or s.named()); __import__("kills").ended(s)      # a strike says no "complete", only the phase; until 30 Dec 2026 it was over for us when its page had come already, and what was won came too late for it
+        fetch.look(s, now, here)      # whoever is left behind is brought to the team, D1_FETCH
     rules_, told_kills, scored, due_score, score_at = {}, (), None, 0, 0      # rules the activity adds to the game's own (strike.py); of the scoreboard: the last kills told, whose rows it had, when something new came, when it went out
     OVER = property(lambda s: match.OVER if not s.run or s.run.only_films or s.index in CHAINED else match.POSTGAME)      # the last phase. The real servers told 6, 30 s later 7, and no 8, in all nine recorded strikes and in The Dark Within: 7 is the page with the results, 8 sends everybody away before it is seen. 8 only after films
     # ---- the page after it: who did what (phase 7 shows the last scoreboard that came before it, and nothing else; without one it waits for ever)
@@ -222,7 +223,7 @@ class Mission(pve.Pve):
     def clock(s):
         """"Mission end: seconds remaining" shows the lifetime's clock, as at the end of a match (match.py go). Until 30 Dec 2026 nobody set it here, and it stood at 0 for the whole half minute until the page with the results. After the lifetime's record, never before it."""
         if s.timer and s.OVER == match.POSTGAME and s.__dict__.get("over_") and (left := (s.__dict__.get("home_at") or 0) - time.time()) > 0: s.set(s.timer, match.timer(left, s.stamp()))
-    def lasts(s, phase): t, v = match.lifetime(phase, s.rules_); return t, bytearray(s.run.lifetime(v))
+    def lasts(s, phase): t, v = match.lifetime(phase, s.rules_); return t, fetch.write(s, bytearray(s.run.lifetime(v)))
     def note(s, r, here):
         """Tests (tools/storyflight.py): D1_USER/story.now, what the script waits for, which way points are on and who stands where."""
         f = os.path.join(os.environ.get("D1_USER") or ".", "story.now"); on = [f"{k[0]:08x}:{k[1]}:{k[2]}" for k, (v, _) in s.values.items() if k[1] == 29 and len(v[1]) > 4 and v[1][4]]

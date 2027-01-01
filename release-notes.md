@@ -1,14 +1,10 @@
-**The bots aim more like people.**
+**Nobody is left behind any more.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
-**Bots**
-- Surprise a good bot from the side, and its first shot comes later, about as late as a good player's. In a test match on Last Exit it took 1.2 seconds instead of just under 1. They did not die more often for it.
-- When a bot is caught on a corner or a railing, it steps around it. In 6,200 simulated walks on all maps they arrived more often and stood still for a quarter of the time. On the lobby stairs of Last Exit, 17 of 20 got up, before 12 of 17.
-- These are small numbers. Please tell us how the bots feel to you.
-
-**Raids**
-- Vault of Glass: the way from the Templar's door down to the cliff above the Gorgons has now been walked in the game. The cliff itself has not.
+**Raids, strikes and missions**
+- "Joining Allies In 5" is back: when one of the team is in the next fight and somebody is still in another part of the map, the game counts down and brings them there, as in the original. Seen in the game with two players in King's Fall. In the other raids, strikes and missions it is switched on where the map has a place for it, and not tried yet. What exactly started it in the original, we do not know; here it is the first one who stands in the room.
+- King's Fall, the jumping room: the ships leave now, come again for everybody and keep going for people who are behind. On the second ride one big ship goes across, as in the original. Our test player got to the fifth of eleven ships.
 
 **Known**
 
@@ -24,9 +20,10 @@ Missions, strikes and raids
 - Blighted Chalice and Echo Chamber: nothing can be carried yet, and some rooms have the wrong enemies. That comes next.
 - Vault of Glass: the game crashed once after a wipe at Atheon. The cause is not known.
 - Wrath of the Machine: Vosik leaves the yard after three rounds of damage. In the real raid strong teams needed fewer.
-- King's Fall: most of the ships in the jumping room do not leave, so the way across is probably closed. That comes next.
+- King's Fall, the jumping room: from the sixth ship on, the times are calculated and nobody has ridden them yet. Please tell us on which ship it stops: too far, too high, too early or too late.
 - King's Fall: the Warpriest, the Daughters and Oryx have fewer small enemies than in the original. That comes next.
 - Prison of Elders: the arenas start. Nobody has told us of a finished one yet.
+- The Dark Beyond: the big gate after the film with the Hive stays shut, so the mission cannot be finished. We are working on it.
 - Many story missions were only simulated from start to end. Some still make you wait a few minutes: Shadows at Twilight, Bound by Fire, The Black Garden, The Iron Tomb, Eye of a Gate Lord, Dread Patrol.
 - Which mission belongs to which weekly story list is partly our guess.
 - Patrols: the Walker public event does not come. The game could crash beside one.
