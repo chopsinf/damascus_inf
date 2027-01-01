@@ -37,6 +37,19 @@ def spot(t):
                     e = l + 16; a = e + 8 + Q(b, e + 8)
                     if 0 < a < len(b) - 32: p = struct.unpack_from("<3f", b, a + 16); return [round(x, 2) for x in p] if all(abs(x) < 1e5 for x in p) else None
     except (ValueError, struct.error, KeyError, IndexError): pass
+def spots(t):
+    """All the places of an object that can stand at several: in its record's file (+0x0C), 0x90 bytes each, behind each the offset of its turn (four numbers) and place. Fewer than two, or no such list: []."""
+    b = T(t)
+    for s in range(0, len(b) - 0x18, 8):
+        n, r = Q(b, s + 8), Q(b, s + 0x10); l = s + 0x10 + r
+        if not (1 < n < 400 and 0 < r < len(b) and l + 16 + 0x90 * n <= len(b)) or Q(b, l) != n or U(b, l + 8) != 0x80800406: continue
+        o = []
+        for e in range(l + 16, l + 16 + 0x90 * n, 0x90):
+            a = e + 8 + Q(b, e + 8); q = struct.unpack_from("<7f", b, a) if 0 < a <= len(b) - 28 else (0,) * 7
+            if abs(sum(x * x for x in q[:4]) - 1) > .01: return []
+            o.append([round(x, 2) for x in q[4:]])
+        return o
+    return []
 def fits(b, f, cls, n):
     """The same kind of list with its number and class in front of it and no mark (the record of a destination)."""
     k = Q(b, f)
@@ -102,7 +115,7 @@ def world(scenario):
                 if k == 1: f.update(squad(U(h, a + 0x68)))
                 elif k == 2: cells[g][H(h, a + 0x6E)].add(U(h, a + 0x74))
                 elif k == 3: nm = [U(h, x) for x in block(h, a + 0x68, 0x80800070, 4)]; f["tasks"] = [[nm[i + 1] if i + 1 < len(nm) else 0, I(h, y + 12)] for i, y in enumerate(block(h, a + 0x78, 0x8080050B, 0x28))]
-                elif k == 4 and "place" not in f: p = spot(U(T(U(d, x)), 0x0C)); p and f.update(place=p)
+                elif k == 4 and "place" not in f: z = U(T(U(d, x)), 0x0C); p = spot(z); l = spots(z) if p else []; p and f.update(place=p); l and f.update(places=l)
                 elif k == 5: f["seconds"] = round(struct.unpack_from("<f", h, a + 0x6C)[0], 2); f["blueprint"] = U(h, a + 0x68) != 0xFFFFFFFF
                 elif k == 6: films[g, n].add(t)
                 elif k == 29 and I(h, a + 0x48) >= 0: f["home"] = sorted({*f.get("home", ()), I(h, a + 0x48)})      # the parts of the map it stands in: a console takes its arming only there

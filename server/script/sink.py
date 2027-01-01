@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Layouts and rules from the Destiny 1 Preservation Project, 2026 (server/crates/d1-activity-host/src/script_host/sink.rs, raid_runtime.rs, lua/convert.rs, d1-activity/src/objective_body.rs; GPL-2.0-or-later). Rewritten in Python for this server.
 """What a script told, as the game's own records: Sink.one(kind, key, state, first) -> [(key, (type, bytes))]. Stamps are the match's clock, 30 a second."""
-import os, struct
-OLD = set(os.environ.get("D1_SCRIPT_OLD", "").split(","))      # tests, what was wrong until 28 Dec 2026, one by one: twins, places, scene, hold, news, gone, doors, names, tags, portals
+import os, re, struct
+OLD = set(os.environ.get("D1_SCRIPT_OLD", "").split(","))      # tests, what was wrong until 28 Dec 2026, one by one: twins, places, scene, hold, news, gone, doors, names, tags, portals; number: until 1 Jan 2027 no squad was told a number
 COMPLETE = 0x9CD3EB24      # FNV-1 of "complete"
 DOOR = 22      # a thing that is nothing but moving parts: doors, lifts, bridges, lights
 EMPTY = 0x811C9DC5; TICKS = 30; NOBODY = struct.pack("<IBxh", EMPTY, 255, -1); AREA = struct.pack("<I", EMPTY)
 SQUAD_BASE = bytes.fromhex("c59d1c81ff00ffff" * 2 + "00" * 56 + "c59d1c81" * 2 + "c59d1c81ff00ffff" * 2 + "00" * 20 + "ff000000c59d1c81")
+# +0x40 of a squad's order, four equal bytes. All 3,809 recorded orders (Ad Astra's captures, lovingly, Jim) say 0 or nothing, but for the 72 squads of these names, the same in each of their 10 places: the script hands it over, it does not follow from the squad's file (its three sets hold the same creature there) nor from the world. A party's own lieutenant gets 0, only the one of the core gets 2. Seen in two recordings only; whether a harder activity raises it is not known. Any other name stays at 0.
+NUMBERS = ((re.compile(r"(taken_invasion_party\[\d+\]\.tough_squad|mini_taken_invasion_core\.lieutenant_squad)$"), 2), (re.compile(r"(bridge_encounter_wave_\d+\.(primary|secondary|anchor)_squads\[\d+\]|taken_hunt_\w+\._blight(_group\[\d+\]\._blight)?\[\d+\]\._sq_taken\[\d+\])$"), 1))
+def number(name): return next((n for p, n in NUMBERS if p.match(name or "")), 0) if "number" not in OLD else 0
 def ref(k): return struct.pack("<IBxh", k[0], k[1], k[2]) if k else NOBODY
 def put(b, at, f, *v): struct.pack_into("<" + f, b, at, *v)
 def ticks(s): return max(-0x7FFFFFFF, min(0x7FFFFFFF, round(s * TICKS)))
@@ -45,7 +48,7 @@ class Sink:
         c = c if st.get("beside") else s.others(key, c, n)
         if "short" not in OLD:      # the game keeps every number a record does not name: after [2, 2, 2] a plain [0] clears only the first kind, and the next life makes the other four anew. Seen 1 Jan 2027 at Crota's bridge: 18 Thrall at the start after every wipe, 10 + 4 + 4, for whom nobody had asked
             w = s.width[key] = max(s.width.get(key, 1), len(c)); c = list(c) + [0] * (w - len(c))
-        put(b, 0x2C, f"i{len(c)}h", len(c), *c); put(b, 0x44, "I", life); b[0x74] = how; b[0x75] = s.cargo.get(key, 0)
+        put(b, 0x2C, f"i{len(c)}h", len(c), *c); put(b, 0x44, "I", life); b[0x74] = how; b[0x75] = s.cargo.get(key, 0); b[0x40:0x44] = bytes([number(getattr(s.rows.get(key), "name", ""))]) * 4
         o = st["objective"]
         if o: b[0:8] = ref(o); put(b, 0x6C, "i", int(st["task"] or 0)); put(b, 0x68, "i", s.place_of(o, st))
         m = st["temperaments"] or ()
@@ -157,7 +160,7 @@ class Sink:
         if key[1] == DOOR:
             d = st.get("device"); s.sent[key] = st
             return s.part(key, 2, d[0], d[1]) if d else None
-        b = bytearray(240); put(b, 0, "II", st["incarnation"], 0); b[12:20] = NOBODY; r = []; there = st["present"]; use = st.get("use"); d = st.get("device") or ((0.0, 0) if s.moves.get(key) else None)
+        b = bytearray(240); put(b, 0, "II", st["incarnation"], st.get("spot") or 0); b[12:20] = NOBODY; r = []; there = st["present"]; use = st.get("use"); d = st.get("device") or ((0.0, 0) if s.moves.get(key) else None)
         if not there and d and s.rows.get(key) is not None and not st["incarnation"]: there = True      # a door of the map's own: moved, never made
         if d:
             pos, rev = d; seen = s.seen_dev.get(key); p = bytearray(48); c = [[0, 0, 0.0], [0, 0, 0.0], [rev, int(first), max(0.0, min(1.0, float(pos)))]]

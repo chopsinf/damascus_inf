@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Parts: Copyright 2026 Destiny 1 Preservation Project (server/crates/d1-bungiescript/src/host/natives and host/raid, GPL-2.0-or-later). Rewritten in Python for this server.
 """What a script can say to a handle: VERB[verb](host, handle, ..), ROW for kinds that answer a verb their own way, RAID for the handle types of the community's own scripts (raid, boss, receipt, fireteam ..). NO = "not mine, ask further"."""
-import os
+import os, random
 from .host import *
 from .host import DOOR, Bound, Inst, Table, Meta, Seq, Obj, SQ, C, R, Arr, show, truthy, text_hash, unbound, FN, GEN, EMPTY, EPS, ScriptError
 NO = object(); VERB, ROW, RAID = {}, {}, {}
@@ -362,7 +362,7 @@ def ob(h, b):
     if o is None: o = h.objs[k] = Obj()
     return o
 def object_state(o):
-    st = dict(present=o.present, incarnation=o.inc)
+    st = dict(present=o.present, incarnation=o.inc, spot=o.spot)
     if o.held: return st
     if o.rev: st["device"] = (o.pos, o.rev)
     if o.cap: st["capture"] = dict(filter=o.cap_filter, icon=o.cap_icon, locked=o.cap_locked, lock=o.cap_lock, reset=o.cap_reset)
@@ -376,10 +376,17 @@ def push_object(h, b):
     if r: h.set("object", r, object_state(ob(h, b)))
     elif b.row and b.row.k == DOOR and ob(h, b).rev: out(h, "channel", item=b.row.key, channel=2, target=ob(h, b).pos, revision=ob(h, b).rev)
     return True
+def free_spot(h, b, o):
+    """At which of its places an object is to stand. Several may have the same list (both amplifiers of The Warmind, the barrels of a room): no two of them at one place, and not where it stood the last time, as long as another is free.
+    Until 1.24 each console chose by itself (recorded on 16 June 2026: two amplifiers made in one message, places 1 and 0; Ad Astra, lovingly, Jim); this build has a number for it in the record (+4), so the server chooses. Until 1 Jan 2027 all stood at the first. D1_SCRIPT_OLD=spots: as before."""
+    p = b.row.places if b.row and b.row.k == OBJECT else ()
+    if len(p) < 2 or "spots" in os.environ.get("D1_SCRIPT_OLD", "").split(","): return 0
+    taken = {x.spot for k, x in h.objs.items() if x is not o and x.present and (r := h.facts.rows.get(k)) and r.g == b.row.g and r.places == p}
+    l = [i for i in range(len(p)) if i not in taken] or list(range(len(p))); return random.choice([i for i in l if not o.inc or i != o.spot] or l)
 @v("create", "create_anew")
 def create(h, b, *_):
     if b.kind != OBJECT: return True
-    o = ob(h, b); o.inc += 1; o.present = o.held = True; b.killed = False; alive_(h, b); return push_object(h, b)
+    o = ob(h, b); o.spot = free_spot(h, b, o); o.inc += 1; o.present = o.held = True; b.killed = False; alive_(h, b); return push_object(h, b)
 @v("delete_object")
 def delete_object(h, b, *_):
     if b.kind == OBJECT: o = ob(h, b); o.inc += 1; o.present = False; push_object(h, b)
@@ -628,7 +635,7 @@ def nav(h, b, x, other=None):
     r = row_of(x)
     if r and r.k == NAV: p = dict(item=r.key, at=r.place)
     else:
-        r = row_of(other) if other is not None else r; at = r and (r.spawns[0] if r.k == SQUAD and r.spawns else r.place if r.k == OBJECT else None)
+        r = row_of(other) if other is not None else r; at = r and (r.spawns[0] if r.k == SQUAD and r.spawns else (r.places[h.objs[r.key].spot] if r.places and r.key in h.objs else r.place) if r.k == OBJECT else None)
         if not at: h.unresolved[f"{b.path}.nav_point_activate({show(x)})"] = "no place known"; return True
         p = dict(item=None, at=at)
     return goal(nav=p)(h, b)

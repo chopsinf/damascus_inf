@@ -13,10 +13,10 @@ class ScriptError(Exception): pass
 def text_hash(t): h = hash_literal(t); return fnv(t) if h is None else h
 # ---- what the packages say of a world (tools/scriptdata.py)
 class Row:
-    __slots__ = ("g", "k", "n", "key", "at", "name", "hash", "ident", "names", "cells", "spawns", "tasks", "seconds", "blueprint", "place", "members", "squad", "child", "home")
+    __slots__ = ("g", "k", "n", "key", "at", "name", "hash", "ident", "names", "cells", "spawns", "tasks", "seconds", "blueprint", "place", "places", "members", "squad", "child", "home")
     def __init__(s, g, r):
         s.g, s.k, s.n, s.name = g, r["kind"], r["number"], r.get("name") or ""; s.key, s.at, s.hash = (g, s.k, s.n), (g, s.n), fnv(s.name); s.ident = r.get("ident"); s.names = r.get("names"); own = r.get("named") or ()
-        s.cells = [0 if i in own else b for i, b in enumerate(r["bodies"])] if "bodies" in r else None; s.spawns = r.get("spawns") or (); s.tasks = [t if isinstance(t, list) else [t, -1] for t in r.get("tasks") or ()]; s.seconds = r.get("seconds"); s.blueprint = r.get("blueprint", s.seconds is not None or None); s.place = r.get("place"); s.home = r.get("home"); s.members, s.squad, s.child = [], None, None
+        s.cells = [0 if i in own else b for i, b in enumerate(r["bodies"])] if "bodies" in r else None; s.spawns = r.get("spawns") or (); s.tasks = [t if isinstance(t, list) else [t, -1] for t in r.get("tasks") or ()]; s.seconds = r.get("seconds"); s.blueprint = r.get("blueprint", s.seconds is not None or None); s.place = r.get("place"); s.places = r.get("places") or (); s.home = r.get("home"); s.members, s.squad, s.child = [], None, None
     def __repr__(s): return f"{s.name}<{s.g:08x}/{s.k}/{s.n}>"
 class Bundle:
     def __init__(s, group, rows):
@@ -142,7 +142,7 @@ class Seq:
     def copy(s): n = Seq(s); n.pairs, n.at, n.playing, n.stopped, n.target = list(s.pairs), s.at, s.playing, s.stopped, s.target; return n
 class Obj:
     """What the scripts have told about an object."""
-    F = dict(present=False, inc=0, held=False, pos=0, rev=0, cap=False, cap_filter=None, cap_icon=0, cap_locked=False, cap_lock=0, cap_reset=0, fac=None, fac_stamp=0, fac_at=0, on=False, off=False, use_filter=None, use_not=False, use_value=False, use_stamp=0, timer=None); __slots__ = tuple(F)
+    F = dict(present=False, inc=0, spot=0, held=False, pos=0, rev=0, cap=False, cap_filter=None, cap_icon=0, cap_locked=False, cap_lock=0, cap_reset=0, fac=None, fac_stamp=0, fac_at=0, on=False, off=False, use_filter=None, use_not=False, use_value=False, use_stamp=0, timer=None); __slots__ = tuple(F)
     def __init__(s, old=None):
         for k, v in s.F.items(): setattr(s, k, getattr(old, k) if old else v)
 class Rec:

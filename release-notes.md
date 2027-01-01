@@ -1,19 +1,24 @@
-**Things can be carried now.**
+**Vosik gives you time now.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
-**Strikes**
-- Blighted Chalice: the Tomb Husks can be picked up, carried and put into the door, and each one takes a seal off. Malok appears at the start and sends his Taken, then the Hive come in groups.
-- Echo Chamber: the charges can be picked up, carried and handed in.
-- Fallen S.A.B.E.R.: the Warsat comes down on the shore with its countdown, and in the core the two Servitors come before the boss.
+**Wrath of the Machine**
+- After Vosik flees from the yard, the grate opens as soon as one of you is down there. Before, it took a minute and a half.
+- The ambushes on the way down come. Before, the way was empty.
+- In his room the first charges come about 17 seconds after him, and one screen lights up 21 seconds later. Before, everything came at once.
+- "SIVA Density Critical" stands on the screen only when it is true. Before, it came with the first charge somebody picked up.
 
-**Missions**
-- The Dark Beyond: the gate opens for two players as well, also when the second one is late, and the locks no longer hang in it.
-- What was left over from before a film is cleared away, in every mission.
-- Last Rites and Summoner's Circle: the key should fit its place now. Only tried in a model.
+**King's Fall**
+- The Daughters wake when you walk to them, and their song starts from a plate. Before, both came by themselves after a few minutes, and the song killed everybody outside the Aura.
+- Oryx comes when somebody touches his orb, no longer by himself after ten minutes, and he calls upon the Darkness about 54 seconds into a round.
 
-**Black screen at the start**
-- When somebody is in the place and gets no body, the game notices it after 12 seconds and sets them down properly.
+**Story**
+- The Warmind, The Last Array and The Dark Beyond run from their start to the results page. We tried each with one player.
+- Things with several possible places no longer all stand in the first one. In The Warmind both amplifiers stood inside each other, and the second could not be scanned for ten minutes. The same goes for many barrels, mines, generators, vehicles and consoles in other missions.
+- The Black Garden: the valley goes on when you reach the gate, not after two minutes. Only tried in a model.
+
+**Patrols**
+- The Taken at the blights in Dread Patrol are the stronger kind, as the original server asked for.
 
 **Known**
 
@@ -29,7 +34,11 @@ Missions, strikes and raids
 - Blighted Chalice and Echo Chamber: nobody has played them to the end yet. In Echo Chamber we have not seen whether the gates really open. If a husk or a charge gets lost, the way opens by itself after five minutes.
 - Fallen S.A.B.E.R.: nobody has seen the boss die yet.
 - Sepiks Perfected: his coloured shields are missing. That comes next.
-- Wrath of the Machine: all Voltage Eaters are the sniping kind. That comes next.
+- Wrath of the Machine: the Voltage Eaters burn gold and should be violet. We have not found the cause yet.
+- Wrath of the Machine, Vosik's room: we have not seen a lit screen break yet. Until one breaks, a missed screen does not bring the attack.
+- King's Fall, Oryx: he stands in the middle of the arena and does not strike the plates yet. The Daughters come down from their pillars, and they should not.
+- The Tower and patrols: when one of you leaves a place where others stay, people can stand there twice. That comes next.
+- Crota's End: at the bridge a team can die within seconds of the start. We are on it.
 - Vault of Glass: the game crashed once after a wipe at Atheon. The cause is not known.
 - Wrath of the Machine: Vosik leaves the yard after three rounds of damage. In the real raid strong teams needed fewer.
 - King's Fall, the jumping room: from the sixth ship on, the times are calculated and nobody has ridden them yet. Please tell us on which ship it stops: too far, too high, too early or too late.
