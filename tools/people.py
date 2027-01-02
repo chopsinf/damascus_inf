@@ -2,7 +2,7 @@
 """Somebody new at every test player's copy, every match: name, clan, class, subclass with its nodes, guns and armour with their rolls, looks, temper. crowd(BASE, MATCH, {copy: class or None}) -> {copy: person};
 the same numbers always give the same people. people.py BASE MATCH [COPIES=2,3,4,5,6]: shows them.
 Only what was in the game with the update of April 2016, and only what the item can really roll (server/data/catalogue.json). Without that file (a friend's PC) there is no pool: roster.py then takes the people of roster.json."""
-import sys, os, re, json, random, functools; R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, os.path.join(R, 'server')); import objects as o, faces; from botnames import *; from botnames import one
+import sys, os, re, json, random, functools; R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, os.path.join(R, 'server')); import objects as o, faces; from botnames import *; from botnames import one, kinds as named
 # Items lie in the order they came into the game (logs/perks/catalogue/build.py). 5600 to 5642 are the Taken guns and the vendor guns of April 2016; from 5668 on the cloaks of Rise of Iron begin. Before 3480 is Year 1: too little Light for Trials.
 YEAR2, LAST = 3480, 5667
 UNSURE = {5069, 5070}                                                          # Nova Mortis, Abbadon: in the files early, but we do not know whether anybody could have them by April 2016
@@ -100,7 +100,7 @@ def one_of(r, l, used, w=None):
     """One of them that nobody in this match has yet, as long as there is one."""
     free = [x for x in l if x not in used] or l; x = r.choices(free, [w(y) for y in free])[0] if w else r.choice(free); used.add(x); return x
 def twins(c): n = re.sub(r'^Harrowed | \(Adept\)$', '', title(c)); return n
-def person(n, cls, sub, style, r, used, sets, shades, seen, clans, tag, how=None, special=None, fit=None):
+def person(n, cls, sub, style, r, used, sets, shades, seen, clans, tag, how=None, special=None, fit=None, level=None):
     """One of them. used: what others of this match have already. special: the kind of gun in that place, fit(name): may they be called that (crowd(need))."""
     B, D = book(), pool(); P, S = D['items'], STYLES[style]; gear, nodes, seeds = {0: sub}, {}, {}; far = lambda c: dict(B[c]['stats']).get(14) or 50
     where = r.choices((0, 6, 7, 8), (45, 30, 10, 15))[0]                        # at most one exotic gun: in which place
@@ -133,7 +133,7 @@ def person(n, cls, sub, style, r, used, sets, shades, seen, clans, tag, how=None
     nodes[sub] = ''.join(on)
     name = called(random.Random(f'{tag}:{n} name'), seen, D['words'], how, fit)      # dice of its own: a name that is taken somewhere changes nothing else
     seen.add(name.lower()); looks = D['looks']; gear.update({13: one_of(r, shades, used), 9: one_of(r, looks[9], used), 14: one_of(r, looks[14], used), 12: one_of(r, looks[12], used)})
-    clan = r.choice(clans) if clans and r.random() < .2 else ('', '') if r.random() < .1 else clan_name(r); clans.append(clan) if clan[0] else None; nerve, wait = temper(style, r); s = o.SUBCLASSES[sub]
+    same = [c for c, m in clans if m == level]; clan = r.choice(same) if same and r.random() < .3 else ('', '') if r.random() < (.3, .15, .08)[1 if level is None else level] else clan_name(r, level); clans.append((clan, level)) if clan[0] else None; nerve, wait = temper(style, r); s = o.SUBCLASSES[sub]
     guns = [gear[pl] for pl in GUNS]; return dict(name=name, clan=clan[0], tag=clan[1], cls=cls, sub=B[sub]['name'].lower(), style=style, guns=guns[:2], heavy=guns[2], nerve=nerve, wait=wait, stats=[round(v) for v in have],
         gear={str(k): v for k, v in sorted(gear.items())}, nodes={str(k): v for k, v in nodes.items()}, seeds={str(k): v for k, v in seeds.items()}, arms={str(c): gun(c, nodes[c], bytes.fromhex(seeds[c])) for c in guns}, face=faces.some(f'{tag}:{n}', cls), who=f'{style} with ' + ', '.join(title(c) for c in guns), match=tag)
 def apart(seats, r):
@@ -154,10 +154,14 @@ def crowd(base, match, seats, taken=(), need=None):
     for k, v in seats.items():
         if v is None: c = seats[k] = min(range(3), key=lambda c: (n[c], r.random())); n[c] += 1
     turn = lambda what, l, m: random.Random(f'{what} {base} {m // len(l)}').sample(l, len(l))      # a shuffled round of all: nobody is the same twice running within it
-    kinds = deck(random.Random(f'names {tag}'), len(seats)); two = apart(need, random.Random(f'apart {tag}')) if need else {}
+    import squad; dice = random.Random(f'how good {tag}'); marks = []; ranges = {}
+    for k in seats:      # how good first, then a name that fits it: skill() reads it from the name, so one is looked for that says just that
+        lo, hi = need[k] if need and k in need else (0, 9); W = [(p, max(a, lo), min(b, hi)) for p, a, b in squad.SPREAD if max(a, lo) <= min(b, hi)] or [(1, lo, hi)]; _, a, b = dice.choices(W, [x[0] for x in W])[0]
+        x = dice.uniform(a, b); m = mark(x); marks.append(m); ranges[k] = max(lo, (0, *LEVEL)[m]), min(hi, (*(l - .01 for l in LEVEL), 9)[m])
+    kinds = named(random.Random(f'names {tag}'), marks); two = apart(need, random.Random(f'apart {tag}')) if need else {}
     for i, (k, cls) in enumerate(seats.items()):
         r = random.Random(f'{tag}:{k}'); subs = sorted(c for c, v in o.SUBCLASSES.items() if v[1] == CLASS[cls]); j = rank[cls] = rank.get(cls, -1) + 1; m = match + j; sub = turn(f'sub {cls}', subs, match)[m % 3]
-        style = turn('style', list(ORDER), match)[(match + i) % 5] if r.random() < .75 else r.choice(ORDER); style, special = two.get(k, (style, None)); out[k] = person(k, cls, sub, style, r, used, sets, shades, seen, clans, tag, kinds[i], special, good(*need[k]) if need and k in need else None)
+        style = turn('style', list(ORDER), match)[(match + i) % 5] if r.random() < .75 else r.choice(ORDER); style, special = two.get(k, (style, None)); out[k] = person(k, cls, sub, style, r, used, sets, shades, seen, clans, tag, kinds[i], special, good(*ranges[k]), marks[i])
     return out
 # What they are called: server/botnames.py
 def good(a, b): import squad; return lambda t: a <= squad.skill(dict(name=t)) <= b

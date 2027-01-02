@@ -11,6 +11,8 @@ PEEK = os.environ.get('D1_PEEK') != '0'      # D1_PEEK=0: whoever holds the plac
 FILM = os.environ.get('D1_FILM_WAYS') != '0'      # the ways in as often as good players go them on film (control.json, much), and the first two of a team at posts inside (1 Jan 2027). Tried and worse: the third one in from another side (86 rounds won, 138 lost), a long look from the door before going in. D1_FILM_WAYS=0: as before
 MATES = os.environ.get('D1_MATES') != '0'      # in modes with rounds the place counts for bots beside a person too; until 1 Jan 2027 they only went along with him. D1_MATES=0: as before
 ADAPT = os.environ.get('D1_ADAPT') != '0'      # where we fell in this match, and in the matches before, counts when a way in and a post are chosen (2 Jan 2027: 78 of 147 falls of one evening at the same five places). D1_ADAPT=0: as before
+UP = .6 if os.environ.get('D1_BRIDGE') != '0' else 0      # in so many rounds one of a team holds a place above the middle from the start on ('hold' in control.json: the bridges of The Burning Shrine). Two people there in 11 matches: 18 of 100 of their time and 24 of 147 kills from it, the bots 5 and none (the user, 2 Jan 2027: "holding bridge, hasnt happened yet"). D1_BRIDGE=0: nobody
+PLANS = os.environ.get('D1_PLANS') != '0'      # D1_PLANS=0: in rounds everybody always goes for the middle. Since 2 Jan 2027 a team decides (the user: nobody runs there blindly; watched: two very good players on film): in, wait at its edge, or another way round; what won is done again, what lost is not
 CONTROL = os.environ.get('D1_CONTROL') != '0'      # D1_CONTROL=0: nobody sets out for the place that decides the map
 HELD_FOR = 1.7      # the game lets nobody go so long at the start of a round
 HELD, AWAY = 5, 7      # seconds the game may hold everybody still at the start; seconds of nothing but running once it lets go
@@ -18,7 +20,7 @@ NEARLY = .7      # of 2.0: an enemy who is nearly down
 dist = math.dist
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); BOOK = {}
 LEARN = os.environ.get('D1_LEARN_MAP') != '0'      # D1_LEARN_MAP=0: only the places that came with the program
-MINE = {'at': -99, 'of': {}, 'd': {}}
+MINE = {'at': -99, 'of': {}, 'd': {}, 'a': {}, 'with': {}}
 def learnt(world):
     """What learnmap.py made of the matches on this PC (logs/play/control.json) and, on a star, of everybody's there (star-control.json, logbox.py taught()): the one from more fights. Looked at again at most every 20 s."""
     now = time.monotonic()
@@ -29,10 +31,20 @@ def learnt(world):
             try:
                 of = os.path.getmtime(f)
                 if of == MINE['of'].get(name): continue
-                with open(f, encoding='utf-8') as h: MINE['d'][name] = {m: e for m, e in json.load(h).items() if len(e['box']) == 2 and e['posts'] and any(e['ways'])}
+                with open(f, encoding='utf-8') as h: d = json.load(h); MINE['d'][name] = {m: e for m, e in d.items() if 'box' in e and len(e['box']) == 2 and e['posts'] and any(e['ways'])}; MINE['a'][name] = {m: e['anchors'] for m, e in d.items() if e.get('anchors')}; MINE['with'] = {}
                 MINE['of'][name] = of; MINE['said'] = set()
             except (OSError, ValueError, KeyError, TypeError, AttributeError): pass
     return max((d[world] for d in MINE['d'].values() if world in d), key=lambda e: e.get('learnt', 0), default=None)
+def held(world, B):
+    """The same with the places above or beside the middle where one of a team holds while the others play around him ('hold': which of the posts). Said by the user for a map: those. Else where people stand, win and seldom fall (learnmap.py anchors()), from more fights: what came along, this PC's or the star's."""
+    if not B: return B
+    x = MINE['with'].get(world)
+    if x and x[0] is B: return x[1]
+    o = B
+    if not B.get('hold'):
+        A = max([B.get('anchors') or [], *(d[world] for d in MINE['a'].values() if world in d)], key=lambda a: sum(x['won'] for x in a)); n = len(B['posts'])
+        if A: o = dict(B, posts=[*B['posts'], *(dict(p=x['p'], look=x['look'], cover=None, heal=None, won=x['won'], anchor=True) for x in A)], hold=[*range(n, n + len(A))])
+    MINE['with'][world] = B, o; return o
 def control(world):
     """The place that decides this map: dict(box, posts, ways), or None. Where the user has said which place that is (server/data/control.json, no 'learnt' in it), that holds, whatever a sum says: on Last Exit people win most where they wait for bots, 23 m from it (2 Jan 2027). Elsewhere this PC's own matches, where nothing came along or they hold twice as many fights: what comes along was worked out with the walls and is there sooner."""
     if not BOOK:
@@ -40,10 +52,10 @@ def control(world):
             with open(os.path.join(R, 'server', 'data', 'control.json'), encoding='utf-8') as f: BOOK.update(json.load(f))
         except (OSError, ValueError): BOOK['-'] = None
     a = BOOK.get(world)
-    if not LEARN or a and 'learnt' not in a: return a
+    if not LEARN or a and 'learnt' not in a: LEARN and learnt(world); return held(world, a)
     b = learnt(world); o = b if b and (not a or b.get('learnt', 0) >= 2 * a['learnt']) else a
     if o and world not in MINE.setdefault('said', set()): MINE['said'].add(world); print(f"the middle of {world}: learnt from {o['learnt']} fights people won, {'from matches on this PC or its star' if o is b else 'came with the program'}", flush=True)
-    return o
+    return held(world, o)
 def fade(now, t): return .8 ** (max(0, now - t) / 45)      # a fall of a round ago counts nearly whole, one of five minutes ago a quarter
 def heat(T, now, q, r=5):
     """How often we fell there lately, near falls more than far ones."""
@@ -61,7 +73,7 @@ def burnt(T, now, w, m=None):
     o = sum(fade(now, t) * (.5 * (off(p, w['pts']) < 4.5) + .5 * (tag is not None and tag == w.get('tag'))) for t, p, _, tag in getattr(T, 'scars', ())); return o + (.8 * sum(max(0, -m.value(q)) for q in w['pts']) / len(w['pts']) if m else 0)
 class Hold:
     """One for each side: by which way they go to that place in this round, and who stands where in it."""
-    def __init__(s): s.key = None; s.way = None; s.posts = {}; s.lock = threading.Lock(); s.last = None
+    def __init__(s): s.key = None; s.way = None; s.posts = {}; s.lock = threading.Lock(); s.last = None; s.high = None; s.up = False; s.post = None; s.again = -99; s.plan = 'in'; s.book = {}; s.m = s.round = None; s.foes = s.most = 0; s.push = -99; s.met = s.there = 0; s.wait = 12; s.none = s.result = None
 class Brain:
     """One for each Player."""
     near = False      # is somebody known close by? Then the sight goes up while walking (hands.py)
@@ -72,9 +84,10 @@ class Brain:
     def decide(s, now, feet, all_, seen, foes, pals, T, floor):
         """-> aim (a point or None), h (direction to walk or None), jump, run, fire, press"""
         p = s.p; press = []; s.sees = bool(seen); START and s.starts(now, feet, T); s.far = 0; s.near = any(now - t < 3 and dist(q, feet) < 30 for t, q in list(T.seen.values())); p.calm = False; reach = s.hands.reach(); near = {i: q for i, q in seen.items() if dist(q, feet) < reach}
-        if near: return s.fight(now, feet, near, pals, floor, press)
+        PLANS and s.watch(now, T, seen)
+        if near: s.hands.higher(now); return s.fight(now, feet, near, pals, floor, press)
         if p.mode == 'fight': p.legs.stop()
-        aim, h, jump, run = s.calm(now, feet, pals, T, floor, press); return aim, h, jump, run, False, press
+        aim, h, jump, run = s.calm(now, feet, pals, T, floor, press); jump = s.hands.moves(now, feet, h, jump, run, floor, press); return aim, h, jump, run, False, press
     def focus(s, seen):
         """Whom the friends are shooting at: two guns on one."""
         c = collections.Counter(q.foe for q in s.p.crew or () if q is not s.p and q.team == s.p.team and not s.p.alone and q.alive and q.mode == 'fight' and q.foe in seen); return s.p.mad if s.p.mad in seen else c.most_common(1)[0][0] if c else None
@@ -137,13 +150,37 @@ class Brain:
             w = p.g.way(i, j, most=3000) if i is not None else None
             if w: o[j] = v[j] - 4 * (sum(dist(P[a].p, P[b].p) for a, b in zip(w, w[1:])) / dist(P[j].p, feet) - 1) - 1.5 * sum(b not in P[a].out for a, b in zip(w, w[1:]))
         return max(o or v, key=(o or v).get, default=None)
+    def watch(s, now, T, seen):
+        """In rounds: how this one goes for us, and at the start of the next what we do in it."""
+        p = s.p; c = p.crates
+        if not c or not c.rounds or p.alone or not c.round_at: return
+        if not hasattr(T, 'hold'): T.hold = Hold()
+        L = T.hold; n = len(p.bars)
+        with L.lock:
+            if L.m != c.now: L.m = c.now; L.book = {}; L.round = None
+            if L.round != c.round_at:
+                if L.round is not None and L.most: L.book.setdefault(L.plan0, [0, 0])[0 if L.result else 1] += 1
+                g = {k: v * math.exp(.8 * (L.book.get(k, (0, 0))[0] - L.book.get(k, (0, 0))[1])) for k, v in (('in', .3), ('edge', .4), ('free', .3))}; L.plan = L.plan0 = p.r.choices([*g], [*g.values()])[0]
+                L.round = c.round_at; L.foes = L.most = n; L.push = -99; L.met = now; L.there = 0; L.wait = p.r.uniform(7, 15); L.none = L.result = None; print(f'team {p.team}: this round {L.plan}; so far {L.book}', flush=True)
+            L.most = max(L.most, n)
+            if n < L.foes and n: L.push = now + 9      # one of them is down: now, before he is back up
+            L.foes = n
+            if n: L.none = None
+            elif L.most and now - c.round_at > 8: L.none = L.none or now; L.result = L.result or now - L.none > .5
+            if seen: L.met = now
+    def climb(s, B, T, now):
+        """Does one of us hold in this round? Not when they know all of these places by now."""
+        H = B.get('hold'); return bool(H) and s.p.r.random() < UP * math.exp(-min(heat(T, now, B['posts'][k]['p']) for k in H))
+    def place(s, B, T, now, feet):
+        """Which one: where people won more, rather a near one, and not where we just fell."""
+        H = list(B['hold']); return s.p.r.choices(H, [B['posts'][k].get('won', 10) * math.exp(-heat(T, now, B['posts'][k]['p']) - dist(B['posts'][k]['p'], feet) / 25) + 1e-9 for k in H])[0]
     def inside(s, B, q, more=0): return all(a - more <= x <= b + more for x, a, b in zip(q, *B['box']))
     def holds(s, now, feet, pals, T, floor, press):
         """The place that decides the map: there at a run, together, by one way; then each at a post of his own with another way in before him, and nobody runs out of it after somebody. -> aim, h, jump, run or None"""
         p = s.p; c = p.crates; B = control(p.g.name)
         if not B or not c or p.alone or p.wish(now, feet, T, pals) is not None or pals and not (MATES and c.rounds) and p.people() & {*pals, *p.beside, *T.down}: return None      # a person in MY team, up or down: people() counts those of the other side too, and pals are only the living
         if not c.rounds and (p.duty(now, feet, pals) is not None or p.rifting(now, feet) or p.zone(now, feet, pals)): return None      # the mode says where
-        P = p.g.cells; K = [(t, q) for t, q in list(T.seen.values()) if now - t < 6]; near = [q for t, q in K if dist(q, feet) < 30 and now - t < 4]; in_ = s.inside(B, feet)
+        P = p.g.cells; K = [(t, q) for t, q in list(T.seen.values()) if now - t < 6]; near = [q for t, q in K if dist(q, feet) < 30 and now - t < 4]; at_ = bool(p.num == getattr(getattr(T, 'hold', None), 'high', None) and s.spot and s.spot[2] is not None and dist(P[s.spot[2]].p, feet) < 4); in_ = s.inside(B, feet) or at_      # who holds the place above is in it too: he does not run down after everybody he hears of
         if T.down and (q := medic.turn(p, now, feet, T, pals, floor, press)): return q
         if p.hurt > now - 2.5 or p.alarm or p.blip and p.blip[2] and now - p.blip[0] < 1.2: return None
         if near and not in_: return None                                      # a fight on the way comes first, then on
@@ -156,14 +193,28 @@ class Brain:
         with L.lock:
             if W_.key != key and (c.rounds or not in_):
                 W_.key = key; from_ = feet; W = min((x for x in B['ways'] if x), key=lambda x: min(dist(w['pts'][0], from_) for w in x), default=[]) if c.rounds or near_ is None else near_
-                if c.rounds: L.posts = {}
+                if c.rounds:
+                    L.posts = {}; L.high = None; L.up = s.climb(B, T, now)
                 if any(w.get('wheel') for w in W) and (Z := p.legs.wheel) and Z.at: W = [w for w in W if not w.get('wheel') or Z.passes(now, w['wheel'] - 1, w['at'] + (max(0, HELD_FOR - now + c.round_at) if c.rounds else 0))] or W      # through a wheel only when it stands open on arrival: its turn is even
                 if W: m_ = p.own and p.own.m; B_ = {id(w): burnt(T, now, w, m_) for w in W}; q_ = min(w['secs'] for w in W); W = [w for w in W if w['secs'] < q_ + (3 if min(B_[id(w)] for w in W if w['secs'] < q_ + 3) < 1.5 else 10)]      # the long ways round are for later, not for being there first
                 if W: g = [(.5 if w.get('tag') == W_.last else 1) * (w['much'] + .01 if 'much' in w and FILM else math.exp(-(w['secs'] - min(x['secs'] for x in W)) / 2.5)) for w in W]; u_ = .15 * sum(g) * (1 - math.exp(-max(B_.values()))); g = [(x + u_) * math.exp(-B_[id(w)]) for x, w in zip(g, W)]; W_.way = p.r.choices(W, g)[0]; W_.last = W_.way.get('tag'); print(f'team {p.team}: to the place that counts, {W_.last}, {len(crew)} of us' + (f'; falls against each way {[(w.get("tag"), round(B_[id(w)], 1)) for w in W]}' if ADAPT and getattr(T, 'scars', None) else ''), flush=True)
                 else: W_.way = None
+            if not c.rounds and B.get('hold') and len(crew) > 1 and now > L.again and not in_ and s.born and now - s.born[0] < 5 and not any(m.num == L.high for m in crew): L.again = now + 20; L.high = p.num if s.climb(B, T, now) else None; L.post = s.place(B, T, now, feet)      # where everybody comes back alone: whoever is back now, when nobody holds
+            if c.rounds and L.up and len(crew) > 1 and p.num in {m.num for m in crew}: L.up = False; L.post = s.place(B, T, now, feet); L.high = max(crew, key=lambda m: (max((g.best[1] for g in m.guns[:2]), default=0) if m.guns else 0, m.num)).num      # the one with the longest gun, once there are two: the first of a team to be asked is alone for a moment
+        if PLANS and c.rounds and L.round and L.high != p.num:
+            if len(crew) == 1 and len(p.bars) > 1: p.count['alone against several: on the move'] += 1; return None      # one after the other, never twice from the same place
+            if now < L.push: p.count['one of them is down: in now'] += 1; return None
+            if L.there and L.plan != 'free' and now - max(L.met, L.there) > L.wait: L.plan = {'edge': 'in', 'in': 'free'}[L.plan]; L.met = now; L.wait = p.r.uniform(8, 16); print(f'team {p.team}: nobody comes, now {L.plan}', flush=True)
+            if L.plan == 'free': p.count['another way round'] += 1; return None
         if s.goal is None or s.goal[0] != W_.key: s.goal = [W_.key, 0, None, False]
         if in_: s.goal[3] = True      # been in there: from now on his post counts, some are at its edge
         elif s.goal[3] and dist(feet, [min(max(a, x), b) for x, a, b in zip(feet, *B['box'])]) > 28: s.goal = [W_.key, 0, None, False]
+        if L.high == p.num and s.goal[0] == W_.key: s.goal[3] = True      # straight up there, not through the middle
+        if in_ and not L.there: L.there = now
+        if PLANS and c.rounds and L.plan == 'edge' and L.high != p.num and W_.way and not in_:
+            w = W_.way['pts']; e = max((i for i, q in enumerate(w) if not s.inside(B, q, 3)), default=None)
+            if e is not None and dist(w[e], feet) < 4 + 2 * sum(m.num < p.num for m in crew):      # at the edge of it, gun up, one behind the other, until somebody shows or falls
+                L.there = L.there or now; z = w[min(e + 1, len(w) - 1)]; z = z if dist(z, feet) > 3 else w[-1]; m = (z[0], z[1], z[2] + HEAD); p.mode = 'stand'; p.count['waits at the edge'] += 1; s.near = True; s.far = max(8, dist(m, feet)); return s.hands.ready(now, feet, m, s.far, press) or m, None, 0, False
         if not s.goal[3] and W_.way:
             w = W_.way['pts']; i = max(s.goal[1], min(range(len(w)), key=lambda i: dist(w[i], feet)))
             while i < len(w) and dist(w[i][:2], feet[:2]) < 3.5 and abs(w[i][2] - feet[2]) < 3: i += 1
@@ -185,11 +236,12 @@ class Brain:
         def bad(k): d = min((dist(B['posts'][k]['p'], a) for a in B['posts'][k]['look']), default=40); return max(0, d - hi, lo - 3 - d)
         with L.lock:
             taken = {k: v for k, v in L.posts.items() if any(m.num == k for m in crew)}; L.posts = taken; i = taken.get(p.num)
-            if i is None or not s.spot or now > s.spot[1]:
-                free = [k for k in range(len(B['posts'])) if k not in taken.values() and k != i] or list(range(len(B['posts']))); E = K[-1][1] if K else None
-                far = B['foot'][i] if i is not None and 'foot' in B and dist(B['posts'][i]['p'], feet) < 6 else W_.way['foot'] if W_.way and 'foot' in W_.way and dist(W_.way['pts'][-1], feet) < 8 else None; walk = lambda k: far[k] if far else dist(B['posts'][k]['p'], feet)      # on foot: the balcony overhead may be a minute away
+            if i is None or not s.spot or now > s.spot[1] and (at_ or L.high != p.num):      # on the way up there nobody thinks again
+                N_ = [k for k, x in enumerate(B['posts']) if not x.get('anchor')]; free = [k for k in N_ if k not in taken.values() and k != i] or N_; E = K[-1][1] if K else None
+                far = B['foot'][i] if i is not None and 'foot' in B and i < len(B['foot']) and dist(B['posts'][i]['p'], feet) < 6 else W_.way['foot'] if W_.way and 'foot' in W_.way and dist(W_.way['pts'][-1], feet) < 8 else None; walk = lambda k: far[k] if far and k < len(far) else dist(B['posts'][k]['p'], feet)      # on foot: the balcony overhead may be a minute away
+                if L.high == p.num and B.get('hold'): free = ([k for k in B['hold'] if k != i and dist(B['posts'][k]['p'], B['posts'][i]['p']) < 5] or [i]) if at_ and i in B['hold'] else [L.post] if L.post in B['hold'] else list(B['hold']); walk = lambda k: dist(B['posts'][k]['p'], feet) / 4
                 free = [k for k in free if walk(k) < 30] or [min(range(len(B['posts'])), key=walk)]
-                few = FILM and B.get('inside') and sum(s.inside(B, B['posts'][k]['p'], 2.5) for n, k in taken.items() if n != p.num) < 2      # the first two of us inside, then somebody at the edge
+                few = FILM and L.high != p.num and B.get('inside') and sum(s.inside(B, B['posts'][k]['p'], 2.5) for n, k in taken.items() if n != p.num) < 2      # the first two of us inside, then somebody at the edge
                 i = min(free, key=lambda k: (12 if few and not s.inside(B, B['posts'][k]['p'], 2.5) else 0) + 1.5 * bad(k) + 9 * heat(T, now, B['posts'][k]['p']) + (4 * max(0, -p.own.m.value(B['posts'][k]['p'])) if ADAPT and p.own else 0) + walk(k) - (6 if 0 < (c_ := B['posts'][k].get('cover') or 0) < 3 else 0 if c_ else -8) + (0 if not E else 8 * min(1.5, abs(math.remainder(math.atan2(B['posts'][k]['look'][0][1] - B['posts'][k]['p'][1], B['posts'][k]['look'][0][0] - B['posts'][k]['p'][0]) - math.atan2(E[1] - feet[1], E[0] - feet[0]), 2 * math.pi)) if B['posts'][k]['look'] else 1.5) if not any(v == k for v in taken.values()) else 9)); L.posts[p.num] = i; s.spot = i, now + p.r.uniform(9, 15), s.cell(B['posts'][i]['p'], 4)
         if not s.spot or s.spot[2] is None: return None
         # nobody stands in the open waiting for a sniper: out for a look, back behind the edge, and after a shot out at another one

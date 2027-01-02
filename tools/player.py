@@ -3,7 +3,7 @@
 player.py COPIES=7,8 [SECS=600] [SKILL=K: all of them that good, for a test; else everybody as good as their name says (squad.py skill())] [MAP=pvp_rooftops] [TRACK=FILE] [SEED=track,track] [FIGHT=0: only walk]
 Legs: the way over walked cells; every step is checked, without ground there is no step. Eyes: only what is in front or loud. Head: look for them, fight, get behind something when hurt, come back."""
 import sys, os, re, json, glob, time, heapq, math, random, threading, traceback, collections; R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, os.path.join(R, 'tools'))
-import squad, memory, ground, words, team, mood, wits, medic, threat, wheel, behind; from squad import up, wrap, step, dist, EYE, HEAD, CHEST
+import squad, hands, memory, ground, words, team, mood, wits, medic, threat, wheel, behind; from squad import up, wrap, step, dist, EYE, HEAD, CHEST
 sys.path.append(os.path.join(R, 'server')); import patient, numbering
 BOTS = {p['name'] for n in (*range(2, 14), *numbering.BOTS) if n != 7 and (p := squad.person(n)) and 'name' in p}      # their lines are no orders
 EARLY = os.environ.get('EARLY')                      # test: do they open a crate that is still shut?
@@ -1217,6 +1217,7 @@ class Player(threading.Thread):
         return len(t) == 2 * len(q) and all(t[2 * i] or t[2 * i + 1] for i in range(len(q))) and not any(s.g.deadly(x) for x in q)
     def act(s, now, feet, all_, aim, h, jump, run, fire, press, floor):
         h, jump, run = s.rim(now, feet, h, jump, run, floor)
+        if s.brainy and s.brain and s.brain.hands.charging(now): run = False
         k, c, turn = s.k, [], None
         s.doing = next((w for b, w in DOING.items() if b in press), s.doing)
         if 'X' in press and k.ammo: s.loading = s.gun, k.ammo[s.gun][0]
@@ -1241,7 +1242,7 @@ class Player(threading.Thread):
             if now - s.held > .3: s.scoped = now
             s.held = now; c.append('LT 9')
         if c: k.say('tap ' + ' '.join(c))
-        if fire: g = s.guns[s.gun]; k.say(f"shoot {dict([("shotgun", 1.0), ("sniper", .4 if s.through == 1 else .2), ("rocket", 1.5), ("machine gun", 1.0)]).get(g.kind, s.near) * s.loose(now):.2f} 9 {g.hold or 3}"); s.count['shots'] += not s.ready() or now < s.sup; SHOTS and SHOTS.write(f'{now:.2f} {s.num} {s.gun}{" high" if s.high else " low"}\n'); z = k.say('zoom'); far = dist(feet, s.lost[1]) if s.lost else 0; w = 'sniper' if g.kind == 'sniper' else 'gun beyond its sights' if s.sight(far) else 'close'; s.count[f'{w}: ' + ('zoomed' if z.isdigit() and int(z) < 96 else 'from the hip')] += 1
+        if fire: g = s.guns[s.gun]; k.say(f"shoot {dict([("shotgun", 1.0), ("sniper", .4 if s.through == 1 else .2), ("rocket", 1.5), ("machine gun", 1.0)]).get(g.kind, s.near) * s.loose(now):.2f} 9 {(g.hold or 3) + (hands.OVER if g.kind == 'fusion' and hands.FUSE else 0)}"); s.count['shots'] += not s.ready() or now < s.sup; SHOTS and SHOTS.write(f'{now:.2f} {s.num} {s.gun}{" high" if s.high else " low"}\n'); z = k.say('zoom'); far = dist(feet, s.lost[1]) if s.lost else 0; w = 'sniper' if g.kind == 'sniper' else 'gun beyond its sights' if s.sight(far) else 'close'; s.count[f'{w}: ' + ('zoomed' if z.isdigit() and int(z) < 96 else 'from the hip')] += 1
 SHOTS = open(os.environ['D1_SHOTS'], 'a', buffering=1) if os.environ.get('D1_SHOTS') else None      # a test: which gun every shot came from
 for x in filter(None, os.environ.get('D1_GUNS', '').split(',')):      # a test: NUMBER:KIND:LIKE, a gun the players do not know, handled like one they do
     c, kind, like = x.split(':'); import copy; g = copy.copy(squad.GUNS[int(like)]); g.kind = kind; squad.GUNS[int(c)] = g

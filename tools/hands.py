@@ -56,6 +56,8 @@ def worth(lo, hi, far, d, long=False):
     if d >= far: return 0
     if d > hi: return 1 - .8 * (d - hi) / max(1, far - hi)
     return 1 if d >= lo else max(.15, d / lo * .6) if long else .8
+MOVES = os.environ.get('D1_MOVES') != '0'      # D1_MOVES=0: on the ground as before 2 Jan 2027
+FUSE = os.environ.get('D1_FUSION') != '0'; OVER = 15      # a fusion rifle goes off by itself once it is full, and not at all when let go before: held until the magazine is one less, at most so many thirtieths longer than reckoned (47 matches until 2 Jan 2027: not one kill with it)
 def mine(g, d): return worth(*g.best, g.far, d, g.kind == 'sniper')
 def his(kinds, d): return max((worth(*HIS[k], d, k == 'sniper') for k in kinds if k in HIS), default=.7)
 class Hands:
@@ -116,7 +118,9 @@ class Hands:
         """The game counts how often the trigger went. With that shot the gun's own pause begins, no other. A pull after which the magazine is as full as before was none: at once again."""
         p = s.p; w = said.split()[-1:]; n = int(w[0]) if w and w[0].isdigit() else None; s.settles(now, said); was, p.pulls = p.pulls, n; g = p.guns[p.gun]; a = p.k.ammo
         had, s.had = s.had, a and [x[0] for x in a]; p.sheet and p.sheet.look(p, now, n, was); p.kept = ''
-        if had and a and a[p.gun][0] < had[p.gun]: s.vain = 0
+        if had and a and a[p.gun][0] < had[p.gun]:
+            s.vain = 0
+            if g.kind == 'fusion' and FUSE: s.lit = -99; s.charge = now; s.next = p.next = now + .3; p.k.say('tap RT 0'); p.count['fusion rifle fired'] += 1; return False      # it is out: let go, the next charge wants a new pull
         elif fire and now > p.busy: s.vain += 1 / 15
         if s.pull and now - s.pull[0] > .2:
             if a and s.pull[1] == p.gun and a[p.gun][0] >= s.pull[2] and not g.hold and now > p.busy: s.next = p.next = min(s.next, now); p.count['a pull that was none'] += 1
@@ -126,7 +130,9 @@ class Hands:
             return fire
         p.shot_at = now; s.shots += 1; p.count['shots'] += 1; s.pull = (now, p.gun, had[p.gun]) if had else None      # had: at the look before, the shot is not in it yet
         if g.kind == 'sniper': p.edge = (p.edge[0], p.edge[1] + n - was) if p.edge and dist(p.edge[0], p.feet) < 3 else (p.feet, n - was); p.burnt = tuple(p.feet), now + 10
-        s.next = p.next = now - .01 + g.beat * (1 + s.k.slip * abs(s.r.gauss(0, 1.2))); return False
+        s.next = p.next = now - .01 + g.beat * (1 + s.k.slip * abs(s.r.gauss(0, 1.2)))
+        if g.kind == 'fusion' and FUSE: s.lit = now + (g.hold + OVER) / 30; s.next = p.next = s.lit + .1; p.count['fusion rifle charged'] += 1
+        return False
     settle = 0; on_at = None; faced = {}
     def surprise(s, now, feet, b, d):
         """A new meeting: how long the crosshair rests on him before the first shot."""
@@ -157,12 +163,15 @@ class Hands:
         if p.doing == 'load' and p.loading and now < p.busy and p.loading[0] == p.gun and s.ammo(p.gun)[0] > p.loading[1]: p.busy = now - .01; p.loading = None      # full sooner than thought
         if p.sup > now > p.sup_at + 1.3 and s.charged(3): p.sup = 0      # the press was lost
     def charged(s, i): b = s.p.k.able; return bool(b and len(b) > 5 and int(b[i]) & 1)      # 1 grenade, 3 super, 5 punch
+    lit = -99      # a fusion rifle charges until then: no other gun, no punch, no sprint, or the charge is lost
+    def charging(s, now): p = s.p; return FUSE and now < s.lit and p.guns[p.gun].kind == 'fusion' and s.ammo(p.gun)[0] > 0
     def value(s, i, d):
         """How much one would like to have gun i up when somebody shows at d metres."""
         g = s.p.guns[i]; a = s.ammo(i); v = mine(g, d)
         if not a[0] and (i or not a[2]): return 0
         if g.kind == 'shotgun': v = 2 if d <= KILLS + 1.5 else 0
         elif g.kind == 'sniper': v = v * 1.25 if d > 20 else 0
+        elif g.kind == 'fusion' and FUSE: v = v * 1.45 if g.best[0] <= d <= g.best[1] else 0      # one charge ends it, across a room; up before he comes round the corner, in a fight it is too late for it
         elif g.kind in ('fusion', 'sidearm'): v *= 1.15 if g.best[0] <= d <= g.best[1] else .7
         elif g.kind == 'rocket': v = 1.8 if 10 < d < 32 else 0
         elif g.kind == 'machine gun': v *= 1.6
@@ -177,6 +186,7 @@ class Hands:
         p, k = s.p, s.k; s.gun = gun; s.tidy(now); s.tol = k.tol; hot = s.hot(now, feet); s.calm = 0 if hot else s.calm or now; a = s.ammo(p.gun); g = p.guns[p.gun]; pace = math.hypot(*p.speed(p.num)[:2]); far = dist_ if dist_ is not None else dist(feet, watch) if watch else None
         if s.low_till and now > s.low_till: s.stand(press)
         if now - p.thrown < .45 and s.lead: s.scope = False; return s.lead      # it is leaving the hand
+        if s.charging(now): return s.gaze(now, feet, watch)
         if now > p.busy and now > p.sup:
             q = s.behind(now, feet)
             if q: press.append('LB'); p.thrown = now; p.busy = now + .9; s.nade = now + s.r.uniform(6, 15); s.going = None; s.lead = (q[0], q[1], q[2] + .4 + dist(q, feet) * .06); s.scope = False; p.count['grenades after him'] += 1; return s.lead
@@ -185,9 +195,9 @@ class Hands:
             if best != p.gun and (now - s.swapped > 1.2 or not a[0]) and not (hot and a[0] and s.value(p.gun, d) > .5): s.takes(now, best, press)
             elif a[1] and a[2] and (a[0] <= a[1] * .25 if hot else a[0] <= a[1] * .85 or a[0] < a[1] and now - s.calm > 1.5): s.loads(now, press)
             elif not hot and now - s.calm > 4 and p.gun < 2 and len(p.guns) > 1 and k.wit > .4 and s.ammo(1 - p.gun)[0] == 0 and s.ammo(1 - p.gun)[2]: s.takes(now, 1 - p.gun, press)      # the other one is empty: now is the time
-            elif g.kind == 'fusion' and p.gun and a[0] > 1 and p.blip and p.blip[2] and now - p.blip[0] < .5 and pace > 2 and far and far < g.best[1] and now - s.charge > 3 and s.r.random() < k.wit * .3: s.charge = now
+            elif g.kind == 'fusion' and p.gun and a[0] > 1 and p.blip and p.blip[2] and now - p.blip[0] < .5 and (pace > 2 or FUSE) and far and far < g.best[1] and now - s.charge > 3 and s.r.random() < k.wit * (.7 if FUSE else .3): s.charge = now
         g = p.guns[p.gun]
-        if g.kind == 'fusion' and now - s.charge < g.hold / 30: press.append('RT')      # charged before the corner
+        if g.kind == 'fusion' and now - s.charge < g.hold / 30 * (.85 if FUSE else 1): press.append('RT')      # charged before the corner
         s.scope = bool(watch) and now > p.busy and (g.kind == 'sniper' and pace < 1.8 or g.kind not in ('sniper', 'shotgun', 'rocket') and far is not None and far > g.sights and (pace < 1.8 or hot or getattr(getattr(p, 'brain', None), 'near', False)))      # near: the brain says the corner is three steps away or somebody is known there. On the way there one walks without, that is faster
         return s.gaze(now, feet, watch)
     def behind(s, now, feet):
@@ -245,6 +255,7 @@ class Hands:
     def arm(s, now, feet, i, q, d, bar, press):
         """What is in the hands stays there. Another gun only when this one is empty or can do nothing here, or when the other one ends it at once; a punch and a grenade where the gun cannot."""
         p = s.p; g = p.guns[p.gun]; mag = s.ammo(p.gun)[0]
+        if s.charging(now): return
         if s.vain > 1.5 and p.gun < 2 and len(p.guns) > 2 and not s.ammo(2)[0]: s.vain = 0; press.append('Y'); p.y_at = now; p.gun = 0; p.busy = now + .7; p.count['the empty heavy gun was up'] += 1; return      # the finger pulls and nothing leaves the gun: the empty heavy one is in the hands
         other = [j for j in range(len(p.guns)) if j != p.gun and s.fits(j, d)]; loading = now < p.busy and p.doing == 'load'
         if d < PUNCH and (now > p.busy or loading) and not (g.kind == 'shotgun' and mag and not loading) and (bar < 1.35 or not mag or loading or g.kind in ('sniper', 'rocket', 'fusion')): press.append('RB'); p.busy = now + .85; p.count['punches'] += 1; return
@@ -302,7 +313,7 @@ class Hands:
             v = p.speed(s.met); across = v[1] * math.cos(b) - v[0] * math.sin(b)
             if s.side and abs(across) > 1.5 and s.r.random() < WITH * k.wit: s.side = 1 if across > 0 else -1
             if s.side and o is not None and 1.8 < away < 6 and s.r.random() < .8: s.side = 1 if wrap(o - b) > 0 else -1      # half a step is cover
-            s.crouch = bool(s.side) and d > 6 and now - s.low_at > 4 and s.r.random() < .1 * k.wit
+            s.crouch = bool(s.side) and d > 6 and now - s.low_at > (2.5 if MOVES else 4) and s.r.random() < (.25 if MOVES else .1) * k.wit
         if o is not None and .5 < away < 5 and d > 4 and (mag <= 0 or p.busy - now > .5) and s.first(now, feet, (o,)) is not None: return o      # the gun cannot shoot: into cover
         def me(x): return mine(g, x) - his(arms.kinds, x)
         here, near, far = me(d), me(max(2, d - 4)), me(d + 4); lean = 0
@@ -318,6 +329,31 @@ class Hands:
         h = s.first(now, feet, (*want, *(b + side * x for x in (1.2, 1.95, -1.2, -1.95))))
         if h is not None and lean <= 0 and s.side and abs(wrap(h - want[0])) > 1.3: s.side = -s.side      # a wall there: the other way, and stay with it
         return h
+    air = None; skip = 0; taste = None      # air: (when jumped, second press given?); taste: how fond he is of jumping, of going high, of sliding
+    def likes(s):
+        """His own habits, always the same under this name."""
+        n = (s.p.who or {}).get('name') or str(s.p.num)
+        if not s.taste or s.taste[0] != n: r = random.Random('moves ' + n); s.taste = n, [math.exp(r.uniform(-.6, .5)) for _ in range(3)], .45 + .55 * max(0, min(1, (s.p.skill - 2.8) / 1.7))
+        return s.taste[1], s.taste[2]
+    def higher(s, now):
+        """The second press in the air: double jump, Lift or Glide, whichever he has."""
+        if s.air and not s.air[1] and now - s.air[0] > .38: s.air = s.air[0], True; s.p.k.say('tap A 4'); s.p.count['high jumps'] += 1
+        elif s.air and now - s.air[0] > 1.6: s.air = None
+    def moves(s, now, feet, h, jump, run, floor, press):
+        """On the way, nobody in sight: a jump, a high one, a slide, only where there is ground to come down on. Counted in 26 recordings on 2 Jan 2027: people leave the ground 11 to 17 times a minute, bots 5 to 7; higher than 3 m 2 to 4 times, bots .3 to 1; low 14 of 100 seconds, bots 4. -> jump"""
+        p = s.p
+        if not MOVES: return jump
+        s.higher(now)
+        if s.low_till and now > s.low_till: s.stand(press)
+        if jump or h is None or not floor or now < s.skip or p.legs.leap or p.mode in ('stand', 'hide', 'wave') or now < p.busy and p.doing == 'load' or s.charging(now): return jump
+        b_ = getattr(p, 'brain', None); q = b_ and b_.spot and b_.spot[2] is not None and p.g.cells[b_.spot[2]].p      # the last steps to his place, and at it: feet on the ground
+        if q and dist(q, feet) < 10: return jump
+        v = math.hypot(*p.speed(p.num)[:2])
+        if v < 4: return jump
+        (a, b, c), good = s.likes(); s.skip = now + max(1.3, s.r.expovariate(a * good / 5.5)); far = step(feet, h, 3)
+        if not p.ring(feet) or not p.free(now, feet, h, 3) or not p.free(now, far, h, 3): s.skip = now + .8; return jump
+        if run and v > 6 and now - s.dive > 3 and s.r.random() < .38 * c: press.append('B'); s.dive = s.low_at = now; s.low_till = now + .75; p.count['slides'] += 1; return jump
+        s.air = (now, not (s.r.random() < .3 * b and p.free(now, step(feet, h, 6), h, 3))); p.count['jumps on the way'] += 1; return 5
     def down(s): x = s.p.k.does.get(s.p.num); return bool(x and x[0])
     def stand(s, press):
         s.low_till = 0
@@ -330,5 +366,7 @@ class Hands:
     def jumps(s, now, feet, h, d, g):
         """Seldom, and only where one lands on floor again."""
         p = s.p
-        if now < s.hop or d > 17 or g.kind in ('sniper', 'shotgun') or p.legs.leap: return 0
-        s.hop = now + s.r.uniform(4, 11); ok = p.free(now, step(feet, h, 1.5), h, 2.0) and p.ring(feet); p.count['jumps in a fight'] += bool(ok); return 5 if ok else 0
+        if now < s.hop or d > (26 if MOVES else 17) or s.charging(now) or g.kind in ('sniper', 'shotgun') or p.legs.leap: return 0
+        s.hop = now + (s.r.uniform(2, 6) / (s.likes()[0][0] * s.likes()[1]) if MOVES else s.r.uniform(4, 11)); ok = p.free(now, step(feet, h, 1.5), h, 2.0) and p.ring(feet); p.count['jumps in a fight'] += bool(ok)
+        if ok and MOVES: s.air = (now, not (s.r.random() < .22 * s.likes()[0][1] and p.free(now, step(feet, h, 3), h, 3)))
+        return 5 if ok else 0

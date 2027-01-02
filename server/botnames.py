@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """What test players are called, and their clans: the maker (tools/people.py takes it from here) and, for a star, the question whether a name can have come from it at all: likely(). A member's PC brings the bots and says what they are called; a changed program could say anything (31 Dec 2026)."""
-import functools, json, os, random, re
+import collections, functools, json, os, random, re
 # Names as players of 2015 and 2016 had them (the user, 30 Dec 2026: no jokes, no "Team" or "Esports", "a lot of stuff was one word", deep lore, "not all the bots should wear the same theme"). Of 173 Call of Duty professionals of 2013 to 2016 three quarters wrote one plain word and 77 of 100 had six letters or fewer;
 # people who wrote in Bungie's forum had longer ones, digits and spaces. The shares are our own judgement. Made up here; KNOWN keeps those of famous ones out. That nobody real happens to be called the same cannot be promised.
 PLAIN = 'afterglow,alibi,amber,apnea,ashen,ashfall,aspen,atlas,autumn,backlit,balance,basalt,bishop,boreal,brindle,brisk,calyx,candid,canvas,carbon,chapter,cipher,cirrus,clover,coldsnap,comet,copper,crestfall,daybreak,decline,delay,detour,distant,divide,dormant,dovetail,downbeat,drywall,dusk,echo,eclipse,elapse,ember,exhale,fable,faded,falter,fathom,feint,ferro,fjord,flannel,flicker,focal,forfeit,fossil,fractal,freefall,frostline,fynn,glacier,glasswing,glint,graven,gravity,greylock,halflife,halogen,harbor,hazard,haze,hazel,hollow,hyde,hyphen,icarian,idle,idris,impulse,indigo,inertia,inkwell,ivory,jacket,jettison,journal,juno,kestrel,kilroy,kindle,kindred,lament,languid,lapse,latch,lately,legacy,limbo,linger,lowkey,lucent,lunar,lyric,margin,matte,mellow,memoir,method,midway,mirage,mistral,moment,mono,morrow,mosaic,motive,mural,muted,narrows,nectar,nemo,neutral,nimbus,noctis,nomadic,northbound,notice,notion,nulled,oaken,oath,oblique,offbeat,offset,opal,origin,osprey,outlier,outrun,overcast,ozone,pacing,paradox,parallax,parlay,patience,pattern,payphone,penumbra,phantom,pivot,placebo,placid,poet,polar,polaris,ponder,prism,quartz,quiet,quietus,quill,ransom,rarely,ravine,recall,redline,relapse,remain,reverb,reverie,ripple,rival,rivet,roan,rune,sable,saffron,salem,scarce,serif,settle,sever,shallow,sidewinder,silver,simmer,sincere,skyline,slate,slipstream,slumber,solace,sombre,spare,spiral,staccato,stagnant,standby,static,still,stoic,stray,strayed,streetlight,subtle,sundown,sway,syncro,tactic,tactile,tailwind,tempo,tender,tensor,theory,tidal,torn,trance,traverse,tremor,umber,undertow,unison,vacant,vague,vapor,velour,verity,verse,vesper,vinyl,visage,vista,vivid,void,wander,waning,whitlock,wilder,wither,yarrow,yonder,yuma,zenith,zephyr,zircon'.split(',')
@@ -10,7 +10,7 @@ TWO = 'Late Summer,PaperCut,Cold Tea,Low Tide,Slow Hands,NightBus,Left Lane,Far 
 CALM = 'linen,cedar,oatmeal,teacup,plum,saffron,clementine,juniper,gravel,porch,lantern,raincoat,sesame,pebble,maple,cardigan,almond,ferns,orchard,sundial,heron,fig,ginger,marble,velvet,thistle,biscuit,moss,apricot,wicker,birch,paprika'.split(',')
 FOREIGN = 'Kaze,Hikari,Yoru,Sabaku,Ombre,Lueur,Brume,Velours,Orage,Lejos,Sombra,Ceniza,Luz,Ruhig,Nebel,Funke,Morgen,Stille,Tystnad,Regn,Skog,Vinter,Lumen,Umbra,Ignis,Noctis,Vento,Cenere,Alba,Niebla,Hiver'.split(',')
 BRAND = 'Avelle,Corsano,Montane,Velaro,Aurelis,Solenne,Varenne,Lumiere,Cavalla,Novelle,Ardenne,Verano,Belmonte,Calisto,Sorelle,Levanto,Marquis,Atelier,Monaco,Riviera,Alcove,Serif,Vantone,Palermo,Encore'.split(',')
-FRIEND = 'CoastalDan,Harbor Mike,NorthsideJay,RustyGate77,Coach Dave,SundayDriver,TallPaul22,Old Man Ross,CanadianBen,Weekend Will,Mountain Joe,Midwest Matt,RiverRat19,ChicagoTom,MrMayor33,TexasPete5,Farmer Phil,Jumpshot23,NightShiftNed'.split(',')
+FRIEND = 'CoastalDan,Harbor Mike,NorthsideJay,RustyGate77,Coach Dave,SundayDriver,TallPaul22,Old Man Ross,CanadianBen,Weekend Will,Mountain Joe,Midwest Matt,RiverRat19,ChicagoTom,MrMayor33,TexasPete5,Farmer Phil,Jumpshot23,NightShiftNed,Uncle Ray,BigKev,GrumpyGreg,Dad of Three,LazySunday,CouchCaptain,Pizza Steve,OneMoreMatch,Bus Driver Bob,Tired Tom,SlowJoe52,Backyard Ben,CoffeeCarl,Lost Larry,Neighbor Nick'.split(',')
 LORE = 'Aiat,Akka,Ammonite,Andal,Aurash,Auryx,Azzir,Bamberga,Brask,Carrhae,Carybdis,Chioma,Cybele,Dakaua,Dredgen,Dwindler,Eir,Eriana,Fenrir Heart,Fundament,Gensym,Illyn,Irxis,Jaren,Jolder,Kabr,Kaharn,Krughor,Loki Crown,Malahayati,Mihaylova,Nicha,Osmium,Pahanin,Palamon,Praedyth,Pujari,Qiao,Quria,Radegast,Rezyl,Sai Mota,Sathona,Sekrion,Silent Veles,Silimar,Skorri,Stormjoy,Sundaresh,Syzygy,Taishibethi,Taox,Tarlowe,Titanomachy,Toland,Ulan Tan,Voluspa,Vorlog,Wei Ning,Xi Ro,Yuga,Yuga Sundown'.split(',')      # out of the Grimoire of Destiny 1, each spelled as it stands there
 # two halves put together (2 Jan 2027, the user: "could also still use some more vareity"): 46 times 48 of them, so the same one hardly comes twice
 HALF = 'Ash,Autumn,Azure,Black,Blue,Bright,Cinder,Cold,Coral,Dawn,Distant,Dust,Early,Ember,Ever,Faint,Frost,Ghostly,Glass,Golden,Grey,Hollow,Iron,Ivory,Late,Lone,Lost,Low,Lunar,Midnight,Mild,Neon,North,Pale,Paper,Quiet,Red,River,Salt,Silent,Silver,Slow,Solar,Stone,Velvet,Winter'.split(',')
@@ -21,6 +21,17 @@ KNOWN = set('00 nation,1 to l,100 thieves,1win,3 to e,3sup enterprises,4 to a,5 
 BAD = re.compile(r'ass|cum|tit(?!an)|nig(?!ht)|fag|sex|kkk|naz|rap|fuc|fuk|shi(?!ft)|cun|coc|cok|dic|dik|pus|slu|who|jew|gay|kik|pak|spi(?!n)|chin|twat|wank|hoe|coon|goon|koo|poo|pis|anal|semen|hit(?!l|e)|rex(?=on)|dyk|kum', re.I)
 YEARS = '04,05,08,12,13,17,19,22,24,27,31,34,42,44,55,63,71,76,81,86,89,90,91,92,93,94,95,96,97,98,99'.split(',')
 DECK = dict(plain=16, changed=10, made=10, two=7, name=8, half=13, year=5, tail=4, front=6, letter=4, lore=6, calm=3, foreign=3, brand=1, friend=3, odd=1, spaced=0)      # so many of 100 people; a match draws from a shuffled deck, so a lobby never wears one kind
+LEVEL = (3.7, 4.7)      # below the first: plays now and then; from the second on: plays every evening
+BY = (dict(friend=14, year=13, tail=7, two=10, name=13, front=12, half=12, lore=5, plain=6, calm=4, spaced=1, odd=1),
+      dict(plain=16, changed=7, made=8, two=8, name=10, half=15, year=5, tail=3, front=7, letter=4, lore=8, calm=4, foreign=3, brand=1, friend=1, odd=1),
+      dict(plain=27, made=24, changed=20, name=8, half=5, foreign=5, lore=3, calm=3, letter=3, brand=2))      # what kind of name goes with that (the user, 2 Jan 2027: the names did not fit how good they were): 'SundayDriver' was the best of his lobby
+def mark(x): return sum(x >= l for l in LEVEL)
+def kinds(r, marks):
+    """The kinds of name for one match, one for each of these levels."""
+    o, n = [], collections.Counter()
+    for m in marks:
+        w = {k: v for k, v in BY[m].items() if n[k] < ONCE.get(k, 3) * (1 + len(marks) // 12)} or dict(made=1); k = r.choices([*w], [*w.values()])[0]; n[k] += 1; o.append(k)
+    return o
 ONCE = dict(year=1, tail=1, letter=1, lore=2, friend=2, odd=1, spaced=1, foreign=1, brand=1, calm=2)      # the most of it in one match; three of any other
 def deck(r, many):
     """The kinds of name for one match."""
@@ -39,7 +50,7 @@ def changed(r, w):
     return r.choice(can or [w + 'z'])
 def case(r, t):
     if t != t.lower() or ' ' in t: return t if r.random() < .8 else t.lower()
-    return r.choices((t.title(), t, t.upper()), (62, 34, 4 if len(t) < 6 else 0))[0]
+    return r.choices((t[:1].upper() + t[1:], t, t.upper()), (62, 34, 4 if len(t) < 6 else 0))[0]
 def one(r, kind):
     base = lambda: r.choice(r.choices((PLAIN, MADE, NAMES), (5, 3, 3))[0])
     if kind == 'plain': return case(r, r.choice(PLAIN))
@@ -68,9 +79,11 @@ CLANS = "Vow|VOW,Resolve|RSLV,Tenor|TNR,Austere|AUST,Relent|RLNT,Covet|CVT,Hollo
 def orgs():
     """Every clan there is, [(name, tag)]: each has one name and one tag, always the same."""
     return [tuple(x.rsplit('|', 1)) for x in CLANS]
-def clan_name(r):
-    """(name, tag): at most 26 and 4 letters."""
-    return r.choice(orgs())
+SOCIAL = {'SAME', 'NITE', 'REGS', '2S', 'NINE', 'OLD', 'USL', 'AFTR', 'SUN', '9TO5', '3RD', 'GOOD', 'ERLY', 'THUR', 'TAPE', 'ROOF', 'LAST', 'SPAR', 'HALF', 'HD', 'HOST', 'GIFT', 'LAKE', 'FT', 'CW', 'YUGA', 'RAIN', 'DR', 'BOS', 'SWRD', 'RUIN', 'TSHB', 'HWAR', 'HFLT', 'HUNT', 'PRXC', 'VI', 'LITE', 'NSHR', 'WE', 'SALT', 'QH', 'CRWN', 'TIME', 'WN', 'GREY'}      # friends from work, and those who read the cards
+SERIOUS = {'VOW', 'RSLV', 'TNR', 'AUST', 'RLNT', 'CVT', 'SVR', 'LYRC', 'ABDE', 'VNTG', 'ATNE', 'TNT', 'MRG', 'POIS', 'HaZe', 'LyK', 'RVL', 'KLR', 'AuRa', 'eXh', 'NXVA', 'KDC', 'EvK', 'SLC', 'KAI', 'NOV', 'RVN', 'KTO', 'NTH', 'OBV', 'VRS', 'VNTA', 'MRCY', 'TILT', 'L2', 'NP', 'NC', '0HR', 'ECHL', 'VTX', 'ZEN', 'KILN', 'FRM', 'BLK', 'RVR', 'AFT', 'NCTN', 'OBS'}
+def clan_name(r, level=None):
+    """(name, tag): at most 26 and 4 letters. level: mark(), how good he is; the best rarely sit in a round of friends from work, and the other way round."""
+    return r.choices(orgs(), [1 if level is None else (5, 1, .1)[level] if t in SOCIAL else (.1, 1, 6)[level] if t in SERIOUS else (1, 2, .7)[level] for _, t in orgs()])[0]
 @functools.cache
 def every():
     """Each name the maker knows, in small letters, with everything it may change about one."""
