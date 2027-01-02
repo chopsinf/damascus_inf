@@ -28,6 +28,7 @@ def listed():
     with open(f) as h: l = h.read().split()
     with open(f, "w") as h: h.write(" ".join(l[1:]))
     return int(l[0]) if l else None
+def bits(p): n = len(p) // 4; return struct.pack(f"<{n}I", *struct.unpack(f">{n}I", p))      # a set of object numbers as a console sends it, words of 32 bits with the highest first -> as in an image (schema.encode turns them round again). Seen in the log of 1 Jan 2027: only so are the numbers one run, 5 to 46, with 3 and 4 in the other message
 def people(m, count, at):
     """A list of identities (machine, player, account, character, session player; 8 bytes each)."""
     return [bytes(m[at+40*i:at+40*i+40]) for i in range(max(0, min(struct.unpack_from("<i", m, count)[0], 20)))]
@@ -165,7 +166,8 @@ class Host:
         elif kind == 17 and s.join: s.everything(False)
         elif kind in (25, 32):
             if kind == 32 and p: s.__dict__.setdefault("down_", set()).add(p[0])      # the part of the map it has put down (pve.tick gives it back)
-            hasattr(s.game, "lets_go") and s.game.lets_go(s, kind, bytes(p[1:0x601]))
+            hasattr(s.game, "lets_go") and s.game.lets_go(s, kind, bits(p[1:0x601]))
+        elif kind == 26 and len(p) > 0x600 and getattr(s.game, "PURGES", False): s.game.lets_go(s, kind, bits((int.from_bytes(p[:0x601], "big") >> 5 & (1 << 0x3000) - 1).to_bytes(0x600, "big")))      # three bits come before the numbers
         elif kind == 19 and s.join: s.say(0, SLOTS, s.game.numbers(s, int.from_bytes(p[:4], "big")) if s.game else bytes(0x600))
         elif kind == 6 and not s.playing:
             s.playing = True; s.loaded = time.time(); s.game and s.game.met(); s.t.log(f"   THE MAP IS LOADED, after {s.gone} tries")

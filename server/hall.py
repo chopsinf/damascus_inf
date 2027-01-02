@@ -5,8 +5,10 @@ Rules: Ad Astra (lovingly, Jim), tower_sensor_ownership.go, tower_shared_state.g
 Ours: a part where nobody is stays with the console that runs the rest. So with one person every word is the same as before."""
 import os, time
 import match
+LISTS = 0x600      # the bytes of a set of object numbers, one bit each
 def on(): return os.environ.get("D1_AREAS") == "1"
 class Hall(match.Place):
+    PURGES = True
     def __init__(s, *a): match.Place.__init__(s, *a); s.runs, s.turns = {}, {}
     def spot(s, h):
         """The part of the map a player is in, as his console says; None on the way."""
@@ -40,5 +42,15 @@ class Hall(match.Place):
         with s.lock:
             if host.playing and s.stale(host): host.arrived = (0, *(getattr(host, "arrived", None) or ()))      # the whole list with the new table, as after a walk
             return match.Place.message(s, host)
+    def lets_go(s, h, kind, mask):
+        """What a console let go of on its way out of a part (messages 25, 32, and 26: what it wants deleted). With somebody else here it is deleted for everybody: the next console makes the part's people itself, and the old ones stayed beside them, everybody twice (the user, 1 Jan 2027: both in the plaza, the first one goes to the hangar).
+        The real servers answered every such walk within half a second with message 24 (Ad Astra's recordings, lovingly, Jim: notes/bubble-transitions.md; the number it carries: Project Tiger, authority.rs, GPL-2.0-or-later). With one person nothing changes: whoever goes takes his people along. D1_TWICE=1: as it was."""
+        if os.environ.get("D1_TWICE") == "1" or len(s.seats) < 2 or not any(mask): return
+        with s.lock: s.old_ = bytes(a | b for a, b in zip(s.__dict__.get("old_") or bytes(LISTS), mask))
+    def tick(s):
+        with s.lock:
+            if (old := s.__dict__.pop("old_", None)) and s.seats:      # host.counts tells everybody, each in his own turn
+                s.more = s.__dict__.get("more", 0) + 1; n = s.__dict__.get("gen", 0) + s.more & 255; l = s.__dict__.setdefault("swept_", {}); l[n] = old; l.pop(n + 128 & 255, None); s.log(f"   HALL: {sum(x.bit_count() for x in old)} things somebody left behind are deleted, the world has number {n}")
+        match.Place.tick(s)
     def leave(s, host):
         with s.lock: host.hands = set(); match.Place.leave(s, host)

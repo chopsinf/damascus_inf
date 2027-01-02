@@ -1,24 +1,16 @@
-**Vosik gives you time now.**
+**Your bot teammates go for mid now.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
-**Wrath of the Machine**
-- After Vosik flees from the yard, the grate opens as soon as one of you is down there. Before, it took a minute and a half.
-- The ambushes on the way down come. Before, the way was empty.
-- In his room the first charges come about 17 seconds after him, and one screen lights up 21 seconds later. Before, everything came at once.
-- "SIVA Density Critical" stands on the screen only when it is true. Before, it came with the first charge somebody picked up.
+**Bots**
+- In modes with rounds, such as Elimination and Trials, bots on your own team go for the middle of the map by themselves. Before, they only followed you.
+- On five more maps they know where the middle is: Vertigo, The Anomaly, Firebase Delphi, Bannerfall and Frontier. They learnt it from matches of real people. On 20 maps they do not know it yet.
 
-**King's Fall**
-- The Daughters wake when you walk to them, and their song starts from a plate. Before, both came by themselves after a few minutes, and the song killed everybody outside the Aura.
-- Oryx comes when somebody touches his orb, no longer by himself after ten minutes, and he calls upon the Darkness about 54 seconds into a round.
+**The Tower and patrols**
+- When one of you walked to another part while somebody stayed, everybody there could stand in it twice. What the first one leaves behind is deleted now. In the game we tried it once, with two players in the Tower. Please tell us if you still see somebody twice.
 
-**Story**
-- The Warmind, The Last Array and The Dark Beyond run from their start to the results page. We tried each with one player.
-- Things with several possible places no longer all stand in the first one. In The Warmind both amplifiers stood inside each other, and the second could not be scanned for ten minutes. The same goes for many barrels, mines, generators, vehicles and consoles in other missions.
-- The Black Garden: the valley goes on when you reach the gate, not after two minutes. Only tried in a model.
-
-**Patrols**
-- The Taken at the blights in Dread Patrol are the stronger kind, as the original server asked for.
+**Raids, strikes and story**
+- What a team leaves behind on its way to another place is now deleted by the right numbers. Only tried in a model.
 
 **Known**
 
@@ -37,7 +29,6 @@ Missions, strikes and raids
 - Wrath of the Machine: the Voltage Eaters burn gold and should be violet. We have not found the cause yet.
 - Wrath of the Machine, Vosik's room: we have not seen a lit screen break yet. Until one breaks, a missed screen does not bring the attack.
 - King's Fall, Oryx: he stands in the middle of the arena and does not strike the plates yet. The Daughters come down from their pillars, and they should not.
-- The Tower and patrols: when one of you leaves a place where others stay, people can stand there twice. That comes next.
 - Crota's End: at the bridge a team can die within seconds of the start. We are on it.
 - Vault of Glass: the game crashed once after a wipe at Atheon. The cause is not known.
 - Wrath of the Machine: Vosik leaves the yard after three rounds of damage. In the real raid strong teams needed fewer.
