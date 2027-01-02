@@ -1,9 +1,13 @@
-**Voltage Eaters of all three elements.**
+**The bots change their ways when you keep killing them.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
-**Wrath of the Machine**
-- The Voltage Eaters in Vosik's yard come in all three elements now: void, arc and solar, each with its own weapon. Before, all three were solar. Which one stands at which spinner is our guess: if you know it better, please tell us.
+**Bots**
+- On the maps where they know the middle, they remember where they fell in this match. The next round they rather take another way in and stand elsewhere, and they look at the places you shot from. On a start with only one known way in they can only change where they stand.
+- A bot that is hurt and hides watches the way you would come, with the gun up when you are near. Before, it often stared at its own wall. It no longer hides on stairs and in doorways while there is a better place.
+- More kinds of names, and 46 new clans.
+
+Tried with a model and with falls from real matches, not yet against people. Please tell us whether round six feels different from round one.
 
 **Known**
 

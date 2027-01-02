@@ -4,12 +4,13 @@ Player.tick() asks:  aim, h, jump, run, fire, press = s.brain.decide(now, feet, 
 Measured without the game against somebody who plays like the very good people who had beaten the bots 15:0 to 15:2, two of him against three bots of skill 4, 300 rounds each: with it 17 of 100 rounds won (+-2), before 9 (+-2)."""
 import collections, math, os
 import json, threading
-import medic, team, hands
+import medic, team, hands, behind
 from squad import up, step, HEAD, EYE
 START = os.environ.get('D1_START') != '0'      # D1_START=0: away from the start as before 31 Dec 2026
 PEEK = os.environ.get('D1_PEEK') != '0'      # D1_PEEK=0: whoever holds the place stands at his post without stepping back behind its edge
 FILM = os.environ.get('D1_FILM_WAYS') != '0'      # the ways in as often as good players go them on film (control.json, much), and the first two of a team at posts inside (1 Jan 2027). Tried and worse: the third one in from another side (86 rounds won, 138 lost), a long look from the door before going in. D1_FILM_WAYS=0: as before
 MATES = os.environ.get('D1_MATES') != '0'      # in modes with rounds the place counts for bots beside a person too; until 1 Jan 2027 they only went along with him. D1_MATES=0: as before
+ADAPT = os.environ.get('D1_ADAPT') != '0'      # where we fell in this match, and in the matches before, counts when a way in and a post are chosen (2 Jan 2027: 78 of 147 falls of one evening at the same five places). D1_ADAPT=0: as before
 CONTROL = os.environ.get('D1_CONTROL') != '0'      # D1_CONTROL=0: nobody sets out for the place that decides the map
 HELD_FOR = 1.7      # the game lets nobody go so long at the start of a round
 HELD, AWAY = 5, 7      # seconds the game may hold everybody still at the start; seconds of nothing but running once it lets go
@@ -23,6 +24,21 @@ def control(world):
             with open(os.path.join(R, 'server', 'data', 'control.json'), encoding='utf-8') as f: BOOK.update(json.load(f))
         except (OSError, ValueError): BOOK['-'] = None
     return BOOK.get(world)
+def fade(now, t): return .8 ** (max(0, now - t) / 45)      # a fall of a round ago counts nearly whole, one of five minutes ago a quarter
+def heat(T, now, q, r=5):
+    """How often we fell there lately, near falls more than far ones."""
+    return sum(fade(now, t) * math.exp(-(dist(p[:2], q[:2]) / r) ** 2) for t, p, _, _ in getattr(T, 'scars', ()) if abs(p[2] - q[2]) < 3.5) if ADAPT else 0
+def off(q, L):
+    """Metres from a place to a line of points, on the same floor."""
+    o = 99
+    for a, b in zip(L, L[1:] or L):
+        v = [y - x for x, y in zip(a, b)]; n = sum(x * x for x in v); k = min(1, max(0, sum((z - x) * y for x, y, z in zip(a, v, q)) / n)) if n else 0; c = [x + k * y for x, y in zip(a, v)]
+        if abs(c[2] - q[2]) < 3.5: o = min(o, dist(c[:2], q[:2]))
+    return o
+def burnt(T, now, w, m=None):
+    """How badly a way in has gone for us: falls on it and falls after taking it, and a little what is remembered from other matches. 0: nothing known against it."""
+    if not ADAPT: return 0
+    o = sum(fade(now, t) * (.5 * (off(p, w['pts']) < 4.5) + .5 * (tag is not None and tag == w.get('tag'))) for t, p, _, tag in getattr(T, 'scars', ())); return o + (.8 * sum(max(0, -m.value(q)) for q in w['pts']) / len(w['pts']) if m else 0)
 class Hold:
     """One for each side: by which way they go to that place in this round, and who stands where in it."""
     def __init__(s): s.key = None; s.way = None; s.posts = {}; s.lock = threading.Lock(); s.last = None
@@ -53,7 +69,7 @@ class Brain:
     def calm(s, now, feet, pals, T, floor, press):
         """Nobody in sight: cover when hurt, else Player.search(); hit by somebody not seen: turn there. Where he stands and waits, the hands have gun and crosshair ready."""
         p = s.p; aim, jump, run = None, 0, False
-        if p.hp < (1.6 if p.mad is None else .7) and not ('brave' in p.w and T.down and medic.rather(p, now, feet, T, pals)) and (p.hurt > now - 9 or p.hp < 1.0 or p.mode == 'hide') and not p.stands(now, feet) and not p.needed(now, feet) and (p.hide is not None or p.cover_now(now, feet)): p.mode = 'hide'; h, jump, run = (None, 0, False) if p.tucked(now, feet) else p.travel(now, feet, p.hide, floor); aim = up(p.lost[1], HEAD) if p.lost and h is None else None; p.load(now, press)
+        if p.hp < (1.6 if p.mad is None else .7) and not ('brave' in p.w and T.down and medic.rather(p, now, feet, T, pals)) and (p.hurt > now - 9 or p.hp < 1.0 or p.mode == 'hide') and not p.stands(now, feet) and not p.needed(now, feet) and (p.hide is not None or p.cover_now(now, feet)): p.mode = 'hide'; h, jump, run = (None, 0, False) if p.tucked(now, feet) else p.travel(now, feet, p.hide, floor); aim = behind.looks(p, now, feet) if h is None else None; p.load(now, press)
         elif CONTROL and (a := s.holds(now, feet, pals, T, floor, press)): return a
         elif START and (a := s.away(now, feet, pals, T, floor)): return a
         else: aim, h, jump, run = p.search(now, feet, T, pals, floor, press)
@@ -66,6 +82,7 @@ class Brain:
         if s.lead and now - p.thrown < .45: return s.lead, h, 0, False
         s.lead = None
         s.far = dist(feet, p.lost[1]) if p.mode in ('watch', 'hide') and p.lost else dist(feet, p.blip[1]) if p.mode in ('listen', 'red') and p.blip and aim else 0
+        if p.mode == 'hide' and aim and behind.on(p, 'D1_HIDE_LOOK'): g = p.guns[p.gun]; s.hands.scope = behind.ready(p, now) and g.kind not in ('sniper', 'shotgun', 'rocket') and s.far > g.sights
         if aim and s.far and p.mode in ('watch', 'listen', 'guard', 'stand', 'shot'): aim = s.hands.ready(now, feet, aim, s.far, press) or aim
         return aim, h, jump, run
     def starts(s, now, feet, T):
@@ -86,15 +103,15 @@ class Brain:
         P = p.g.cells; j = s.first[1]
         if j is None:
             L = getattr(T, 'first', None); G = p.g.goals
-            if not (c and c.rounds) or not L or L[0] != s.first[0] or dist(L[2], feet) > 14: q = s.forward(feet, G); L = s.first[0], q, tuple(feet); T.first = L if c and c.rounds else getattr(T, 'first', None)
+            if not (c and c.rounds) or not L or L[0] != s.first[0] or dist(L[2], feet) > 14: q = s.forward(feet, G, T, now); L = s.first[0], q, tuple(feet); T.first = L if c and c.rounds else getattr(T, 'first', None)
             if L[1] is None: return None
             O = [x.brain.first[1] for x in p.crew or () if x is not p and x.team == p.team and x.brain and x.brain.first and x.brain.first[1] in P]; l = [i for i in G if dist(P[i].p, P[L[1]].p) < 9 and all(dist(P[i].p, P[o].p) > 2.5 for o in O)]; j = s.first[1] = min(l, key=lambda i: dist(P[i].p, P[L[1]].p)) if l else L[1]; p.count['away from the start'] += 1
         if dist(P[j].p, feet) < 2.5: b[2] = -99; p.legs.stop(); return None      # there: from here on everybody thinks for himself
         p.mode = 'look'; h, jump, run = p.travel(now, feet, j, floor); return None, h, jump, run
-    def forward(s, feet, G):
+    def forward(s, feet, G, T=None, now=0):
         """A place people go to, 25 to 45 m away, nearer to where the others begin than this one is."""
         p = s.p; P = p.g.cells; S = team.spawns(p.g.name); E = max(S, key=lambda q: dist(q, feet), default=None); c = p.r.sample(sorted(G), min(160, len(G))); L = p.g.lane or {}
-        def worth(j): q = P[j].p; d = dist(q, feet); return min(P[j].n, 30) / 10 + 4 * p.g.trust * L.get(j, 0) - abs(d - 34) / 6 + ((dist(feet, E) - dist(q, E)) / 8 if E else 0) + p.r.uniform(0, 1.5)
+        def worth(j): q = P[j].p; d = dist(q, feet); return min(P[j].n, 30) / 10 + 4 * p.g.trust * L.get(j, 0) - abs(d - 34) / 6 + ((dist(feet, E) - dist(q, E)) / 8 if E else 0) + p.r.uniform(0, 1.5) - 2.5 * heat(T, now, q)
         v = {j: worth(j) for j in c if 18 < dist(P[j].p, feet) < 55}; i = p.g.near(feet, 3); o = {}
         for j in sorted(v, key=v.get, reverse=True)[:4]:      # of the best four the one with the straightest way: everybody stands still now, so there is time to look
             w = p.g.way(i, j, most=3000) if i is not None else None
@@ -121,8 +138,8 @@ class Brain:
                 W_.key = key; from_ = feet; W = min((x for x in B['ways'] if x), key=lambda x: min(dist(w['pts'][0], from_) for w in x), default=[]) if c.rounds or near_ is None else near_
                 if c.rounds: L.posts = {}
                 if any(w.get('wheel') for w in W) and (Z := p.legs.wheel) and Z.at: W = [w for w in W if not w.get('wheel') or Z.passes(now, w['wheel'] - 1, w['at'] + (max(0, HELD_FOR - now + c.round_at) if c.rounds else 0))] or W      # through a wheel only when it stands open on arrival: its turn is even
-                if W: q_ = min(w['secs'] for w in W); W = [w for w in W if w['secs'] < q_ + 3]      # the long ways round are for later, not for being there first
-                if W: g = [(.5 if w.get('tag') == W_.last else 1) * (w['much'] + .01 if 'much' in w and FILM else math.exp(-(w['secs'] - min(x['secs'] for x in W)) / 2.5)) for w in W]; W_.way = p.r.choices(W, g)[0]; W_.last = W_.way.get('tag'); print(f'team {p.team}: to the place that counts, {W_.last}, {len(crew)} of us', flush=True)
+                if W: m_ = p.own and p.own.m; B_ = {id(w): burnt(T, now, w, m_) for w in W}; q_ = min(w['secs'] for w in W); W = [w for w in W if w['secs'] < q_ + (3 if min(B_[id(w)] for w in W if w['secs'] < q_ + 3) < 1.5 else 10)]      # the long ways round are for later, not for being there first
+                if W: g = [(.5 if w.get('tag') == W_.last else 1) * (w['much'] + .01 if 'much' in w and FILM else math.exp(-(w['secs'] - min(x['secs'] for x in W)) / 2.5)) for w in W]; u_ = .15 * sum(g) * (1 - math.exp(-max(B_.values()))); g = [(x + u_) * math.exp(-B_[id(w)]) for x, w in zip(g, W)]; W_.way = p.r.choices(W, g)[0]; W_.last = W_.way.get('tag'); print(f'team {p.team}: to the place that counts, {W_.last}, {len(crew)} of us' + (f'; falls against each way {[(w.get("tag"), round(B_[id(w)], 1)) for w in W]}' if ADAPT and getattr(T, 'scars', None) else ''), flush=True)
                 else: W_.way = None
         if s.goal is None or s.goal[0] != W_.key: s.goal = [W_.key, 0, None, False]
         if in_: s.goal[3] = True      # been in there: from now on his post counts, some are at its edge
@@ -153,7 +170,7 @@ class Brain:
                 far = B['foot'][i] if i is not None and 'foot' in B and dist(B['posts'][i]['p'], feet) < 6 else W_.way['foot'] if W_.way and 'foot' in W_.way and dist(W_.way['pts'][-1], feet) < 8 else None; walk = lambda k: far[k] if far else dist(B['posts'][k]['p'], feet)      # on foot: the balcony overhead may be a minute away
                 free = [k for k in free if walk(k) < 30] or [min(range(len(B['posts'])), key=walk)]
                 few = FILM and B.get('inside') and sum(s.inside(B, B['posts'][k]['p'], 2.5) for n, k in taken.items() if n != p.num) < 2      # the first two of us inside, then somebody at the edge
-                i = min(free, key=lambda k: (12 if few and not s.inside(B, B['posts'][k]['p'], 2.5) else 0) + 1.5 * bad(k) + walk(k) - (6 if 0 < (c_ := B['posts'][k].get('cover') or 0) < 3 else 0 if c_ else -8) + (0 if not E else 8 * min(1.5, abs(math.remainder(math.atan2(B['posts'][k]['look'][0][1] - B['posts'][k]['p'][1], B['posts'][k]['look'][0][0] - B['posts'][k]['p'][0]) - math.atan2(E[1] - feet[1], E[0] - feet[0]), 2 * math.pi)) if B['posts'][k]['look'] else 1.5) if not any(v == k for v in taken.values()) else 9)); L.posts[p.num] = i; s.spot = i, now + p.r.uniform(9, 15), s.cell(B['posts'][i]['p'], 4)
+                i = min(free, key=lambda k: (12 if few and not s.inside(B, B['posts'][k]['p'], 2.5) else 0) + 1.5 * bad(k) + 9 * heat(T, now, B['posts'][k]['p']) + (4 * max(0, -p.own.m.value(B['posts'][k]['p'])) if ADAPT and p.own else 0) + walk(k) - (6 if 0 < (c_ := B['posts'][k].get('cover') or 0) < 3 else 0 if c_ else -8) + (0 if not E else 8 * min(1.5, abs(math.remainder(math.atan2(B['posts'][k]['look'][0][1] - B['posts'][k]['p'][1], B['posts'][k]['look'][0][0] - B['posts'][k]['p'][0]) - math.atan2(E[1] - feet[1], E[0] - feet[0]), 2 * math.pi)) if B['posts'][k]['look'] else 1.5) if not any(v == k for v in taken.values()) else 9)); L.posts[p.num] = i; s.spot = i, now + p.r.uniform(9, 15), s.cell(B['posts'][i]['p'], 4)
         if not s.spot or s.spot[2] is None: return None
         # nobody stands in the open waiting for a sniper: out for a look, back behind the edge, and after a shot out at another one
         x = B['posts'][i]; back = None
@@ -163,7 +180,7 @@ class Brain:
             if s.out[1] and p.shot_at > now - .8 and now - p.shot_at > .25: s.out[2] = min(s.out[2], now); s.spot = s.spot[0], min(s.spot[1], now + 1.0), s.spot[2]
             if now > s.out[2]: s.out[1] = not s.out[1]; s.out[2] = now + (p.r.uniform(1.6, 3.4) if s.out[1] else p.r.uniform(.9, 1.8))
             if not s.out[1]: back = s.cell(x['heal'], 2)
-        x = B['posts'][i]; q = P[s.spot[2]].p; l = sorted(x['look'], key=lambda a: abs(dist(a, x['p']) - (lo + hi) / 2)); n = now % 5.2; look = l[0 if n < 4 or len(l) < 2 else 1 + int(now / 5.2) % (len(l) - 1)] if l else None      # mostly the one way in, now and then a look at the others
+        x = B['posts'][i]; q = P[s.spot[2]].p; F_ = [(fade(now, t), h) for t, _, h, _ in getattr(T, 'scars', ()) if h] if ADAPT else (); l = sorted(x['look'], key=lambda a: abs(dist(a, x['p']) - (lo + hi) / 2) - min(16, 8 * sum(f for f, h in F_ if dist(h, a) < 7))); n = now % 5.2; look = l[0 if n < 4 or len(l) < 2 else 1 + int(now / 5.2) % (len(l) - 1)] if l else None      # mostly the one way in, now and then a look at the others
         if s.keep > now - 5 and K: look = min(x['look'], key=lambda a: abs(math.remainder(math.atan2(a[1] - feet[1], a[0] - feet[0]) - math.atan2(K[-1][1][1] - feet[1], K[-1][1][0] - feet[0]), 2 * math.pi)), default=None)
         if look: s.far = dist(look, feet)
         if back is not None and dist(q, feet) < 6:

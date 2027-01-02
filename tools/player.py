@@ -3,7 +3,7 @@
 player.py COPIES=7,8 [SECS=600] [SKILL=K: all of them that good, for a test; else everybody as good as their name says (squad.py skill())] [MAP=pvp_rooftops] [TRACK=FILE] [SEED=track,track] [FIGHT=0: only walk]
 Legs: the way over walked cells; every step is checked, without ground there is no step. Eyes: only what is in front or loud. Head: look for them, fight, get behind something when hurt, come back."""
 import sys, os, re, json, glob, time, heapq, math, random, threading, traceback, collections; R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, os.path.join(R, 'tools'))
-import squad, memory, ground, words, team, mood, wits, medic, threat, wheel; from squad import up, wrap, step, dist, EYE, HEAD, CHEST
+import squad, memory, ground, words, team, mood, wits, medic, threat, wheel, behind; from squad import up, wrap, step, dist, EYE, HEAD, CHEST
 sys.path.append(os.path.join(R, 'server')); import patient, numbering
 BOTS = {p['name'] for n in (*range(2, 14), *numbering.BOTS) if n != 7 and (p := squad.person(n)) and 'name' in p}      # their lines are no orders
 EARLY = os.environ.get('EARLY')                      # test: do they open a crate that is still shut?
@@ -213,14 +213,19 @@ class Search:
             last = c
 class Side:
     """What a team tells each other: where somebody was seen, who is down."""
-    def __init__(s): s.seen, s.down, s.start, s.mind = {}, {}, None, None; s.falls = {}; s.help = {}; s.push = None; s.began = 0      # falls: when each of them fell; help: the fallen one -> (who goes there, when they last said so, how far)
+    def __init__(s): s.seen, s.down, s.start, s.mind = {}, {}, None, None; s.falls = {}; s.help = {}; s.push = None; s.began = 0; s.scars = []; s.match = None      # scars: where we fell in this match, and from where: (when, place, his place or None, the way we had taken); falls: when each of them fell; help: the fallen one -> (who goes there, when they last said so, how far)
+    def scar(s, t, p):
+        """Kept for the whole match: brain.py goes another way and stands elsewhere after it. Only what a person beside him would know: where he lay, and where we last saw somebody near."""
+        if p is None: return
+        q = min((x for u, x in list(s.seen.values()) if t - u < 4), key=lambda x: dist(x, p), default=None); w = getattr(s, 'hold', None); s.scars = s.scars[-39:] + [(t, tuple(p), q and tuple(q), w.way.get('tag') if w and w.way else None)]
     def begin(s, now, feet, crates):
         """One of us is back. In rounds everybody starts anew, perhaps on the other side of the map."""
+        if crates and crates.now != s.match: s.match = crates.now; s.scars = []      # another match, perhaps another map: the same numbers are another place there; what lasts is memory.py's
         if s.start and crates and crates.rounds and crates.round_at > s.began and now - crates.round_at < 20: s.start = None
         if not s.start: s.start = feet; s.began = now
     def fell(s, i, t, p):
         """Down, and how often: every further time in a round it takes longer until one can be helped up. Two may tell the same fall."""
-        u = s.down.get(i); s.down[i] = (u[0] if u and t - u[0] < 6 else t, p); l = s.falls.setdefault(i, []); l and t - l[-1] < 6 or l.append(t)      # his own copy may say so 3.4 s after the others saw it: the first one has the time, he has the place
+        u = s.down.get(i); s.down[i] = (u[0] if u and t - u[0] < 6 else t, p); l = s.falls.setdefault(i, []); l and t - l[-1] < 6 or (l.append(t), s.scar(t, p))      # his own copy may say so 3.4 s after the others saw it: the first one has the time, he has the place
 class Crates:
     """The ammo crates that are there now, as the marks on everybody's screen show them: (heavy?, number) -> place. From the log of the server that holds our match."""
     def __init__(s, copies): s.big_ = {}; s.pact = mood.Pact(); s.how = {}; s.what = {}; s.crests = []; s.own = {f'd1{n - 1:06x}00000001' for n in copies}; s.copies = list(copies); s.at, s.sets, s.now, s.map, s.mode, s.seats, s.fell = {}, {}, None, {}, {}, {}, None; s.big, s.flat = {}, {}; s.names = {}; s.zones, s.team, s.spot, s.dig = {}, {}, {}, {}; s.sparks, s.rift = {}, {}; s.lasts = {}; s.tie = {}; s.nth = collections.Counter()      # nth: how many matches each log has had; lasts: seconds of a round; tie: map -> (number, place) of the overtime's zone; sparks: server log -> ('there', None, None) or ('held', seat, which rift), rift: map -> places of the Spark and the two Rifts; spot: at which of its places a flag stands (Salvage's one ring has seven); zones: Control's flags, number -> team or None; team: seat -> team; seats: which copy sits where; fell(who, whom): copies, a kill the server counted
@@ -379,7 +384,7 @@ class Player(threading.Thread):
     def reset(s, now):
         if s.fresh: s.g = s.legs.g = s.fresh; s.fresh = None; s.legs.wheel.at = wheel.WHEELS.get(getattr(s.g, 'name', ''), ())                              # what has been learned since
         if s.other: s.sits(*s.other); s.other = None      # somebody else has sat down here
-        s.beside = {}; s.trail = {}; s.eye = {}; s.face = 0; s.hp = 2.0; s.hurt = -99; s.mode = 'look'; s.legs.stop(); s.wait = 0; s.foe = None; s.lost = None; s.gun = 0; s.mags = None; s.busy = 0; s.next = 0; s.hide = None; s.hide_at = -99; s.side = 1; s.side_at = 0; s.ran = 0; s.pressed = -9; s.gaze = None; s.blip = None; s.lead = None; s.risen = now; s.ahead = None; s.felt = 0; s.quest = None; s.quest_at = 0; s.quest_from = (0, 0, 0); s.glance = 0; s.tried = -9; s.been = collections.deque(maxlen=6); s.low = False; s.body = None; s.alarm = None; s.wince = 1; s.room = {}; s.post = (now, (0, 0, 0)); s.break_ = None; s.stuck = 0; s.line = s.out = None; s.line_end = 0; s.hop = now + s.r.uniform(1, 4); s.nade = now + s.r.uniform(2, 14); s.sup = 0; s.thrown = 0; s.fetch = None; s.at_it = 0; s.hid = 0; s.picked = -9
+        s.beside = {}; s.trail = {}; s.eye = {}; s.face = 0; s.hp = 2.0; s.hurt = -99; s.mode = 'look'; s.legs.stop(); s.wait = 0; s.foe = None; s.lost = None; s.gun = 0; s.mags = None; s.busy = 0; s.next = 0; s.hide = None; s.hide_at = -99; s.side = 1; s.side_at = 0; s.ran = 0; s.pressed = -9; s.gaze = None; s.blip = None; s.behind = None; s.lead = None; s.risen = now; s.ahead = None; s.felt = 0; s.quest = None; s.quest_at = 0; s.quest_from = (0, 0, 0); s.glance = 0; s.tried = -9; s.been = collections.deque(maxlen=6); s.low = False; s.body = None; s.alarm = None; s.wince = 1; s.room = {}; s.post = (now, (0, 0, 0)); s.break_ = None; s.stuck = 0; s.line = s.out = None; s.line_end = 0; s.hop = now + s.r.uniform(1, 4); s.nade = now + s.r.uniform(2, 14); s.sup = 0; s.thrown = 0; s.fetch = None; s.at_it = 0; s.hid = 0; s.picked = -9
     def run(s):
         while time.time() < s.end:
             try:
@@ -455,7 +460,7 @@ class Player(threading.Thread):
             if now > s.hop and not s.dodge:                                                                 # a jump now and then, only where one lands on floor again
                 s.hop = now + s.r.uniform(2.2, 6)
                 if floor and h is not None and s.lost and dist(feet, s.lost[1]) < 17 and s.free(now, feet, h, 1.5) and s.free(now, step(feet, h, 1.5), h, 2.0) and s.ring(feet): jump = 5; s.count['jumps in a fight'] += 1
-        elif s.fight and s.hp < (1.6 if s.mad is None else .7) and not ('brave' in s.w and T.down and medic.rather(s, now, feet, T, pals)) and (s.hurt > now - 9 or s.hp < 1.0 or s.mode == 'hide') and not s.stands(now, feet) and not s.needed(now, feet) and (s.hide is not None or s.cover_now(now, feet)): s.mode = 'hide'; h, jump, run = (None, 0, False) if s.tucked(now, feet) else s.travel(now, feet, s.hide, floor); aim = up(s.lost[1], HEAD) if s.lost and h is None else None; s.load(now, press)
+        elif s.fight and s.hp < (1.6 if s.mad is None else .7) and not ('brave' in s.w and T.down and medic.rather(s, now, feet, T, pals)) and (s.hurt > now - 9 or s.hp < 1.0 or s.mode == 'hide') and not s.stands(now, feet) and not s.needed(now, feet) and (s.hide is not None or s.cover_now(now, feet)): s.mode = 'hide'; h, jump, run = (None, 0, False) if s.tucked(now, feet) else s.travel(now, feet, s.hide, floor); aim = behind.looks(s, now, feet) if h is None else None; s.load(now, press)
         else: aim, h, jump, run = s.search(now, feet, T, pals, floor, press)
         if s.fight and not thinks and not seen and s.alarm and s.react * .8 < now - s.alarm[2] and now - s.alarm[0] < 2.2 and not s.legs.leap and not (s.mode == 'hide' and (h is not None or s.hid)):          # shot by somebody not found yet: turn to where it came from, and not stand still meanwhile
             aim = up(step(feet, s.alarm[1], 14), 1.3); run = False; s.count['turned to the shots'] += 1; s.mode = 'shot'
@@ -843,6 +848,7 @@ class Player(threading.Thread):
         """Hurt, nobody in sight and no place to hide yet: one, looked for once a second."""
         if s.lost and now - s.hide_at > 1: s.hide_at = now; s.hide = s.cover(feet, s.lost[1])
         return s.hide is not None
+    behind = None      # what he watches from behind cover (behind.py)
     w = frozenset(); bars = {}; pals = {}; hid = 0      # w: which decisions of wits.py; bars: the health over each enemy; hid: since when behind something
     def known(s): return list(s.sides[s.num if s.alone else s.team].seen.values())      # a copy: the others write into it meanwhile
     def tucked(s, now, feet):
@@ -854,10 +860,10 @@ class Player(threading.Thread):
     def nook(s, feet, foe):
         """The nearest place on this floor that none of the enemies known can see (Project Tiger, coverscore.py: from all of them, at most 1.2 m higher or lower), rather towards a friend than towards them."""
         K = sorted(s.known(), reverse=True); C = s.g.cells; F = [foe] + [p for t, p in K if K[0][0] - t < 5 and dist(p, foe) > 2][:2]
-        c = [j for j in s.g.good if abs(C[j].p[2] - feet[2]) < 1.2 and 1.2 < math.dist(C[j].p, feet) < 10]; c = sorted(s.r.sample(c, min(70, len(c))), key=lambda j: math.dist(C[j].p, feet))[:30]; a = s.k.rays([(up(q, EYE), up(C[j].p, 1.5)) for j in c for q in F]) if c else []
+        c = [j for j in s.g.good if abs(C[j].p[2] - feet[2]) < 1.2 and 1.2 < math.dist(C[j].p, feet) < 10]; W = (lambda j: behind.WAYS * behind.narrow(s.g, j)) if behind.on(s, 'D1_HIDE_WAY') else lambda j: 0; c = sorted(s.r.sample(c, min(70, len(c))), key=lambda j: math.dist(C[j].p, feet) + W(j))[:30]; a = s.k.rays([(up(q, EYE), up(C[j].p, 1.5)) for j in c for q in F]) if c else []
         if len(a) != len(c) * len(F): return None
         c = [j for i, j in enumerate(c) if all(a[i * len(F):(i + 1) * len(F)])]; q = min(s.pals.values(), key=lambda q: dist(q, feet), default=None)
-        return min(c, key=lambda j: math.dist(C[j].p, feet) + (4 if math.dist(C[j].p, foe) < math.dist(feet, foe) - .5 else 0) + (.1 * dist(C[j].p, q) if q else 0), default=None)
+        return min(c, key=lambda j: math.dist(C[j].p, feet) + (4 if math.dist(C[j].p, foe) < math.dist(feet, foe) - .5 else 0) + (.1 * dist(C[j].p, q) if q else 0) + W(j), default=None)
     def cover(s, feet, foe):
         """A walked cell close by that he cannot see."""
         if 'cover' in s.w: return s.nook(feet, foe)
