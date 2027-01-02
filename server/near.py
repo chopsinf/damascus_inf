@@ -76,7 +76,7 @@ def unclanned(n, fam, d):
     o = d[:25]; at = 25
     for _ in range(struct.unpack_from(">I", d, 21)[0]):
         t, i, k = struct.unpack_from(">IQI", d, at); b = d[at + 16:at + 16 + k]; at += 16 + k
-        if t in (0x1D7BB8F6, 0x3E3ACE74) and not (n in HELP and botnames.clan_likely(*objects.clan_in(b))): b = objects.clan_card(i, "", "")
+        if t in (0x1D7BB8F6, 0x3E3ACE74) and not (n in HELP and botnames.clan_likely(*objects.clan_in(b))): b = objects.clan_card(i, "", "", objects.PLATE + (n - 1 << 32))      # this also says which card is theirs, by THEIR number: with ours nobody found the card of whoever has no clan, and each of their hits did a tenth (2 Jan 2027)
         o += struct.pack(">IQI", t, i, len(b)) + b
     return o
 def paneled(d):

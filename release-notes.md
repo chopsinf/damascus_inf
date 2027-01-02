@@ -1,8 +1,11 @@
-**Bots that decide, hold a spot and use fusion rifles.**
+**On a server: hits count in full again.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
-**Bots**
+**Damage on a server**
+- Players who go by a Guardian name and have no clan did only about a tenth of their damage in everybody else's game. Enemies looked almost unhurt and then fell over at once. Each hit counts in full now.
+
+**Bots** (since 1.0.22)
 - In modes with rounds the whole team no longer runs to the middle every time. Each round it goes in, waits at the edge or takes another way round. What won is done more often, what lost less. When one of the others falls they push, when nobody comes they change the plan, and the last one alive keeps moving.
 - One of them may hold a strong spot while the others play around him. The spots come from real matches, on eight maps so far; more maps follow by themselves as they are played.
 - Fusion rifles: they let go of the trigger too early, and no shot came out. They hold it until it fires now, and have the rifle up before somebody comes round the corner.
@@ -10,7 +13,7 @@ Copies from 0.1.5 on update themselves at the next start, and your characters st
 - Names and clans fit how good somebody is. Good ones are more often in a clan together.
 - Not seen in the game yet: the fusion rifles and the new jumps were only tried in a model. Please tell us when a bot jumps off a map or hops about where he should not.
 
-New since 1.0.21: everything above.
+New since 1.0.22: the damage.
 
 **Known**
 

@@ -174,9 +174,9 @@ LOOKS = {12: range(210, 220), 13: (*range(223, 230), 220, 221, 222), 14: range(2
 SHADERS = 223      # the first backpack slot of the shaders: only from there the character screen takes the worn one's colours
 # place: (content index, item id). 3933: the Year 2 Trials of Osiris Titan helmet (the user's choice); 3012 would be Helm of the Exile, the Year 1 one; 3517 the ship the game itself lists as default gear
 SWAP = {1: (3933, 0xD100000000000306), 9: (3517, 0xD10000000000030E)}
-def clan_card(key, clan, tag):
+def clan_card(key, clan, tag, plate=PLATE):
     """What links a clan (27 letters) and its tag (5) to somebody's card."""
-    b = Bits().put(1, 1).put(key, 64).put(1, 1).put(PLATE, 64)
+    b = Bits().put(1, 1).put(key, 64).put(1, 1).put(plate, 64)
     for x, n in ((clan, 27), (tag, 5)):
         b.put(1, 1)
         for c in [ord(c) for c in x] + [0] * (n - len(x)): b.put(c ^ 0x8000, 16)
