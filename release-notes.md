@@ -1,13 +1,13 @@
-**The bots change their ways when you keep killing them.**
+**The bots learn new maps from your matches, by themselves.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
 **Bots**
-- On the maps where they know the middle, they remember where they fell in this match. The next round they rather take another way in and stand elsewhere, and they look at the places you shot from. On a start with only one known way in they can only change where they stand.
-- A bot that is hurt and hides watches the way you would come, with the gun up when you are near. Before, it often stared at its own wall. It no longer hides on stairs and in doorways while there is a better place.
-- More kinds of names, and 46 new clans.
+- After every match with bots they work out where people win their fights on that map, where they stand and which ways they run there. Once there are two matches and about 18 won gun fights in one place, they go for it too.
+- Whoever plays on a star gets what everybody's matches there have taught, not only their own. It holds places and counts, no names and no times.
+- On the maps where the middle was described by hand, that stays.
 
-Tried with a model and with falls from real matches, not yet against people. Please tell us whether round six feels different from round one.
+Tried with made-up matches and with real ones in a model, not yet in the game.
 
 **Known**
 

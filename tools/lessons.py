@@ -263,7 +263,7 @@ class Recorder(threading.Thread):
         print(f'recording: {s.last - s.t0:.0f} s, {s.looks} looks, {1000 * s.spent / max(1, s.looks):.2f} ms each', flush=True); s.looks, s.spent = 0, 0.0
         if s.last - s.t0 < MIN: return os.remove(f)
         os.replace(f, f[:-5]); d = os.path.dirname(f)      # and what follows from it for the bots here, worked out beside, at the lowest priority
-        if os.environ.get('D1_LESSONS') != 'bots': subprocess.Popen([*(() if os.name == 'nt' else ('/usr/bin/nice', '-n', '19')), sys.executable, os.path.abspath(__file__), 'table', d, 'OUT=' + os.path.join(d, 'lessons.json')], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000040 if os.name == 'nt' else 0)
+        if os.environ.get('D1_LESSONS') != 'bots': [subprocess.Popen([*(() if os.name == 'nt' else ('/usr/bin/nice', '-n', '19')), sys.executable, *c], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000040 if os.name == 'nt' else 0) for c in ((os.path.abspath(__file__), 'table', d, 'OUT=' + os.path.join(d, 'lessons.json')), (os.path.join(R, 'tools', 'learnmap.py'), d, 'OUT=' + os.path.join(d, 'control.json')))]      # the second: where to play on this map
 class Post:
     """In main.py, asked once a second: hands the matches written down on this PC to the star, one at a time, never while one is being written. Only to a star that collects, only what was played on one, and nothing with a no in user/play.txt."""
     def __init__(s, root=R): s.root = root; s.d = os.path.join(root, 'logs', 'play'); s.out = os.path.join(s.d, 'send'); s.now = None; s.at = 0; s.next = 0
@@ -315,7 +315,9 @@ def settle(d, most=MOST):
     for f in glob.glob(os.path.join(d, 'in', 'play-*.play.gz')):
         if sound(f): os.replace(f, os.path.join(d, os.path.basename(f))); n += 1
         else: os.remove(f)
-    keep(d, most); return n
+    keep(d, most)
+    if n: subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'learnmap.py'), d, 'OUT=' + os.path.join(d, 'control.json')], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000040 if os.name == 'nt' else 0)      # the star: what everybody's matches say about the maps
+    return n
 def keep(d, most):
     l = sorted((os.path.getmtime(f), os.path.getsize(f), f) for f in glob.glob(os.path.join(d, '*.play.gz')))
     while l and sum(x[1] for x in l) > most << 20: os.remove(l.pop(0)[2])

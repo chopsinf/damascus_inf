@@ -4,7 +4,7 @@ main.py writes them (Box.write) and hands them over (Box.hand_over); bridge.py o
     user/logs.txt with the word no:  nothing is written, nothing sent, nothing taken in.
 There is no fixed place on the internet these go to. If there is one some day it is one more function in WAYS: it gets the box, the party and the file, and says whether it has arrived.
 logbox.py look FILE.zip: what a package that came from a friend says; as text, nothing is unpacked to the disk or started."""
-import hashlib, json, os, re, shutil, struct, sys, threading, time, zipfile; from pathlib import Path
+import hashlib, json, os, re, shutil, struct, sys, threading, time, zipfile, zlib; from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 KEEP, BIGGEST, PIECE = 10, 1 << 20, 24 << 10; FROM_FRIENDS, STORE, HOURLY, EACH, ALL, SPARE = 400, 100 << 20, 6, 8, 300, 1 << 30      # own packages kept; bytes of one; bytes of a frame; packages from friends kept, their bytes together, how many an hour from one of them; how many of one number are kept, so that nobody can push out what others sent; how many an hour from all (who comes in again may get another number); bytes of disk that stay free
 NAME = re.compile(r'session-\d{8}-\d{6}-(?:closed|problem|crash|freeze|start)\.zip'); ZIP = b'PK\x03\x04'
@@ -120,12 +120,14 @@ def send_play(frame, name, rest=.2):
     if not b.startswith(b'\x1f\x8b') or len(b) > BIGGEST: return
     frame(b'\4' + struct.pack('>I', len(b)) + hashlib.sha256(b).digest() + name.encode())
     for i in range(0, len(b), PIECE): time.sleep(rest); frame(b'\5' + b[i:i + PIECE])
+    frame(b'\6')      # and what has the star learnt about the maps from everybody's? One from before 2 Jan 2027 says nothing to that
 class Inbox:
     """The host's side, one for all guests. What comes is checked for its size, its sum and its first bytes and laid down under a name made here; it is not unpacked and not opened."""
-    def __init__(s): d = os.environ.get('D1_LOGBOX'); s.to = Path(d) / 'from-friends' if d else None; s.lock = threading.Lock(); s.open = {}; s.when = {}; s.many = []; d = os.environ.get('D1_PLAYIN'); s.play = Path(d) if d else None; s.plays = {}; s.hours = {}; s.worked = 0
+    def __init__(s): d = os.environ.get('D1_LOGBOX'); s.to = Path(d) / 'from-friends' if d else None; s.lock = threading.Lock(); s.open = {}; s.when = {}; s.many = []; d = os.environ.get('D1_PLAYIN'); s.play = Path(d) if d else None; s.plays = {}; s.hours = {}; s.worked = 0; s.told = {}
     def came(s, n, d, answer):
         """n: the guest's number, given out by us. answer(bytes): tells the guest that it is here."""
         if d and d[0] in (4, 5): return s.played(n, d, answer)
+        if d == b'\6': return s.teach(n, answer)
         if s.to is None or not d: return
         with s.lock:
             if d[0] == 1:
@@ -162,6 +164,15 @@ class Inbox:
         except OSError: return
         answer(b'\3' + o[2].encode())
         if time.time() - s.worked > 600: s.worked = time.time(); threading.Thread(target=s.work, daemon=True).start()
+    def teach(s, n, answer):
+        """Where people fight and which ways they take on each map, out of everybody's matches (learnmap.py): places and counts, of nobody in particular. At most once a minute for each."""
+        if s.play is None or not s.wanted() or time.time() - s.told.get(n, 0) < 60: return
+        s.told[n] = time.time()
+        try: b = zlib.compress((s.play.parent / 'control.json').read_bytes(), 9)
+        except OSError: return
+        if len(b) > MAPS: return
+        answer(b'\7' + struct.pack('>I', len(b)) + hashlib.sha256(b).digest())
+        for i in range(0, len(b), PIECE): answer(b'\x08' + b[i:i + PIECE])
     def wanted(s):
         try: import lessons; return lessons.collects()      # the star's own switch: mac/user/record-play.txt
         except (ImportError, OSError): return False
@@ -181,6 +192,22 @@ class Inbox:
             who = p.name.partition('-')[0]; of[who] = of.get(who, 0) + 1; size += p.stat().st_size
             if i >= most_n or size > store or of[who] > each: p.unlink(missing_ok=True)
 def arrived(d): return d[1:].decode('ascii', 'ignore')[:60] if d[:1] == b'\3' else ''      # the guest's side: which one the host has
+MAPS = 256 << 10; COMING = {}
+def taught(d):
+    """The guest's side: what the star has learnt about the maps, in pieces. -> is this frame about that? Made anew from its numbers (learnmap.clean()), anything else is dropped; brain.py reads the file."""
+    if d[:1] == b'\7' and len(d) == 37: n = struct.unpack('>I', d[1:5])[0]; COMING.clear(); n <= MAPS and COMING.update(size=n, sum=d[5:], b=bytearray()); return True
+    if d[:1] != b'\x08': return d[:1] == b'\7'
+    if not COMING: return True
+    COMING['b'].extend(d[1:])
+    if len(COMING['b']) < COMING['size']: return True
+    b, size, sum_ = bytes(COMING['b']), COMING['size'], COMING['sum']; COMING.clear(); to = os.environ.get('D1_PLAYBOX')
+    if len(b) != size or hashlib.sha256(b).digest() != sum_ or not to: return True
+    try:
+        import learnmap; z = zlib.decompressobj(); t = z.decompress(b, 4 << 20)
+        if z.unconsumed_tail: return True
+        o = learnmap.clean(json.loads(t)); f = Path(to).parent / 'star-control.json'; f.parent.mkdir(parents=True, exist_ok=True); w = f.with_suffix('.new'); w.write_text(json.dumps(o, separators=(',', ':')), encoding='utf-8'); os.replace(w, f)
+    except (ImportError, OSError, ValueError, KeyError, TypeError, zlib.error, RecursionError): pass
+    return True
 def look(z):
     with zipfile.ZipFile(z) as q:
         for i in q.infolist()[:8]:

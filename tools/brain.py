@@ -3,7 +3,7 @@
 Player.tick() asks:  aim, h, jump, run, fire, press = s.brain.decide(now, feet, all_, seen, foes, pals, T, floor).  D1_HANDS=0: the old duel(); D1_HAND=0: the new hands with the old steadiness.
 Measured without the game against somebody who plays like the very good people who had beaten the bots 15:0 to 15:2, two of him against three bots of skill 4, 300 rounds each: with it 17 of 100 rounds won (+-2), before 9 (+-2)."""
 import collections, math, os
-import json, threading
+import json, threading, time
 import medic, team, hands, behind
 from squad import up, step, HEAD, EYE
 START = os.environ.get('D1_START') != '0'      # D1_START=0: away from the start as before 31 Dec 2026
@@ -17,13 +17,33 @@ HELD, AWAY = 5, 7      # seconds the game may hold everybody still at the start;
 NEARLY = .7      # of 2.0: an enemy who is nearly down
 dist = math.dist
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); BOOK = {}
+LEARN = os.environ.get('D1_LEARN_MAP') != '0'      # D1_LEARN_MAP=0: only the places that came with the program
+MINE = {'at': -99, 'of': {}, 'd': {}}
+def learnt(world):
+    """What learnmap.py made of the matches on this PC (logs/play/control.json) and, on a star, of everybody's there (star-control.json, logbox.py taught()): the one from more fights. Looked at again at most every 20 s."""
+    now = time.monotonic()
+    if now - MINE['at'] > 20:
+        MINE['at'] = now
+        for name in ('control.json', 'star-control.json'):
+            f = os.path.join(R, 'logs', 'play', name)
+            try:
+                of = os.path.getmtime(f)
+                if of == MINE['of'].get(name): continue
+                with open(f, encoding='utf-8') as h: MINE['d'][name] = {m: e for m, e in json.load(h).items() if len(e['box']) == 2 and e['posts'] and any(e['ways'])}
+                MINE['of'][name] = of; MINE['said'] = set()
+            except (OSError, ValueError, KeyError, TypeError, AttributeError): pass
+    return max((d[world] for d in MINE['d'].values() if world in d), key=lambda e: e.get('learnt', 0), default=None)
 def control(world):
-    """The place that decides this map: dict(box, posts, ways) out of server/data/control.json, or None. Which place that is says somebody who knows the map, never a sum (the user, 31 Dec 2026)."""
+    """The place that decides this map: dict(box, posts, ways), or None. Where the user has said which place that is (server/data/control.json, no 'learnt' in it), that holds, whatever a sum says: on Last Exit people win most where they wait for bots, 23 m from it (2 Jan 2027). Elsewhere this PC's own matches, where nothing came along or they hold twice as many fights: what comes along was worked out with the walls and is there sooner."""
     if not BOOK:
         try:
             with open(os.path.join(R, 'server', 'data', 'control.json'), encoding='utf-8') as f: BOOK.update(json.load(f))
         except (OSError, ValueError): BOOK['-'] = None
-    return BOOK.get(world)
+    a = BOOK.get(world)
+    if not LEARN or a and 'learnt' not in a: return a
+    b = learnt(world); o = b if b and (not a or b.get('learnt', 0) >= 2 * a['learnt']) else a
+    if o and world not in MINE.setdefault('said', set()): MINE['said'].add(world); print(f"the middle of {world}: learnt from {o['learnt']} fights people won, {'from matches on this PC or its star' if o is b else 'came with the program'}", flush=True)
+    return o
 def fade(now, t): return .8 ** (max(0, now - t) / 45)      # a fall of a round ago counts nearly whole, one of five minutes ago a quarter
 def heat(T, now, q, r=5):
     """How often we fell there lately, near falls more than far ones."""

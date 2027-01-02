@@ -1148,7 +1148,7 @@ def join_party(l, code, me, hole):
             if b[0] or not given: w.close(); time.sleep(1); continue
             if given[0] != me: w.close(); end('again', '', number=given[0])
             if not (theirs := tuple(n for n in given[1:] if 0 < n <= numbering.MOST and n != me)) or theirs[0] != given[1]: w.close(); end('failed', 'code')      # no host of ours says such numbers
-            HOST[0], HOST[1] = clean_name(person), version(person); u = hole.u; k = Link(w, True, given[:1], theirs, u, peer(w), name); k.redial = redial; k.way = way(w); k.logs = lambda d: now.update(logs=logbox.arrived(d)); k.carry = lambda x: lent(k, x); hole.link = link[0] = k; threading.Thread(target=shorter, args=(k,), daemon=True).start()
+            HOST[0], HOST[1] = clean_name(person), version(person); u = hole.u; k = Link(w, True, given[:1], theirs, u, peer(w), name); k.redial = redial; k.way = way(w); k.logs = lambda d: logbox.taught(d) or now.update(logs=logbox.arrived(d)); k.carry = lambda x: lent(k, x); hole.link = link[0] = k; threading.Thread(target=shorter, args=(k,), daemon=True).start()
             now.update(state='joined', why=''); say('connected to the other PC'); which = hashlib.sha256(b'host ' + HOST[0].encode()).digest()[:16]; friends.seen(which, HOST[0], True); k.run(); friends.seen(which, HOST[0], False)
             now.update(state='joining', why='stopped' if k.bye else 'lost'); link[0] = hole.link = None; say('the host has stopped' if k.bye else 'connection lost', dict(k.count)); since = time.time(); long = 3600
         except PermissionError:
