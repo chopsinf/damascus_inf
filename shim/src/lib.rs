@@ -49,7 +49,7 @@ fn env(n: &str) -> Option<String> {
     if n != "D1_LOG" { if let Some(v) = SEEN.read().unwrap().get(n) { return v.clone() } let v = env_now(n); SEEN.write().unwrap().insert(n.into(), v.clone()); return v } env_now(n)
 }
 fn env_now(n: &str) -> Option<String> {
-    let mut b = [0u16; 32000];
+    let mut b = vec![0u16; 32000];      // not on the stack: 64 KB of it is all that some threads have (DllMain, 2 Jan 2027)
     let l = unsafe { GetEnvironmentVariableW(w(n).as_ptr(), b.as_mut_ptr(), 32000) } as usize;
     (l > 0 && l < 32000).then(|| String::from_utf16_lossy(&b[..l]))
 }
@@ -137,6 +137,7 @@ unsafe extern "system" fn veh(p: *mut Ptrs) -> i32 {
 }
 
 #[no_mangle] pub unsafe extern "system" fn DllMain(_h: P, why: u32, _: P) -> i32 {
+    if why > 1 { return 1 }      // a thread begins or ends, any thread of the process: nothing of ours may run here. Until 2 Jan 2027 the line below asked for 64 KB of stack first, and a thread with a small one took the game down 3 s after the start (0xc00000fd)
     if env("D1_BARE").is_some() { return 1 }      // only as a library for xg_x.dll in our tools (tools/ui/icons.py)
     if why == 1 {
         let f = env("D1_LOG").unwrap_or_else(|| "d1shim.log".into());

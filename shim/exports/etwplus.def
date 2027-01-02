@@ -1,6 +1,6 @@
 LIBRARY etwplus.dll
 EXPORTS
-  EtxEventWrite=d1shim.EtxEventWrite
   EtxFillCommonFields_v7=d1shim.EtxFillCommonFields_v7
   EtxRegister=d1shim.EtxRegister
   EtxUnregister=d1shim.EtxUnregister
+  EtxEventWrite=d1shim.EtxEventWrite

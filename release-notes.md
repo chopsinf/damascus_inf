@@ -2,6 +2,9 @@
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
+**The game could close by itself three seconds after the start**
+- On some PCs it did so every time. Found and repaired.
+
 **Bots**
 - In modes with rounds, such as Elimination and Trials, bots on your own team go for the middle of the map by themselves. Before, they only followed you.
 - On five more maps they know where the middle is: Vertigo, The Anomaly, Firebase Delphi, Bannerfall and Frontier. They learnt it from matches of real people. On 20 maps they do not know it yet.
