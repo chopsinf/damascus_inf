@@ -1,19 +1,9 @@
-**Your bot teammates go for mid now.**
+**Voltage Eaters of all three elements.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
-**The game could close by itself three seconds after the start**
-- On some PCs it did so every time. Found and repaired.
-
-**Bots**
-- In modes with rounds, such as Elimination and Trials, bots on your own team go for the middle of the map by themselves. Before, they only followed you.
-- On five more maps they know where the middle is: Vertigo, The Anomaly, Firebase Delphi, Bannerfall and Frontier. They learnt it from matches of real people. On 20 maps they do not know it yet.
-
-**The Tower and patrols**
-- When one of you walked to another part while somebody stayed, everybody there could stand in it twice. What the first one leaves behind is deleted now. In the game we tried it once, with two players in the Tower. Please tell us if you still see somebody twice.
-
-**Raids, strikes and story**
-- What a team leaves behind on its way to another place is now deleted by the right numbers. Only tried in a model.
+**Wrath of the Machine**
+- The Voltage Eaters in Vosik's yard come in all three elements now: void, arc and solar, each with its own weapon. Before, all three were solar. Which one stands at which spinner is our guess: if you know it better, please tell us.
 
 **Known**
 
@@ -29,7 +19,6 @@ Missions, strikes and raids
 - Blighted Chalice and Echo Chamber: nobody has played them to the end yet. In Echo Chamber we have not seen whether the gates really open. If a husk or a charge gets lost, the way opens by itself after five minutes.
 - Fallen S.A.B.E.R.: nobody has seen the boss die yet.
 - Sepiks Perfected: his coloured shields are missing. That comes next.
-- Wrath of the Machine: the Voltage Eaters burn gold and should be violet. We have not found the cause yet.
 - Wrath of the Machine, Vosik's room: we have not seen a lit screen break yet. Until one breaks, a missed screen does not bring the attack.
 - King's Fall, Oryx: he stands in the middle of the arena and does not strike the plates yet. The Daughters come down from their pillars, and they should not.
 - Crota's End: at the bridge a team can die within seconds of the start. We are on it.
