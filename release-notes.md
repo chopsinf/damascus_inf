@@ -1,13 +1,11 @@
-**The bots learn new maps from your matches, by themselves.**
+**Your matches reach the star again.**
 
 Copies from 0.1.5 on update themselves at the next start, and your characters stay. New here? Download `damascus_inf.zip`, unpack it and open `READ ME.txt`.
 
 **Bots**
-- After every match with bots they work out where people win their fights on that map, where they stand and which ways they run there. Once there are two matches and about 18 won gun fights in one place, they go for it too.
-- Whoever plays on a star gets what everybody's matches there have taught, not only their own. It holds places and counts, no names and no times.
-- On the maps where the middle was described by hand, that stays.
+- On some PCs one empty recording stood first in the line to the star and kept all the others waiting, so nobody's bots learnt from these matches. It is passed over now, and what was waiting goes to the star by itself, a few matches at a time.
 
-Tried with made-up matches and with real ones in a model, not yet in the game.
+New since 1.0.20: bots learn new maps from your matches by themselves, and on a star from everybody's there.
 
 **Known**
 

@@ -266,7 +266,7 @@ class Recorder(threading.Thread):
         if os.environ.get('D1_LESSONS') != 'bots': [subprocess.Popen([*(() if os.name == 'nt' else ('/usr/bin/nice', '-n', '19')), sys.executable, *c], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000040 if os.name == 'nt' else 0) for c in ((os.path.abspath(__file__), 'table', d, 'OUT=' + os.path.join(d, 'lessons.json')), (os.path.join(R, 'tools', 'learnmap.py'), d, 'OUT=' + os.path.join(d, 'control.json')))]      # the second: where to play on this map
 class Post:
     """In main.py, asked once a second: hands the matches written down on this PC to the star, one at a time, never while one is being written. Only to a star that collects, only what was played on one, and nothing with a no in user/play.txt."""
-    def __init__(s, root=R): s.root = root; s.d = os.path.join(root, 'logs', 'play'); s.out = os.path.join(s.d, 'send'); s.now = None; s.at = 0; s.next = 0
+    def __init__(s, root=R): s.root = root; s.d = os.path.join(root, 'logs', 'play'); s.out = os.path.join(s.d, 'send'); s.now = None; s.at = 0; s.next = 0; s.no = {}
     def sent(s):
         try:
             with open(os.path.join(s.d, 'sent.txt'), encoding='utf-8') as h: return set(h.read().split())
@@ -278,13 +278,13 @@ class Post:
             if not got and t - s.at < 120: return
             if got:
                 with open(os.path.join(s.d, 'sent.txt'), 'a', encoding='utf-8') as h: h.write(os.path.basename(f) + '\n')
-            else: s.next = t + 600      # a star that does not want them, or knows none: again in ten minutes
+            else: s.no[f] = s.no.get(f, 0) + 1; s.next = t + 600      # a star that does not want them, or knows none: again in ten minutes
             s.now = None
             try: os.remove(os.path.join(s.out, name))
             except OSError: pass
         if t < s.next or not party or party.state != 'joined' or not (party.last.get('star') or {}).get('asks') or not os.path.isdir(s.d) or yes(s.root) is False or glob.glob(os.path.join(s.d, '*.part')): return
         s.next = t + 5; p = os.path.join(place(s.root), 'play.txt'); since = os.path.getmtime(p) if os.path.exists(p) else 0; done = s.sent()
-        f = next((f for f in sorted(glob.glob(os.path.join(s.d, '*.play.gz')), key=os.path.getmtime) if os.path.basename(f) not in done and began(f) > since and on_star(f)), None)
+        f = next((f for f in sorted(glob.glob(os.path.join(s.d, '*.play.gz')), key=os.path.getmtime) if os.path.basename(f) not in done and s.no.get(f, 0) < 2 and os.path.getsize(f) > 400 and began(f) > since and on_star(f)), None)      # one that is empty or that the star refused twice is no reason to keep the others waiting: it stood before all of the owner's for two days (2 Jan 2027)
         if not f: return
         with open(f, 'rb') as h: b = h.read()
         os.makedirs(s.out, exist_ok=True); name = f'play-{os.urandom(8).hex()}.play.gz'      # no time and no number in it
